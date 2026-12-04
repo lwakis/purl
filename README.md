@@ -172,7 +172,8 @@ purl/
 │   │   ├── models.py        # request/response schemas
 │   │   ├── prompts.py       # LLM system prompt
 │   │   ├── routers/         # generate, projects
-│   │   └── services/        # LLM client, prompt builder, cache, rate limiter
+│   │   └── services/        # LLM client, prompt builder, cache, rate limiter,
+│   │                        #   mock_presets/ (handcrafted preset pages)
 │   ├── tests/               # pytest + pytest-asyncio
 │   ├── .env.example         # environment template
 │   └── pyproject.toml       # deps, ruff and pytest config
