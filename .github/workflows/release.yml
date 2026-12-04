@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   release:
@@ -68,5 +69,22 @@ jobs:
         run: |
           TAG="${{ steps.version.outputs.tag }}"
           VERSION="${{ steps.version.outputs.version }}"
-          awk -v ver="$VERSION" '$0 ~ "^## \\[" ver "\\]" {capture=1; next} capture && /^## / {exit} capture && NF {print}' CHANGELOG.md > /tmp/release-notes.md
+          awk -v ver="$VERSION" '$0 ~ "^## \\[" ver "\\]" {capture=1; next} capture && /^## / {exit} capture {print}' CHANGELOG.md | sed -e '/./,$!d' > /tmp/release-notes.md
           gh release create "$TAG" --title "Purl $TAG" --notes-file /tmp/release-notes.md
+
+      # A tag pushed with GITHUB_TOKEN does not trigger the Docker workflow, so
+      # dispatch it explicitly for the release tag.
+      - name: Trigger Docker image build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          for attempt in 1 2 3 4 5; do
+            if gh workflow run docker.yml --ref main -f tag="$TAG"; then
+              exit 0
+            fi
+            echo "Docker dispatch attempt $attempt failed; retrying..."
+            sleep 5
+          done
+          echo "::error::Could not dispatch the Docker workflow for $TAG"
+          exit 1
