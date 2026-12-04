@@ -4,10 +4,11 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.9.0] - 2026-12-04
 
 ### Added
 
+- Handcrafted mock pages for all seven presets: mock mode now serves a complete Morrow Coffee Roasters landing page per preset, with English and Russian copy and a distinct layout, palette and typography for each direction. Every page is self-contained and works offline without an LLM call; Auto and unknown presets keep the generic mock.
 - Curated style presets: seven visual directions — `swiss`, `editorial`, `brutalist`, `minimal`, `warm`, `playful` and `retro` — append a visual-direction fragment to the fixed system prompt without replacing the base generation contract; `preset=null` is Auto (no fragment). `GET /api/presets` returns localized `id`, `name` and `description` plus a 3-color `swatch` per preset, while the internal prompt fragment stays private. `preset` is accepted by `POST /api/generate` and `POST /api/iterate`, is part of the result-cache key, and is stored on projects (`preset` on project JSON/create/update). The landing prompt input gains preset chips and the workspace chat a compact picker; selection applies per generation/iteration.
 
 ### Changed
@@ -18,11 +19,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - The model picker no longer marks every provider ready when only `LLM_API_KEY` is set, and selecting a different provider can no longer send the configured provider's key to it.
+- Playwright now forces every provider key empty and starts the backend on a fresh temporary database per run, so the e2e suite always runs in mock mode and can never reuse cached real-provider output.
 
 ### Security
 
 - Updated `certifi` to 2026.10.23, and the transitive frontend dev dependencies `undici` to 8.12.3 and `zod` to 4.6.7, closing Dependabot critical/high advisories (GHSA-6q48-6c7w-9gw2, GHSA-xjj6-f33q-929c, GHSA-mrhx-c7xc-m3w5).
 - Added an npm override pinning `postcss-selector-parser` to 6.1.5 under the build-time `@tailwindcss/typography` plugin, closing the remaining moderate PostCSS advisory (GHSA-rj75-hqrm-r3gf).
+- Updated the transitive frontend dev dependencies `cross-spawn` to 7.1.2, `minimatch` to 11.0.10 and `brace-expansion` to 5.1.2, closing a critical command-injection advisory (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) and moderate denial-of-service advisories (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4).
 
 ## [0.8.0] - 2026-10-21
 
