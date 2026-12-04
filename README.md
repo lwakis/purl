@@ -32,7 +32,7 @@ Flagship features:
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
-- **Style presets.** Choose a visual direction — Swiss, editorial, brutalist, minimal, warm, playful or retro — from chips on the landing input or the compact picker in the workspace chat. A preset appends a curated style fragment to the fixed system prompt; Auto is the default, and the base generation contract is never replaced.
+- **Style presets.** Choose a visual direction — Swiss, editorial, brutalist, minimal, warm, playful or retro — from chips on the landing input or the compact picker in the workspace chat. A preset appends a curated style fragment to the fixed system prompt; Auto is the default, and the base generation contract is never replaced. In mock mode each preset renders a handcrafted page, shown in the [gallery below](#style-presets).
 - **Command palette.** Press Ctrl/Cmd+K to switch views, find in code, copy or download the page, switch the language, or cancel a running generation.
 - **Mock mode.** With no LLM provider keys configured, Purl still works end to end. Great for local development, CI, and demos.
 
@@ -45,6 +45,22 @@ Flagship features:
 Iterate by chat — every change becomes a restorable version snapshot:
 
 ![Chat iteration with version snapshots](docs/screenshots/chat-iteration.png)
+
+### Style presets
+
+Seven visual directions, one content brief. Mock mode renders these pages offline — the same fictional coffee roastery, rebuilt with each preset's layout, palette and typography. Every page is a single self-contained HTML document.
+
+| [![Swiss preset](docs/screenshots/preset-swiss.png)](docs/screenshots/preset-swiss.png) | [![Editorial preset](docs/screenshots/preset-editorial.png)](docs/screenshots/preset-editorial.png) | [![Brutalist preset](docs/screenshots/preset-brutalist.png)](docs/screenshots/preset-brutalist.png) |
+|:---:|:---:|:---:|
+| **Swiss** | **Editorial** | **Brutalist** |
+
+| [![Minimal preset](docs/screenshots/preset-minimal.png)](docs/screenshots/preset-minimal.png) | [![Warm preset](docs/screenshots/preset-warm.png)](docs/screenshots/preset-warm.png) | [![Playful preset](docs/screenshots/preset-playful.png)](docs/screenshots/preset-playful.png) |
+|:---:|:---:|:---:|
+| **Minimal** | **Warm** | **Playful** |
+
+**Retro terminal**
+
+[![Retro terminal preset](docs/screenshots/preset-retro.png)](docs/screenshots/preset-retro.png)
 
 ## Quickstart
 

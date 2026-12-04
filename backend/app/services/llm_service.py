@@ -408,7 +408,7 @@ async def generate(
     usage = UsageAccumulator()
 
     if not provider.ready:
-        full_html = _mock_generate_html(prompt, plan=plan)
+        full_html = _mock_generate_html(prompt, plan=plan, preset=preset)
         async for sse in _stream_mock(full_html, intro=st['intro']):
             yield sse
     else:

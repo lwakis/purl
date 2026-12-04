@@ -14,6 +14,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 
 from app.services.llm_service import _sse_event
+from app.services.mock_presets import render_preset_page
 
 
 def detect_lang(prompt: str) -> str:
@@ -288,9 +289,22 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
 </html>"""
 
 
-def _mock_generate_html(prompt: str, plan: bool = False) -> str:
-    """Return a hardcoded, beautiful HTML page based on prompt keywords."""
-    t = _MOCK_TEXTS[detect_lang(prompt)]
+def _mock_generate_html(prompt: str, plan: bool = False, preset: str | None = None) -> str:
+    """Return a hardcoded HTML page for the prompt and optional style preset.
+
+    Known presets get a handcrafted Morrow Coffee page; Auto (``None``) and
+    unknown ids keep the branch-aware generic template.
+    """
+    lang = detect_lang(prompt)
+
+    if preset:
+        preset_html = render_preset_page(preset, lang)
+        if preset_html is not None:
+            if plan:
+                preset_html = plan_comment(lang) + '\n' + preset_html
+            return preset_html
+
+    t = _MOCK_TEXTS[lang]
     title = t['title']
     headline = t['default_headline']
     subheadline = t['default_sub']

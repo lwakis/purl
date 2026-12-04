@@ -1,14 +1,25 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
 import { defineConfig, devices } from '@playwright/test';
 
 // E2E smoke tests for the core user flow.
 //
 // Starts both servers automatically:
-//   - backend: FastAPI on :8000 in MOCK mode (LLM_API_KEY forced empty, so
-//     no external LLM calls — deterministic, works without credentials)
+//   - backend: FastAPI on :8000 in MOCK mode (every provider key is forced
+//     empty, so no external LLM calls — deterministic, works without credentials)
 //   - frontend: Vite dev server on :5173 (proxies /api → :8000)
 //
 // Run locally with `npm run test:e2e`. In CI, Playwright installs its own
 // Chromium via `npx playwright install --with-deps chromium`.
+
+// A fresh database per run keeps the result cache and projects isolated, so a
+// cached real-provider page from an earlier run can never leak into mock tests.
+const e2eDatabaseUrl = `sqlite+aiosqlite:///${path.join(
+  fs.mkdtempSync(path.join(os.tmpdir(), 'purl-e2e-')),
+  'purl.db',
+)}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -34,14 +45,26 @@ export default defineConfig({
 
   webServer: [
     {
-      // Mock mode: empty LLM_API_KEY disables real LLM calls (backend config
-      // reads this env var over any value in backend/.env).
+      // Mock mode: every provider key is forced empty so no real LLM call can
+      // escape, even when backend/.env defines provider-specific keys.
       command: 'uv run uvicorn app.main:app --port 8000',
       cwd: '../backend',
       url: 'http://localhost:8000/health',
-      reuseExistingServer: !process.env.CI,
+      // Never reuse a dev backend: it may have real provider keys configured.
+      reuseExistingServer: false,
       timeout: 60_000,
-      env: { LLM_API_KEY: '' },
+      env: {
+        DATABASE_URL: e2eDatabaseUrl,
+        LLM_API_KEY: '',
+        OPENAI_API_KEY: '',
+        OPENROUTER_API_KEY: '',
+        GROQ_API_KEY: '',
+        DEEPSEEK_API_KEY: '',
+        GEMINI_API_KEY: '',
+        ANTHROPIC_API_KEY: '',
+        CUSTOM_API_KEY: '',
+        LLM_FALLBACK_API_KEY: '',
+      },
     },
     {
       command: 'npm run dev',

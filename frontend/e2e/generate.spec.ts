@@ -44,7 +44,9 @@ test('style preset: Brutalist is selectable and reaches the preview', async ({ p
   await page.getByTestId('generate-button').click();
 
   // Generation completes → the design canvas replaces the landing; the
-  // preview iframe must get non-empty content.
+  // preview iframe must contain the handcrafted Brutalist mock page.
   const previewFrame = page.frameLocator('[data-testid="preview-iframe"]');
   await expect(previewFrame.locator('body')).not.toBeEmpty({ timeout: 30_000 });
+  await expect(previewFrame.locator('body[data-preset="brutalist"]')).toBeVisible();
+  await expect(previewFrame.getByText('Кофе с характером места.')).toBeVisible();
 });
