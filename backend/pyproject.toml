@@ -23,6 +23,10 @@ dev = [
     "ruff>=0.6",
 ]
 
+[tool.uv]
+# Security floor for the transitive email-validator dependency.
+constraint-dependencies = ["dnspython>=2.9.2"]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]

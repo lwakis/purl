@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Updated `certifi` to 2026.10.23, and the transitive frontend dev dependencies `undici` to 8.12.3 and `zod` to 4.6.7, closing Dependabot critical/high advisories (GHSA-6q48-6c7w-9gw2, GHSA-xjj6-f33q-929c, GHSA-mrhx-c7xc-m3w5).
 - Added an npm override pinning `postcss-selector-parser` to 6.1.5 under the build-time `@tailwindcss/typography` plugin, closing the remaining moderate PostCSS advisory (GHSA-rj75-hqrm-r3gf).
 - Updated the transitive frontend dev dependencies `cross-spawn` to 7.1.2, `minimatch` to 11.0.10 and `brace-expansion` to 5.1.2, closing a critical command-injection advisory (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh) and moderate denial-of-service advisories (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4).
+- Updated `dnspython` to 2.9.2 (transitive via `email-validator`) to close CVE-2026-128089, with a `uv` constraint keeping the security floor for future lock refreshes.
 
 ## [0.8.0] - 2026-10-21
 
