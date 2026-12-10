@@ -141,6 +141,7 @@ export const en: RuDictionary = {
     copyTitle: 'Copy code',
     downloadTitle: 'Download HTML',
     reactTitle: 'Export as React project (.zip)',
+    stackblitzTitle: 'Open in StackBlitz',
     copied: 'Code copied to clipboard',
     copyFailed: 'Failed to copy code',
     downloadStarted: 'Download started',

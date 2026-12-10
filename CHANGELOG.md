@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Open in StackBlitz: the code toolbar and the command palette can post the current page to a throwaway StackBlitz project in a new tab. The page travels as a client-side form POST (no backend call, no SDK), and the `javascript` template renders the self-contained HTML immediately.
+
 ## [0.9.0] - 2026-12-04
 
 ### Added

@@ -13,6 +13,7 @@ What's in the repo right now:
 - [x] Sandboxed iframe preview (`sandbox="allow-scripts"`, no `allow-same-origin`)
 - [x] Copy and download HTML
 - [x] React export — download the finished page as a ready-to-run Vite + React project (zip)
+- [x] Open in StackBlitz — post the current page to a throwaway StackBlitz project from the code toolbar or the command palette (client-side form POST; no backend call)
 - [x] Iterative chat on existing designs (history + current code sent with each request)
 - [x] Plan mode — a design-planning pass before code generation
 - [x] Style presets — seven curated visual directions (`swiss`, `editorial`, `brutalist`, `minimal`, `warm`, `playful`, `retro`; Auto by default) via `GET /api/presets` and the `preset` request field on generate/iterate, stored per project and included in the result-cache key
@@ -68,7 +69,6 @@ Ideas that may or may not be worth building. Nothing here is a promise.
 | [ ] Figma-compatible export | Would need design-token mapping from generated HTML; large effort, unclear payoff for the core use case |
 | [ ] Custom system prompts | The curated preset layer shipped (`GET /api/presets`, `preset` on generate/iterate); free-form user-defined generation instructions remain uncommitted |
 | [ ] Plugin / theme system | Community themes and generation presets — only if there is a community to serve them |
-| [ ] Export to CodeSandbox / StackBlitz | One-click "open in sandbox" — mostly a wrapper around existing download/export, low effort |
 | [ ] CLI | Headless generation for scripting and CI |
 
 ## Out of scope

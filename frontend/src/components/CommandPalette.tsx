@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom';
 import {
   ArrowDownTrayIcon,
+  BoltIcon,
   ClipboardIcon,
   CodeBracketIcon,
   EyeIcon,
@@ -23,6 +24,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { useGeneration } from '../hooks/useGeneration';
+import { openInStackBlitz } from '../services/stackblitz';
 import { useT } from '../i18n';
 
 type IconType = ComponentType<{ className?: string }>;
@@ -51,6 +53,7 @@ export default function CommandPalette() {
   const { cancel } = useGeneration();
 
   const currentCode = useAppStore((s) => s.currentCode);
+  const currentProject = useAppStore((s) => s.currentProject);
   const isGenerating = useAppStore((s) => s.isGenerating);
   const setWorkspaceView = useAppStore((s) => s.setWorkspaceView);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
@@ -102,6 +105,11 @@ export default function CommandPalette() {
       } catch {
         toast.error(t('code.copyFailed'));
       }
+    };
+
+    const handleStackBlitz = () => {
+      if (!hasCode) return;
+      openInStackBlitz(currentCode, currentProject?.name);
     };
 
     const list: PaletteCommand[] = [
@@ -163,6 +171,21 @@ export default function CommandPalette() {
           run: handleDownload,
         },
         {
+          id: 'stackblitz',
+          label: t('code.stackblitzTitle'),
+          keywords: [
+            'stackblitz',
+            'sandbox',
+            'playground',
+            'run',
+            'открыть',
+            'стекблиц',
+            'песочница',
+          ],
+          icon: BoltIcon,
+          run: handleStackBlitz,
+        },
+        {
           id: 'copy',
           label: t('code.copyTitle'),
           keywords: ['copy', 'clipboard', 'копировать', 'буфер'],
@@ -196,6 +219,7 @@ export default function CommandPalette() {
     locale,
     hasCode,
     currentCode,
+    currentProject,
     isGenerating,
     cancel,
     setWorkspaceView,

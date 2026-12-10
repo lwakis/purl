@@ -145,6 +145,7 @@ export const ru = {
     copyTitle: 'Копировать код',
     downloadTitle: 'Скачать HTML',
     reactTitle: 'Экспорт React-проекта (.zip)',
+    stackblitzTitle: 'Открыть в StackBlitz',
     copied: 'Код скопирован в буфер обмена',
     copyFailed: 'Не удалось скопировать код',
     downloadStarted: 'Скачивание начато',
