@@ -186,7 +186,12 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+      <div
+        role="region"
+        className="flex-1 overflow-y-auto p-3 space-y-1.5"
+        tabIndex={0}
+        aria-label={t('topbar.projectsAria')}
+      >
         {loading ? (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
@@ -459,11 +464,14 @@ export default function Topbar() {
 
         {/* Center: view segmented control, preview actions */}
         <div className="flex-1 flex items-center justify-center gap-2 min-w-0">
-          <div className="flex items-center gap-0.5 bg-surface-800 border border-line rounded-lg p-0.5 shadow-segment-inset">
+          <div
+            role="group"
+            aria-label={t('topbar.viewMode')}
+            className="flex items-center gap-0.5 bg-surface-800 border border-line rounded-lg p-0.5 shadow-segment-inset"
+          >
             <button
               type="button"
-              role="tab"
-              aria-selected={workspaceView === 'preview'}
+              aria-pressed={workspaceView === 'preview'}
               onClick={() => setWorkspaceView('preview')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors focus-ring active:scale-[0.98] border ${
                 workspaceView === 'preview'
@@ -476,8 +484,7 @@ export default function Topbar() {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={workspaceView === 'code'}
+              aria-pressed={workspaceView === 'code'}
               onClick={() => setWorkspaceView('code')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors focus-ring active:scale-[0.98] border ${
                 workspaceView === 'code'
@@ -532,12 +539,12 @@ export default function Topbar() {
           <button
             type="button"
             onClick={() => setLocale(locale === 'ru' ? 'en' : 'ru')}
-            aria-label={t('header.switchLanguage')}
+            aria-label={`${locale.toUpperCase()} — ${t('header.switchLanguage')}`}
             title={t('header.switchLanguage')}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <GlobeAltIcon className="w-4 h-4" />
-            <span className="exposure-label">{locale}</span>
+            <span className="exposure-label">{locale.toUpperCase()}</span>
           </button>
           <a
             href="https://github.com/lwakis/purl"

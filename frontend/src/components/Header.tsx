@@ -117,12 +117,12 @@ export default function Header({
           )}
           <button
             onClick={toggleLocale}
-            aria-label={t('header.switchLanguage')}
+            aria-label={`${locale.toUpperCase()} — ${t('header.switchLanguage')}`}
             title={t('header.switchLanguage')}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <GlobeAltIcon className="w-4 h-4" />
-            <span className="exposure-label">{locale}</span>
+            <span className="exposure-label">{locale.toUpperCase()}</span>
           </button>
         </div>
       </div>

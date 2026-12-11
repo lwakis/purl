@@ -24,7 +24,9 @@ export default {
           200: '#D9D4CB',
           300: '#C2BCB2',
           400: '#A29C91',
-          500: '#857F74',
+          // Muted captions clear WCAG AA (4.5:1) on the raised surfaces used
+          // for cards and popovers (≈5.4:1 on surface-800).
+          500: '#948E83',
           600: '#5E5A52',
           700: '#2A2826',
           800: '#1A1917',

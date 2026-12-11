@@ -70,6 +70,7 @@ export default function CommandPalette() {
   const [activeIndex, setActiveIndex] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
   const optionId = (id: string) => `${baseId}-opt-${id}`;
@@ -80,6 +81,8 @@ export default function CommandPalette() {
     setOpen(false);
     setQuery('');
     setActiveIndex(0);
+    // Return focus to whatever opened the palette instead of dropping it on body.
+    previousFocusRef.current?.focus();
   }, []);
 
   // Commands that can't run in the current state are simply left out — an
@@ -252,9 +255,10 @@ export default function CommandPalette() {
     setActiveIndex(0);
   }, [query]);
 
-  // On open: clear the query and move focus into the input.
+  // On open: remember the trigger, clear the query and move focus into the input.
   useEffect(() => {
     if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
     setQuery('');
     setActiveIndex(0);
     inputRef.current?.focus();

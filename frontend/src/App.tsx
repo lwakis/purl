@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from './store/appStore';
@@ -49,6 +49,9 @@ export default function App() {
 
   const [chatMobileOpen, setChatMobileOpen] = useState(false);
   const hasDesign = !!currentCode;
+  const chatTriggerRef = useRef<HTMLButtonElement>(null);
+  const chatAsideRef = useRef<HTMLElement>(null);
+  const chatWasOpenRef = useRef(false);
 
   // Instance-token gate. `checking` renders no app UI at all so no child
   // component fires an API call before we know whether the instance is locked.
@@ -86,6 +89,48 @@ export default function App() {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
+  }, [chatMobileOpen]);
+
+  // Move focus into the mobile dialog on open and back to its trigger on close.
+  useEffect(() => {
+    if (chatMobileOpen) {
+      chatAsideRef.current?.focus();
+    } else if (chatWasOpenRef.current) {
+      chatTriggerRef.current?.focus();
+    }
+    chatWasOpenRef.current = chatMobileOpen;
+  }, [chatMobileOpen]);
+
+  // The dialog is modal on mobile: keep Tab inside it while it is open.
+  useEffect(() => {
+    if (!chatMobileOpen) return;
+    const aside = chatAsideRef.current;
+    if (!aside) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(
+        aside.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (document.activeElement === aside) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    aside.addEventListener('keydown', onKey);
+    return () => aside.removeEventListener('keydown', onKey);
   }, [chatMobileOpen]);
 
   useEffect(() => {
@@ -182,14 +227,17 @@ export default function App() {
             {/* Chat overlay on mobile, static column on md+ */}
             {chatMobileOpen && (
               <div
+                aria-hidden="true"
                 className="fixed inset-0 z-40 bg-surface-950/60 md:hidden animate-fade-in"
                 onClick={closeChatMobile}
               />
             )}
             <aside
-              role="dialog"
-              aria-modal="true"
+              ref={chatAsideRef}
+              role={chatMobileOpen ? 'dialog' : undefined}
+              aria-modal={chatMobileOpen ? true : undefined}
               aria-label={t('app.panelAria')}
+              tabIndex={chatMobileOpen ? -1 : undefined}
               className={`fixed inset-y-0 left-0 z-50 w-[85vw] max-w-[380px] md:static md:z-auto md:w-[360px] md:max-w-none md:shrink-0 flex-col bg-surface-900 border-r border-line shadow-overlay md:shadow-none ${
                 chatMobileOpen ? 'flex animate-slide-in-left' : 'hidden'
               } md:flex`}
@@ -223,6 +271,7 @@ export default function App() {
           {/* Floating chat trigger on mobile */}
           {!chatMobileOpen && (
             <button
+              ref={chatTriggerRef}
               onClick={() => setChatMobileOpen(true)}
               className="fixed bottom-4 left-4 z-40 md:hidden p-3 rounded-full bg-surface-800 border border-line text-surface-200 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors focus-ring active:scale-95"
               aria-label={t('app.panelAria')}

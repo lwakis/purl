@@ -103,7 +103,7 @@ describe('App', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Проекты' })).toBeInTheDocument();
     expect(screen.getByText('Purl')).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Предпросмотр' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Предпросмотр' })).not.toBeInTheDocument();
     expect(document.documentElement.lang).toBe('ru');
   });
 
@@ -173,7 +173,7 @@ describe('App', () => {
     vi.mocked(createSessionId).mockReturnValue('fresh-sid');
     useAppStore.setState({ currentCode: '<html>design</html>', sessionId: 's1' });
     render(<App />);
-    expect(await screen.findByRole('tab', { name: 'Предпросмотр' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Сообщение в чат' })).toBeInTheDocument();
     expect(screen.getByTestId('preview-iframe')).toBeInTheDocument();
     expect(

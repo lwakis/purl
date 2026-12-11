@@ -312,7 +312,8 @@ def _mock_generate_html(prompt: str, plan: bool = False, preset: str | None = No
     # Fixed dark palette
     bg, surface = '#0f0f13', '#1a1a23'
     text, text_sec = '#e4e4ec', '#8b8b9e'
-    primary, primary_hover, accent = '#6366f1', '#818cf8', '#a78bfa'
+    # Indigo 600/500: white CTA text clears WCAG AA on the base color.
+    primary, primary_hover, accent = '#4f46e5', '#6366f1', '#a78bfa'
 
     # Extract keywords from prompt
     lower = prompt.lower()

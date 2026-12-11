@@ -565,7 +565,9 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
                     type="button"
                     onClick={() => setModelPopoverOpen((open) => !open)}
                     title={t('chat.modelSelect')}
-                    aria-label={t('chat.modelSelect')}
+                    aria-label={`${t('chat.modelSelect')}: ${
+                      selectedModelLabel ?? t('chat.modelAuto')
+                    }`}
                     aria-haspopup="listbox"
                     aria-expanded={modelPopoverOpen}
                     className="h-8 flex items-center gap-1.5 px-2 rounded-md text-xs text-surface-300 hover:text-surface-100 hover:bg-surface-700 transition-colors focus-ring active:scale-[0.98]"

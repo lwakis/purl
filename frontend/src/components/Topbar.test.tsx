@@ -106,13 +106,13 @@ describe('Topbar', () => {
   it('renders the topbar with tabs, preview actions, locale and GitHub link', () => {
     render(<Topbar />);
     expect(screen.getByRole('button', { name: 'Проекты' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Предпросмотр' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Код' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Предпросмотр' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Код' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Обновить предпросмотр' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Открыть в новой вкладке' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Размер предпросмотра' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Во весь экран' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Переключить язык' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Переключить язык/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Исходный код на GitHub' })).toHaveAttribute(
       'href',
       'https://github.com/lwakis/purl',
@@ -133,19 +133,19 @@ describe('Topbar', () => {
   it('switches the workspace view between preview and code', async () => {
     const user = userEvent.setup();
     render(<Topbar />);
-    const previewTab = screen.getByRole('tab', { name: 'Предпросмотр' });
-    const codeTab = screen.getByRole('tab', { name: 'Код' });
-    expect(previewTab).toHaveAttribute('aria-selected', 'true');
-    expect(codeTab).toHaveAttribute('aria-selected', 'false');
+    const previewTab = screen.getByRole('button', { name: 'Предпросмотр' });
+    const codeTab = screen.getByRole('button', { name: 'Код' });
+    expect(previewTab).toHaveAttribute('aria-pressed', 'true');
+    expect(codeTab).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(codeTab);
     expect(useAppStore.getState().workspaceView).toBe('code');
-    expect(codeTab).toHaveAttribute('aria-selected', 'true');
-    expect(previewTab).toHaveAttribute('aria-selected', 'false');
+    expect(codeTab).toHaveAttribute('aria-pressed', 'true');
+    expect(previewTab).toHaveAttribute('aria-pressed', 'false');
 
     await user.click(previewTab);
     expect(useAppStore.getState().workspaceView).toBe('preview');
-    expect(previewTab).toHaveAttribute('aria-selected', 'true');
+    expect(previewTab).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('bumps the preview refresh key via the refresh button', async () => {
@@ -171,11 +171,11 @@ describe('Topbar', () => {
   it('toggles the locale between ru and en', async () => {
     const user = userEvent.setup();
     render(<Topbar />);
-    const button = screen.getByRole('button', { name: 'Переключить язык' });
-    expect(button).toHaveTextContent('ru');
+    const button = screen.getByRole('button', { name: /Переключить язык/ });
+    expect(button).toHaveTextContent('RU');
     await user.click(button);
     expect(useAppStore.getState().locale).toBe('en');
-    expect(button).toHaveTextContent('en');
+    expect(button).toHaveTextContent('EN');
     await user.click(button);
     expect(useAppStore.getState().locale).toBe('ru');
   });

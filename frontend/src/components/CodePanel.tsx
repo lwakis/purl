@@ -383,7 +383,10 @@ export default function CodePanel() {
         {currentCode ? (
           <div
             ref={scrollRef}
-            className="absolute inset-0 overflow-auto syntax-highlighter-override"
+            role="region"
+            aria-label={t('code.regionAria')}
+            tabIndex={0}
+            className="absolute inset-0 overflow-auto syntax-highlighter-override focus-ring"
           >
             <SyntaxHighlighter
               language="html"

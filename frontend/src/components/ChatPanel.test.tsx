@@ -299,7 +299,7 @@ describe('ChatPanel', () => {
     const user = userEvent.setup();
     render(<ChatPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Выбор модели' }));
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
     await user.click(await screen.findByRole('button', { name: 'Проверить соединение' }));
 
     await waitFor(() => expect(testProvider).toHaveBeenCalledWith(null));
@@ -319,7 +319,7 @@ describe('ChatPanel', () => {
     const user = userEvent.setup();
     render(<ChatPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Выбор модели' }));
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
     await user.click(await screen.findByRole('button', { name: 'Проверить соединение' }));
 
     await waitFor(() => expect(testProvider).toHaveBeenCalledWith('openai:gpt-4o'));
@@ -335,7 +335,7 @@ describe('ChatPanel', () => {
     const user = userEvent.setup();
     render(<ChatPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Выбор модели' }));
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
     await user.click(await screen.findByRole('button', { name: 'Проверить соединение' }));
 
     await waitFor(() => {
@@ -350,7 +350,7 @@ describe('ChatPanel', () => {
     const user = userEvent.setup();
     render(<ChatPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Выбор модели' }));
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
     await user.click(await screen.findByRole('button', { name: 'Проверить соединение' }));
 
     await waitFor(() => {
@@ -369,7 +369,7 @@ describe('ChatPanel', () => {
     const user = userEvent.setup();
     render(<ChatPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Выбор модели' }));
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
     const testButton = await screen.findByRole('button', { name: 'Проверить соединение' });
     await user.click(testButton);
 

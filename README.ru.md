@@ -188,7 +188,7 @@ purl/
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
-│   ├── e2e/                 # Playwright smoke tests
+│   ├── e2e/                 # Playwright: smoke, клавиатура и axe-аудит
 │   └── package.json
 ├── .github/workflows/       # CI (lint + tests)
 ├── LICENSE                  # MIT
@@ -283,8 +283,9 @@ uv run ruff format .    # format
 # Frontend (from frontend/)
 npx vitest run          # run the test suite
 npm run build           # type-check (tsc -b) and build
-npm run test:e2e        # end-to-end smoke tests (Playwright), auto-starts
-                        # backend (mock mode) + Vite on :8000/:5173
+npm run test:e2e        # end-to-end smoke, клавиатура и WCAG A/AA
+                        # (Playwright + axe); сам поднимает backend (mock)
+                        # и Vite на :8000/:5173
                         #   first run: npx playwright install chromium
 
 # Repo root

@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Open in StackBlitz: the code toolbar and the command palette can post the current page to a throwaway StackBlitz project in a new tab. The page travels as a client-side form POST (no backend call, no SDK), and the `javascript` template renders the self-contained HTML immediately.
+- Automated WCAG 2.1 A/AA scans with `@axe-core/playwright` for the landing, workspace preview and code view, command palette, model and preset pickers, and the mobile workspace, plus Playwright keyboard tests for the palette, preset chips and the mobile chat dialog.
+
+### Fixed
+
+- Accessibility: the mobile chat overlay now exposes dialog semantics only while it is open, moves focus into the dialog, traps Tab, closes on Escape and returns focus to its trigger. The command palette restores focus to its trigger on close.
+- Accessibility: the preview/code switcher is a labeled toggle group, language and model buttons include their visible text in the accessible name, and the scrollable code and project lists are keyboard reachable.
+- Contrast: muted `surface-500` text is lighter (`#948E83`) and the mock page's primary CTA is darker (`#4f46e5`), so captions and buttons clear the 4.5:1 AA threshold on the darkroom surfaces.
 
 ## [0.9.0] - 2026-12-04
 

@@ -58,6 +58,7 @@ What's in the repo right now:
 - [x] Bundle splitting (react/ui/markdown vendor chunks; none over the 500 kB warning threshold)
 - [x] Versioned releases and changelogs (release workflow; tags `v0.1.0`–`v0.8.0` published)
 - [x] Open-source documentation (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY)
+- [x] Automated WCAG 2.1 A/AA scans (axe-core + Playwright) and keyboard/focus regression tests for the landing, workspace, command palette and mobile chat dialog
 - [x] Token usage display (`GET /api/usage` keyed by session; in-memory per-session token counts shown in the header — purely informational for self-hosted users who pay for their own LLM API; mock mode reports zero)
 
 ## Possible (not committed)
