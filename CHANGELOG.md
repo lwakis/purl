@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
 ### Added
 
 - Open in StackBlitz: the code toolbar and the command palette can post the current page to a throwaway StackBlitz project in a new tab. The page travels as a client-side form POST (no backend call, no SDK), and the `javascript` template renders the self-contained HTML immediately.

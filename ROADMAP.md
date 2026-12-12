@@ -57,7 +57,7 @@ What's in the repo right now:
 - [x] Optional instance token (`INSTANCE_TOKEN`) — bearer-token gate for `/api/*` with a token screen in the UI; `/health` and `/api/instance` stay public
 - [x] Extended health check (`/health`: version, database, mock mode, provider)
 - [x] Bundle splitting (react/ui/markdown vendor chunks; none over the 500 kB warning threshold)
-- [x] Versioned releases and changelogs (release workflow; tags `v0.1.0`–`v0.8.0` published)
+- [x] Versioned releases and changelogs (release workflow; tags `v0.1.0`–`v0.9.0` published)
 - [x] Open-source documentation (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY)
 - [x] Automated WCAG 2.1 A/AA scans (axe-core + Playwright) and keyboard/focus regression tests for the landing, workspace, command palette and mobile chat dialog
 - [x] Token usage display (`GET /api/usage` keyed by session; in-memory per-session token counts shown in the header — purely informational for self-hosted users who pay for their own LLM API; mock mode reports zero)
@@ -86,4 +86,4 @@ Deliberately not planned. Purl stays a self-hostable single-user tool.
 
 ## How to help
 
-Anything unchecked above is fair game. The best entry points for new contributors are the near-term items and the test suites, which are still thin. See [CONTRIBUTING.md](CONTRIBUTING.md) before starting.
+Anything unchecked above is fair game. The best entry points for new contributors are the near-term items, plus extending the backend unit suites, the frontend Vitest suites and the Playwright end-to-end and accessibility specs. See [CONTRIBUTING.md](CONTRIBUTING.md) before starting.
