@@ -31,7 +31,10 @@ _SYSTEM_PROMPT = (
     "self-contained HTML page. Rewrite the user's brief into a fuller, more "
     'concrete specification: the page sections and their order, the layout, '
     'the specific content and copy to include, the visual style, and '
-    'accessibility requirements. Preserve the original language and all of '
+    'accessibility requirements. Call out a deliberate visual direction, a '
+    'distinctive type pairing and real, domain-specific copy; never suggest '
+    'lorem ipsum, placeholder brand names or the generic centered-hero / '
+    'three-card layout. Preserve the original language and all of '
     "the user's original intent. Return ONLY the improved prompt — no "
     'explanations, no commentary, no markdown code fences. Keep it under 1500 '
     'characters.'
@@ -42,18 +45,24 @@ _MOCK_SUFFIX: dict[str, str] = {
     'en': (
         '\n\nBuild it as one self-contained HTML page. Include a header with '
         'navigation, a hero section stating the main value proposition, 3–6 '
-        'content sections with concrete headings and sample copy, and a footer. '
-        'Use a consistent color palette, a clear typographic scale and a '
+        'content sections with concrete headings and real, domain-specific '
+        'sample copy, and a footer. Use a distinctive display/body font '
+        'pairing, a consistent color palette, a clear typographic scale and a '
         'spacing system, with a responsive layout that works from 320px '
-        'upward. Add accessibility touches: semantic landmarks, descriptive '
+        'upward. Avoid lorem ipsum, placeholder brand names and the generic '
+        'centered-hero / three-card layout. Add accessibility touches: '
+        'semantic landmarks, descriptive '
         'alt text, visible focus states and prefers-reduced-motion support.'
     ),
     'ru': (
         '\n\nСобери это как одну самодостаточную HTML-страницу. Добавь шапку с '
         'навигацией, hero-секцию с главным предложением, 3–6 содержательных '
-        'секций с конкретными заголовками и примерным текстом, а также подвал. '
-        'Используй согласованную палитру цветов, понятную типографическую '
-        'шкалу и систему отступов, сделай адаптивную вёрстку от 320px. Учти '
+        'секций с конкретными заголовками и настоящим, предметным текстом, а '
+        'также подвал. Подбери выразительную пару шрифтов (display + текстовый), '
+        'используй согласованную палитру цветов, понятную типографическую '
+        'шкалу и систему отступов, сделай адаптивную вёрстку от 320px. '
+        'Избегай lorem ipsum, вымышленных названий-заглушек и шаблонной '
+        'композиции «центрированный hero + три карточки». Учти '
         'доступность: семантические ориентиры, описательный alt-текст, '
         'видимый фокус и поддержку prefers-reduced-motion.'
     ),

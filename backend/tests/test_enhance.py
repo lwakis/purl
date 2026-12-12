@@ -26,6 +26,21 @@ def test_enhance_mock_en_keeps_original_and_enriches(client):
     assert len(enhanced) > len(prompt)
 
 
+def test_enhance_mock_asks_for_quality_copy(client):
+    during = client.post('/api/enhance-prompt', json={'prompt': 'Landing page for a coffee shop'})
+    enhanced = during.json()['prompt']
+    assert 'real, domain-specific' in enhanced
+    assert 'lorem ipsum' in enhanced
+    assert 'three-card' in enhanced
+
+
+def test_enhance_mock_asks_for_quality_copy_in_russian(client):
+    during = client.post('/api/enhance-prompt', json={'prompt': 'Лендинг кофейни'})
+    enhanced = during.json()['prompt']
+    assert 'настоящим, предметным текстом' in enhanced
+    assert 'три карточки' in enhanced
+
+
 def test_enhance_is_deterministic(client):
     prompt = 'Дашборд аналитики'
     first = client.post('/api/enhance-prompt', json={'prompt': prompt}).json()['prompt']
