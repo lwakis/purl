@@ -27,7 +27,7 @@ Design at the speed of thought. Purl turns a plain-text description into a worki
 
 Flagship features:
 
-- **Prompt to page.** Describe what you want and get complete, self-contained HTML with inline CSS and JS. Live preview, syntax-highlighted source, copy and download.
+- **Prompt to page.** Describe what you want and get complete, self-contained HTML with inline CSS and JS. A page-type recipe (landing, dashboard, auth, pricing, ecommerce, editorial) gives the model a proven section architecture, while an explicit quality bar keeps typography, contrast and copy specific. Live preview, syntax-highlighted source, copy and download.
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
 - **Open in StackBlitz.** Send the current page to a throwaway StackBlitz project in a new tab — one click, no account and no backend round-trip. The self-contained HTML is posted straight from your browser, so the preview runs immediately.

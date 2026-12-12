@@ -495,7 +495,7 @@ async def generate(
     from app.services.prompt_service import build_generate_prompt, build_system_prompt
     from app.services.token_usage import usage_store
 
-    system = build_system_prompt(plan=plan, preset=preset)
+    system = build_system_prompt(plan=plan, preset=preset, prompt=prompt)
     user_msg = build_generate_prompt(prompt)
 
     st = status_texts(detect_lang(prompt))

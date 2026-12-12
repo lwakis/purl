@@ -9,7 +9,7 @@ What's in the repo right now:
 ### Core generation
 
 - [x] Text prompt to HTML generation (self-contained HTML with inline CSS and JS)
-- [x] Design quality contract — explicit composition, typography, contrast, copy and responsive/a11y rules in the system prompt, plus clean-document normalisation of the model output
+- [x] Design quality contract — explicit composition, typography, contrast, copy and responsive/a11y rules in the system prompt, page-type recipes for fresh generations, and clean-document normalisation of the model output
 - [x] Streaming output over SSE (`analysis` → `design` → `code` → `complete`)
 - [x] Sandboxed iframe preview (`sandbox="allow-scripts"`, no `allow-same-origin`)
 - [x] Copy and download HTML

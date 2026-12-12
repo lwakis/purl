@@ -53,6 +53,19 @@ def test_build_system_prompt_states_the_design_quality_bar():
     assert 'No external libraries' in prompt
 
 
+def test_build_system_prompt_adds_a_recipe_only_with_a_prompt():
+    with_recipe = build_system_prompt(prompt='Дашборд аналитики')
+    assert 'PAGE RECIPE' in with_recipe
+    assert 'Page type: application dashboard.' in with_recipe
+    assert 'PAGE RECIPE' not in build_system_prompt()
+
+
+def test_recipe_precedes_the_style_direction():
+    prompt = build_system_prompt(preset='minimal', prompt='Landing page for a SaaS')
+    assert 'PAGE RECIPE' in prompt
+    assert prompt.index('PAGE RECIPE') < prompt.index('STYLE DIRECTION')
+
+
 def test_build_generate_prompt_wraps_user_prompt():
     result = build_generate_prompt('My request')
     assert 'My request' in result

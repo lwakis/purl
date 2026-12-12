@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Generation quality: the system prompt now states a concrete design bar — deliberate composition and typography, a restrained palette with AA contrast, specific domain copy instead of lorem ipsum, and responsive/accessibility self-checks — and steers away from the default "centered hero + two buttons + three cards" template. Iterations preserve the existing design system and change only what the request asks for, and prompt enhancement asks for the same specificity.
+- Generation quality: the system prompt now states a concrete design bar — deliberate composition and typography, a restrained palette with AA contrast, specific domain copy instead of lorem ipsum, and responsive/accessibility self-checks — and steers away from the default "centered hero + two buttons + three cards" template. It also asks for a committed layout archetype, a type pairing from a set of proven options, and CSS custom-property tokens. Iterations preserve the existing design system, language and copy and change only what the request asks for, and prompt enhancement asks for the same specificity.
+- Page-type recipes: fresh generations detect landing, dashboard, auth, pricing, ecommerce or editorial pages and append a proven information architecture (sections, must-haves and pitfalls) before the optional style direction. Iterations keep the architecture of the existing page.
 - Generated output is normalised to a clean document: model prose or a markdown plan before `<!DOCTYPE html>`, code fences and remarks after `</html>` are stripped, a missing doctype is added, and the live preview no longer renders preamble text above the page.
 
 ### Fixed
