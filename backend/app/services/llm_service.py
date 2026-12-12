@@ -149,6 +149,52 @@ def _strip_code_fences(html: str) -> str:
     return html.strip()
 
 
+_DOCTYPE_RE = re.compile(r'<!doctype html', re.IGNORECASE)
+_HTML_OPEN_RE = re.compile(r'<html[\s>]', re.IGNORECASE)
+_HTML_CLOSE_RE = re.compile(r'</html\s*>', re.IGNORECASE)
+
+
+def _strip_leading_prose(html: str) -> str:
+    """Drop prose or a markdown plan that precedes the HTML document.
+
+    Leading HTML comments are kept: the mock generator prepends its plan as a
+    comment, and tests assert that it survives. Anything else before the
+    doctype (or ``<html>`` when the doctype is missing) is model chatter.
+    """
+    starts = [
+        match.start() for pattern in (_DOCTYPE_RE, _HTML_OPEN_RE) if (match := pattern.search(html))
+    ]
+    if not starts:
+        return html
+    start = min(starts)
+    if start == 0 or html[:start].lstrip().startswith('<!--'):
+        return html
+    return html[start:]
+
+
+def finalize_html(raw: str) -> str:
+    """Return a clean HTML document from a model response.
+
+    Models often wrap their output in prose or markdown fences and sometimes
+    append a closing remark. Strip everything outside the document, remove
+    fences, drop a trailing remark, and add the doctype when the model omitted
+    it. Leading HTML comments (the mock plan annotation) are preserved.
+    """
+    html = _strip_code_fences(raw)
+    html = _strip_leading_prose(html)
+
+    closes = list(_HTML_CLOSE_RE.finditer(html))
+    if closes:
+        html = html[: closes[-1].end()]
+    html = html.strip()
+
+    if html and not _DOCTYPE_RE.search(html):
+        opener = _HTML_OPEN_RE.search(html)
+        if opener:
+            html = html[: opener.start()] + '<!DOCTYPE html>\n' + html[opener.start() :]
+    return html
+
+
 class FenceStripper:
     """Strip markdown code fences from a stream of code chunks.
 
@@ -209,33 +255,90 @@ class FenceStripper:
         return line == '```'
 
 
+class DocumentStartFilter:
+    """Drop model chatter that precedes the HTML document in a live stream.
+
+    Some models open with a sentence or a markdown plan before the doctype.
+    Streaming that text into the live preview renders it above the page, so
+    hold output until a document marker appears. If the stream never produces
+    one, :meth:`flush` releases the buffered text unchanged so nothing is lost.
+    """
+
+    _MARKERS = ('<!doctype', '<html')
+
+    def __init__(self) -> None:
+        self._buffer = ''
+        self._started = False
+
+    def feed(self, chunk: str) -> str:
+        if self._started:
+            return chunk
+        if not chunk:
+            return ''
+        self._buffer += chunk
+        lowered = self._buffer.lower()
+        starts = [index for marker in self._MARKERS if (index := lowered.find(marker)) != -1]
+        if not starts:
+            return ''
+        self._started = True
+        start = min(starts)
+        out, self._buffer = self._buffer[start:], ''
+        return out
+
+    def flush(self) -> str:
+        if self._started:
+            return ''
+        self._started = True
+        out, self._buffer = self._buffer, ''
+        return out
+
+
 async def _stream_cleaned_code(
     events: AsyncGenerator[str],
 ) -> AsyncGenerator[tuple[str, str]]:
     """Yield ``(sse, cleaned)`` pairs for an SSE event stream.
 
-    ``code`` events have markdown fences removed from their content; every
-    other event type passes through untouched (``cleaned`` is ``''``). The
-    final buffered tail is flushed as one last ``code`` event so no content is
-    lost at the end of the stream.
+    ``code`` events have markdown fences removed and any chatty preamble before
+    the document suppressed; every other event type passes through untouched
+    (``cleaned`` is ``''``). Buffers are flushed before the ``complete`` event
+    so no code arrives after the client has finalised the page.
     """
     stripper = FenceStripper()
+    document = DocumentStartFilter()
+
+    def drain() -> list[str]:
+        """Flush both filters, returning any remaining cleaned code."""
+        out: list[str] = []
+        tail = document.feed(stripper.flush())
+        if tail:
+            out.append(tail)
+        tail = document.flush()
+        if tail:
+            out.append(tail)
+        return out
+
     async for sse in events:
+        payload: dict | None = None
         if sse.startswith('data: '):
             try:
                 payload = json.loads(sse[6:])
             except (json.JSONDecodeError, IndexError):
-                pass
-            else:
-                if payload.get('type') == 'code':
-                    cleaned = stripper.feed(payload.get('content', ''))
-                    yield _sse_event('code', cleaned), cleaned
-                    continue
+                payload = None
+        event_type = payload.get('type') if isinstance(payload, dict) else None
+
+        if event_type == 'code':
+            cleaned = document.feed(stripper.feed(payload.get('content', '')))
+            yield _sse_event('code', cleaned), cleaned
+            continue
+        if event_type == 'complete':
+            for cleaned in drain():
+                yield _sse_event('code', cleaned), cleaned
+            yield sse, ''
+            continue
         yield sse, ''
 
-    tail = stripper.flush()
-    if tail:
-        yield _sse_event('code', tail), tail
+    for cleaned in drain():
+        yield _sse_event('code', cleaned), cleaned
 
 
 # ── Shared HTTP client ────────────────────────────────────────────────────────
@@ -420,7 +523,7 @@ async def generate(
 
     usage_store.add(session_id, usage.snapshot())
 
-    yield _sse_event('complete', _strip_code_fences(full_html))
+    yield _sse_event('complete', finalize_html(full_html))
 
 
 async def iterate_stream(
@@ -487,4 +590,4 @@ async def iterate_stream(
 
     usage_store.add(session_id, usage.snapshot())
 
-    yield _sse_event('complete', _strip_code_fences(full_html))
+    yield _sse_event('complete', finalize_html(full_html))

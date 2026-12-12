@@ -1,11 +1,15 @@
 """Unit tests for utils and prompt_service."""
 
+import json
+
 from app.config import settings
 from app.services.llm_service import (
+    DocumentStartFilter,
     FenceStripper,
     _sse_event,
     _stream_cleaned_code,
     _strip_code_fences,
+    finalize_html,
     resolve_provider,
 )
 from app.services.prompt_service import (
@@ -38,6 +42,15 @@ def test_build_system_prompt_has_no_style_section():
     prompt = build_system_prompt()
     assert 'ADDITIONAL STYLE REQUIREMENTS' not in prompt
     assert 'same language as the user' in prompt
+
+
+def test_build_system_prompt_states_the_design_quality_bar():
+    prompt = build_system_prompt()
+    assert 'DESIGN QUALITY BAR' in prompt
+    assert 'SELF-CHECK before returning' in prompt
+    assert 'lorem ipsum' in prompt
+    assert 'WCAG AA' in prompt
+    assert 'No external libraries' in prompt
 
 
 def test_build_generate_prompt_wraps_user_prompt():
@@ -223,6 +236,72 @@ async def test_stream_cleaned_code_flushes_trailing_tail():
 
     collected = [pair async for pair in _stream_cleaned_code(source())]
     assert collected[-1][1] == '<body>hi</body>'
+
+
+# ── Document cleanup ──────────────────────────────────────────────────────────
+
+
+def test_finalize_html_strips_prose_before_the_doctype():
+    raw = 'Sure, here is your page:\n\n<!DOCTYPE html>\n<html><body>hi</body></html>'
+    assert finalize_html(raw) == '<!DOCTYPE html>\n<html><body>hi</body></html>'
+
+
+def test_finalize_html_strips_fences_prose_and_trailing_remark():
+    raw = 'Here you go:\n```html\n<!DOCTYPE html>\n<html><body>hi</body></html>\n```\nLet me know!'
+    assert finalize_html(raw) == '<!DOCTYPE html>\n<html><body>hi</body></html>'
+
+
+def test_finalize_html_preserves_a_leading_plan_comment():
+    raw = '<!-- PLAN:\n- step\n-->\n<!DOCTYPE html>\n<html><body>hi</body></html>'
+    assert finalize_html(raw).startswith('<!-- PLAN:')
+
+
+def test_finalize_html_adds_a_missing_doctype():
+    raw = '<html lang="en"><body>hi</body></html>'
+    assert finalize_html(raw) == '<!DOCTYPE html>\n<html lang="en"><body>hi</body></html>'
+
+
+def test_finalize_html_keeps_a_document_without_html_tag_unchanged():
+    assert finalize_html('<div>fragment</div>') == '<div>fragment</div>'
+
+
+def test_document_start_filter_suppresses_preamble_until_doctype():
+    filter_ = DocumentStartFilter()
+    assert filter_.feed('Writing a plan first.\n') == ''
+    assert filter_.feed('<!DOCTYPE ht') == '<!DOCTYPE ht'
+    assert filter_.feed('ml>\n<html>') == 'ml>\n<html>'
+    assert filter_.flush() == ''
+
+
+def test_document_start_filter_handles_a_marker_split_across_chunks():
+    filter_ = DocumentStartFilter()
+    assert filter_.feed('intro <ht') == ''
+    assert filter_.feed('ml><body>') == '<html><body>'
+
+
+def test_document_start_filter_flushes_buffered_text_without_a_marker():
+    filter_ = DocumentStartFilter()
+    assert filter_.feed('no document here') == ''
+    assert filter_.flush() == 'no document here'
+
+
+async def test_stream_cleaned_code_drops_preamble_and_flushes_before_complete():
+    async def source():
+        yield _sse_event('code', 'Here is the page:\n')
+        yield _sse_event('code', '```html\n<!DOCTYPE html>\n<body>hi')
+        yield _sse_event('code', '</body>\n```\n')
+        yield _sse_event('complete', '_DONE_')
+
+    collected = [pair async for pair in _stream_cleaned_code(source())]
+    types = [json.loads(sse[6:])['type'] for sse, _ in collected]
+
+    # The complete event is the last one; no code may follow it.
+    assert types[-1] == 'complete'
+    assert types.count('complete') == 1
+    joined = ''.join(cleaned for _, cleaned in collected)
+    assert joined.startswith('<!DOCTYPE html>')
+    assert 'Here is the page' not in joined
+    assert '```' not in joined
 
 
 # ── Token usage tracking ─────────────────────────────────────────────────────

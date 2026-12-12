@@ -143,6 +143,13 @@ def test_build_iterate_prompt_without_selected_element():
     assert 'Selected element' not in result
 
 
+def test_build_iterate_prompt_preserves_the_existing_design():
+    result = build_iterate_prompt([], '<html>current</html>', 'Сделай синим')
+    assert 'Change only what the request requires' in result
+    assert 'same design system unless the user explicitly asks to restyle it' in result
+    assert 'complete updated document, not a diff or a fragment' in result
+
+
 # ── Cache key ─────────────────────────────────────────────────────────────────
 
 

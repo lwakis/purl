@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Open in StackBlitz: the code toolbar and the command palette can post the current page to a throwaway StackBlitz project in a new tab. The page travels as a client-side form POST (no backend call, no SDK), and the `javascript` template renders the self-contained HTML immediately.
 - Automated WCAG 2.1 A/AA scans with `@axe-core/playwright` for the landing, workspace preview and code view, command palette, model and preset pickers, and the mobile workspace, plus Playwright keyboard tests for the palette, preset chips and the mobile chat dialog.
 
+### Changed
+
+- Generation quality: the system prompt now states a concrete design bar — deliberate composition and typography, a restrained palette with AA contrast, specific domain copy instead of lorem ipsum, and responsive/accessibility self-checks — and steers away from the default "centered hero + two buttons + three cards" template. Iterations preserve the existing design system and change only what the request asks for.
+- Generated output is normalised to a clean document: model prose or a markdown plan before `<!DOCTYPE html>`, code fences and remarks after `</html>` are stripped, a missing doctype is added, and the live preview no longer renders preamble text above the page.
+
 ### Fixed
 
 - Accessibility: the mobile chat overlay now exposes dialog semantics only while it is open, moves focus into the dialog, traps Tab, closes on Escape and returns focus to its trigger. The command palette restores focus to its trigger on close.
