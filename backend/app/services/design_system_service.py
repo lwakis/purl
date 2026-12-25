@@ -138,25 +138,25 @@ def default_tokens(preset_id: str | None = None) -> dict:
             colors['border'] = swatch[1] if _is_light(swatch[0]) else swatch[0]
             colors['muted'] = swatch[1] if _is_light(swatch[0]) else swatch[0]
         if preset.id == 'swiss':
-            fonts = {'display': 'Space Grotesk', 'body': 'DM Sans'}
+            fonts = {'display': 'Archivo', 'body': 'Archivo'}
             radii = ['0px', '2px']
         elif preset.id == 'editorial':
-            fonts = {'display': 'Playfair Display', 'body': 'Source Sans 3'}
+            fonts = {'display': 'Bodoni Moda', 'body': 'Newsreader'}
             radii = ['0px', '4px']
         elif preset.id == 'brutalist':
-            fonts = {'display': 'Archivo Black', 'body': 'Space Mono'}
+            fonts = {'display': 'Anton', 'body': 'Space Mono'}
             radii = ['0px', '4px']
         elif preset.id == 'minimal':
-            fonts = {'display': 'Inter Tight', 'body': 'Inter Tight'}
+            fonts = {'display': 'Hanken Grotesk', 'body': 'Hanken Grotesk'}
             radii = ['4px', '8px']
         elif preset.id == 'warm':
-            fonts = {'display': 'Fraunces', 'body': 'Work Sans'}
+            fonts = {'display': 'Fraunces', 'body': 'Karla'}
             radii = ['12px', '20px']
         elif preset.id == 'playful':
-            fonts = {'display': 'Bricolage Grotesque', 'body': 'DM Sans'}
+            fonts = {'display': 'Fredoka', 'body': 'Nunito'}
             radii = ['16px', '24px']
         elif preset.id == 'retro':
-            fonts = {'display': 'JetBrains Mono', 'body': 'JetBrains Mono'}
+            fonts = {'display': 'IBM Plex Mono', 'body': 'IBM Plex Mono'}
             radii = ['0px']
     fonts['google_fonts'] = [fonts['display'], fonts['body']]
     return {

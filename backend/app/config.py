@@ -82,6 +82,8 @@ class Settings(BaseSettings):
         'http://localhost:5174',
         'http://127.0.0.1:5173',
         'http://127.0.0.1:5174',
+        # Figma plugin UI runs in an opaque-origin iframe.
+        'null',
     ]
 
     # ── Limits ────────────────────────────────────────────────────────────

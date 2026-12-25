@@ -16,6 +16,7 @@ import type {
   PageSpec,
   SitePlan,
   CustomPreset,
+  ThemeId,
 } from '../types';
 
 interface AppState {
@@ -33,6 +34,7 @@ interface AppState {
   workspaceView: WorkspaceView;
   previewRefreshKey: number;
   locale: Locale;
+  theme: ThemeId;
   selectedModel: string | null;
   preset: string | null;
   planOn: boolean;
@@ -58,6 +60,7 @@ interface AppState {
   deployOpen: boolean;
   designSystemOpen: boolean;
   qaPanelOpen: boolean;
+  pluginsOpen: boolean;
   editMode: boolean;
   codeDirty: boolean;
   codeHistory: string[];
@@ -84,6 +87,7 @@ interface AppState {
   setWorkspaceView: (view: WorkspaceView) => void;
   bumpPreviewRefresh: () => void;
   setLocale: (locale: Locale) => void;
+  setTheme: (theme: ThemeId) => void;
   setSelectedModel: (model: string | null) => void;
   setPreset: (preset: string | null) => void;
   setPlanOn: (on: boolean) => void;
@@ -116,6 +120,7 @@ interface AppState {
   setDeployOpen: (open: boolean) => void;
   setDesignSystemOpen: (open: boolean) => void;
   setQaPanelOpen: (open: boolean) => void;
+  setPluginsOpen: (open: boolean) => void;
   setEditMode: (on: boolean) => void;
   setCodeDirty: (dirty: boolean) => void;
   setCustomPresets: (presets: CustomPreset[]) => void;
@@ -128,6 +133,7 @@ interface AppState {
 // The slice of state that survives reloads.
 interface PersistedUIState {
   locale: Locale;
+  theme: ThemeId;
 }
 
 const initialState = {
@@ -145,6 +151,7 @@ const initialState = {
   workspaceView: 'preview' as WorkspaceView,
   previewRefreshKey: 0,
   locale: 'ru' as Locale,
+  theme: 'darkroom' as ThemeId,
   selectedModel: null,
   preset: null as string | null,
   planOn: false,
@@ -170,6 +177,7 @@ const initialState = {
   deployOpen: false,
   designSystemOpen: false,
   qaPanelOpen: false,
+  pluginsOpen: false,
   editMode: false,
   codeDirty: false,
   codeHistory: [] as string[],
@@ -292,6 +300,7 @@ export const useAppStore = create<AppState>()(
       bumpPreviewRefresh: () =>
         set((state) => ({ previewRefreshKey: state.previewRefreshKey + 1 })),
       setLocale: (locale) => set({ locale }),
+      setTheme: (theme) => set({ theme }),
       setSelectedModel: (selectedModel) => set({ selectedModel }),
       setPreset: (preset) => set({ preset }),
       setPlanOn: (planOn) => set({ planOn }),
@@ -342,6 +351,7 @@ export const useAppStore = create<AppState>()(
       setDeployOpen: (deployOpen) => set({ deployOpen }),
       setDesignSystemOpen: (designSystemOpen) => set({ designSystemOpen }),
       setQaPanelOpen: (qaPanelOpen) => set({ qaPanelOpen }),
+      setPluginsOpen: (pluginsOpen) => set({ pluginsOpen }),
       setEditMode: (editMode) => set({ editMode }),
       setCodeDirty: (codeDirty) => set({ codeDirty }),
       setCustomPresets: (customPresets) => set({ customPresets }),
@@ -355,7 +365,7 @@ export const useAppStore = create<AppState>()(
       // Persist only the UI language choice; everything else is runtime state.
       name: 'purl-ui',
       storage: createJSONStorage<PersistedUIState>(() => lazyStorage),
-      partialize: (state) => ({ locale: state.locale }),
+      partialize: (state) => ({ locale: state.locale, theme: state.theme }),
     },
   ),
 );

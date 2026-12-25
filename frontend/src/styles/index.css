@@ -2,6 +2,85 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: dark;
+  --color-primary-300: 255 179 165;
+  --color-primary-400: 255 138 117;
+  --color-primary-500: 240 106 82;
+  --color-primary-600: 216 73 47;
+  --color-primary-700: 176 58 38;
+  --color-primary-800: 138 46 31;
+  --color-primary-900: 107 36 26;
+  --color-surface-50: 247 244 238;
+  --color-surface-100: 241 237 230;
+  --color-surface-200: 217 212 203;
+  --color-surface-300: 194 188 178;
+  --color-surface-400: 162 156 145;
+  --color-surface-500: 148 142 131;
+  --color-surface-600: 94 90 82;
+  --color-surface-700: 42 40 38;
+  --color-surface-800: 26 25 23;
+  --color-surface-900: 19 17 16;
+  --color-surface-950: 12 11 9;
+  --color-line-rgb: 241 237 230;
+  --color-paper: 244 240 232;
+  --color-paper-ink: 28 26 23;
+  --color-paper-wash: 233 228 218;
+  --color-status-success: 76 176 94;
+  --color-status-warning: 224 160 62;
+  --color-status-error: 242 85 90;
+}
+
+[data-theme='graphite'] {
+  --color-primary-300: 255 179 165;
+  --color-primary-400: 255 138 117;
+  --color-primary-500: 240 106 82;
+  --color-primary-600: 216 73 47;
+  --color-primary-700: 176 58 38;
+  --color-primary-800: 138 46 31;
+  --color-primary-900: 107 36 26;
+  --color-surface-50: 248 249 251;
+  --color-surface-100: 238 240 244;
+  --color-surface-200: 218 222 228;
+  --color-surface-300: 194 199 207;
+  --color-surface-400: 158 164 174;
+  --color-surface-500: 138 145 156;
+  --color-surface-600: 86 92 102;
+  --color-surface-700: 38 42 48;
+  --color-surface-800: 23 26 30;
+  --color-surface-900: 15 17 20;
+  --color-surface-950: 8 9 11;
+  --color-line-rgb: 226 232 240;
+  --color-paper: 244 246 249;
+  --color-paper-ink: 22 25 30;
+  --color-paper-wash: 229 233 239;
+}
+
+[data-theme='amber'] {
+  --color-primary-300: 253 230 138;
+  --color-primary-400: 251 191 36;
+  --color-primary-500: 245 158 11;
+  --color-primary-600: 217 119 6;
+  --color-primary-700: 180 83 9;
+  --color-primary-800: 146 64 14;
+  --color-primary-900: 120 53 15;
+  --color-surface-50: 250 245 235;
+  --color-surface-100: 245 238 224;
+  --color-surface-200: 226 215 196;
+  --color-surface-300: 201 188 166;
+  --color-surface-400: 168 154 132;
+  --color-surface-500: 154 140 118;
+  --color-surface-600: 100 88 72;
+  --color-surface-700: 48 42 34;
+  --color-surface-800: 30 26 21;
+  --color-surface-900: 21 18 14;
+  --color-surface-950: 13 11 8;
+  --color-line-rgb: 245 230 200;
+  --color-paper: 246 240 228;
+  --color-paper-ink: 30 25 18;
+  --color-paper-wash: 235 225 207;
+}
+
 @layer base {
   * {
     scrollbar-width: thin;
@@ -61,7 +140,7 @@
 
 @layer components {
   .syntax-highlighter-override pre {
-    background: theme('colors.surface.900') !important;
+    background: rgb(var(--color-surface-900)) !important;
     border-radius: theme('borderRadius.lg') !important;
     font-size: theme('fontSize.sm') !important;
     line-height: 1.6 !important;

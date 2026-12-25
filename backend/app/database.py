@@ -82,7 +82,7 @@ def migrate_schema(sync_conn: Connection) -> None:
     inspector = inspect(sync_conn)
     tables = set(inspector.get_table_names())
     additions: dict[str, dict[str, str]] = {
-        'share_links': {'version_id': 'INTEGER'},
+        'share_links': {'version_id': 'INTEGER', 'custom_domain': 'VARCHAR(255)'},
         'templates': {'custom': 'BOOLEAN DEFAULT 0', 'source_project_id': 'INTEGER'},
         'deployments': {
             'site_id': 'VARCHAR(120)',
@@ -216,6 +216,7 @@ class ShareLink(Base):
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
     page_id = Column(Integer, ForeignKey('project_pages.id'), nullable=True)
     version_id = Column(Integer, ForeignKey('project_versions.id'), nullable=True)
+    custom_domain = Column(String(255), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     views = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
@@ -253,6 +254,54 @@ class CustomPreset(Base):
     description = Column(Text, nullable=True)
     swatch = Column(Text, nullable=True)
     fragment = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── QA baselines ─────────────────────────────────────────────────────────────
+
+
+class QaBaseline(Base):
+    __tablename__ = 'qa_baselines'
+    __table_args__ = (
+        UniqueConstraint('project_id', 'page_slug', 'viewport', name='uq_qa_baseline'),
+    )
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    page_slug = Column(String(80), nullable=False, default='')
+    viewport = Column(String(32), nullable=False)
+    image = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+# ── Plugins ──────────────────────────────────────────────────────────────────
+
+
+class Plugin(Base):
+    __tablename__ = 'plugins'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    slug = Column(String(80), nullable=False, unique=True, index=True)
+    name = Column(String(160), nullable=False)
+    version = Column(String(40), nullable=False, default='1.0.0')
+    description = Column(Text, nullable=True)
+    manifest = Column(Text, nullable=False)
+    preset_slugs = Column(Text, nullable=True)
+    template_slugs = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── Custom domains ───────────────────────────────────────────────────────────
+
+
+class CustomDomain(Base):
+    __tablename__ = 'custom_domains'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    domain = Column(String(255), nullable=False, unique=True, index=True)
+    token = Column(String(80), nullable=False)
+    verified = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 

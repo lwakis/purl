@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const colorVar = (name) => `rgb(var(${name}) / <alpha-value>)`;
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   darkMode: 'class',
@@ -8,47 +10,44 @@ export default {
         // Darkroom accent — the safelight. One color, and it means "action
         // / exposure in progress". Warm red-orange, never indigo.
         primary: {
-          300: '#FFB3A5',
-          400: '#FF8A75',
-          500: '#F06A52',
-          600: '#D8492F',
-          700: '#B03A26',
-          800: '#8A2E1F',
-          900: '#6B241A',
+          300: colorVar('--color-primary-300'),
+          400: colorVar('--color-primary-400'),
+          500: colorVar('--color-primary-500'),
+          600: colorVar('--color-primary-600'),
+          700: colorVar('--color-primary-700'),
+          800: colorVar('--color-primary-800'),
+          900: colorVar('--color-primary-900'),
         },
-        // Warm graphite — the darkroom itself. Not cold navy: the room is
-        // lit by a warm safelight, so surfaces carry a faint warm cast.
+        // Warm graphite — the darkroom itself. Themes swap these RGB triplets.
         surface: {
-          50: '#F7F4EE',
-          100: '#F1EDE6',
-          200: '#D9D4CB',
-          300: '#C2BCB2',
-          400: '#A29C91',
-          // Muted captions clear WCAG AA (4.5:1) on the raised surfaces used
-          // for cards and popovers (≈5.4:1 on surface-800).
-          500: '#948E83',
-          600: '#5E5A52',
-          700: '#2A2826',
-          800: '#1A1917',
-          900: '#131110',
-          950: '#0C0B09',
+          50: colorVar('--color-surface-50'),
+          100: colorVar('--color-surface-100'),
+          200: colorVar('--color-surface-200'),
+          300: colorVar('--color-surface-300'),
+          400: colorVar('--color-surface-400'),
+          500: colorVar('--color-surface-500'),
+          600: colorVar('--color-surface-600'),
+          700: colorVar('--color-surface-700'),
+          800: colorVar('--color-surface-800'),
+          900: colorVar('--color-surface-900'),
+          950: colorVar('--color-surface-950'),
         },
-        // Warm hairlines — "light of the safelight" edges.
+        // Hairlines — "light of the safelight" edges.
         line: {
-          DEFAULT: 'rgba(241,237,230,0.08)',
-          subtle: 'rgba(241,237,230,0.05)',
-          strong: 'rgba(241,237,230,0.14)',
+          DEFAULT: 'rgb(var(--color-line-rgb) / 0.08)',
+          subtle: 'rgb(var(--color-line-rgb) / 0.05)',
+          strong: 'rgb(var(--color-line-rgb) / 0.14)',
         },
         // Fibre paper — the ONLY light surface. The developed print.
         paper: {
-          DEFAULT: '#F4F0E8',
-          ink: '#1C1A17',
-          wash: '#E9E4DA',
+          DEFAULT: colorVar('--color-paper'),
+          ink: colorVar('--color-paper-ink'),
+          wash: colorVar('--color-paper-wash'),
         },
         status: {
-          success: '#4CB05E',
-          warning: '#E0A03E',
-          error: '#F2555A',
+          success: colorVar('--color-status-success'),
+          warning: colorVar('--color-status-warning'),
+          error: colorVar('--color-status-error'),
         },
       },
       fontFamily: {
@@ -63,8 +62,8 @@ export default {
         // The print lying on the bench — soft, warm-shadowed.
         canvas: '0 2px 4px rgba(0,0,0,0.5), 0 24px 64px rgba(0,0,0,0.6)',
         // The safelight is on: offset + blur, never a zero-offset halo.
-        cta: '0 2px 12px rgba(0,0,0,0.35), 0 10px 32px rgba(216,73,47,0.22)',
-        'segment-inset': 'inset 0 1px 0 rgba(241,237,230,0.06)',
+        cta: '0 2px 12px rgba(0,0,0,0.35), 0 10px 32px rgb(var(--color-primary-600) / 0.22)',
+        'segment-inset': 'inset 0 1px 0 rgb(var(--color-line-rgb) / 0.06)',
       },
       animation: {
         'pulse-dot': 'pulse-dot 1.4s ease-in-out infinite',

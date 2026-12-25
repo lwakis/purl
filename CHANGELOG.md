@@ -31,6 +31,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Site structure editor: page order, home page, slug rename with automatic link rewriting, redirects, generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image, plus site archive download.
 - Save projects as custom templates; delete custom templates from the gallery.
 - Deployment rollback for Netlify and GitHub Pages, and public preview links for saved versions.
+- Browser QA and visual regression in the QA panel: project-scoped baselines stored in SQLite, current/baseline/diff screenshots, baseline approval/reset, browser check summary and performance metrics (`/api/projects/{id}/qa/browser`, `/api/projects/{id}/qa/baselines`).
+- Multi-page visual editing: copy a section to another page and sync a shared header/footer to every page (`/api/projects/{id}/pages/transfer-section`, `/api/projects/{id}/pages/sync-section`).
+- Installable plugin bundles: JSON manifests add custom presets and templates, with install/uninstall endpoints and a Plugins & themes dialog (`/api/plugins`).
+- Shell themes (Darkroom, Graphite, Amber) with CSS-variable tokens, persisted in the UI store and available from the command palette and plugins dialog.
+- Custom domains for share links: add a domain, verify ownership via a `_purl.<domain>` TXT record, and use the verified domain in public share URLs (`/api/projects/{id}/domains`).
+- Figma plugin (`figma-plugin/`) that syncs Purl design-system tokens into Figma Variables and Paint Styles.
+- First-run onboarding card and a responsive mobile topbar.
+- Mock mode now follows the resolved design-system tokens, emits `data-purl-section` markers and aligns preset font tokens with the handcrafted preset pages.
 
 ### Fixed
 

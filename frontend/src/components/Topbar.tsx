@@ -17,6 +17,7 @@ import {
   CheckBadgeIcon,
   ShareIcon,
   CloudArrowUpIcon,
+  PuzzlePieceIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
@@ -302,6 +303,7 @@ export default function Topbar() {
     setTemplatesOpen,
     setDesignSystemOpen,
     setQaPanelOpen,
+    setPluginsOpen,
     setShareOpen,
     setDeployOpen,
   } = useAppStore();
@@ -406,10 +408,10 @@ export default function Topbar() {
         : t('autosave.error');
 
   return (
-    <header className="sticky top-0 z-40 h-14 bg-surface-900 border-b border-line">
-      <div className="flex items-center justify-between h-14 px-4 lg:px-6 gap-3">
+    <header className="sticky top-0 z-40 min-h-14 bg-surface-900 border-b border-line">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:h-14 sm:flex-nowrap sm:px-4 sm:py-0 lg:px-6">
         {/* Left: logo / project switcher, divider, editable project name */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 sm:flex-none">
           <button
             ref={logoButtonRef}
             type="button"
@@ -443,19 +445,19 @@ export default function Topbar() {
               type="button"
               onClick={startRename}
               title={t('topbar.renameAria')}
-              className="text-base font-semibold text-surface-100 truncate max-w-[220px] focus-ring rounded-sm text-left"
+              className="text-sm sm:text-base font-semibold text-surface-100 truncate max-w-[120px] sm:max-w-[220px] focus-ring rounded-sm text-left"
             >
               {currentProject.name}
             </button>
           ) : (
-            <span className="text-base font-semibold text-surface-500 truncate max-w-[220px]">
+            <span className="text-sm sm:text-base font-semibold text-surface-500 truncate max-w-[120px] sm:max-w-[220px]">
               {t('topbar.newDesign')}
             </span>
           )}
           {status !== 'idle' && (
             <span
               aria-live="polite"
-              className={`exposure-label whitespace-nowrap ${
+              className={`hidden sm:inline exposure-label whitespace-nowrap ${
                 status === 'error' ? 'text-status-error' : 'text-surface-500'
               }`}
             >
@@ -465,7 +467,7 @@ export default function Topbar() {
         </div>
 
         {/* Center: view segmented control, preview actions */}
-        <div className="flex-1 flex items-center justify-center gap-2 min-w-0">
+        <div className="order-3 w-full sm:order-none sm:w-auto sm:flex-1 flex items-center justify-center gap-1 sm:gap-2 min-w-0 overflow-x-auto">
           <div
             role="group"
             aria-label={t('topbar.viewMode')}
@@ -537,7 +539,7 @@ export default function Topbar() {
         </div>
 
         {/* Right: workspace tools, language, GitHub */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setTemplatesOpen(true)}
@@ -555,6 +557,15 @@ export default function Topbar() {
             className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <SwatchIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPluginsOpen(true)}
+            title={t('topbar.plugins')}
+            aria-label={t('topbar.plugins')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <PuzzlePieceIcon className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -598,7 +609,7 @@ export default function Topbar() {
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <GlobeAltIcon className="w-4 h-4" />
-            <span className="exposure-label">{locale.toUpperCase()}</span>
+            <span className="hidden sm:inline exposure-label">{locale.toUpperCase()}</span>
           </button>
           <a
             href="https://github.com/lwakis/purl"
@@ -606,7 +617,7 @@ export default function Topbar() {
             rel="noopener noreferrer"
             aria-label={t('topbar.github')}
             title={t('topbar.github')}
-            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring inline-flex"
+            className="hidden sm:inline-flex p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <GitHubMarkIcon />
           </a>

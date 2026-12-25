@@ -1,0 +1,12 @@
+{
+  "name": "Purl Design System Sync",
+  "id": "purl-design-system-sync",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["*"],
+    "reasoning": "Fetches design-system tokens from the user's self-hosted Purl instance."
+  }
+}

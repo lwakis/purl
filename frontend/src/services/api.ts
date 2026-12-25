@@ -21,6 +21,10 @@ import type {
   QualityGateEvaluation,
   SiteStructure,
   SiteRedirect,
+  QaBrowserResult,
+  QaBaselineInfo,
+  CustomDomain,
+  PluginInfo,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -477,6 +481,35 @@ export async function autoFixQa(code: string): Promise<{ code: string; fixes: st
   });
 }
 
+export async function runProjectBrowserQa(
+  projectId: number,
+  options?: { code?: string | null; page_slug?: string | null; update_baseline?: boolean },
+): Promise<QaBrowserResult> {
+  return request<QaBrowserResult>(`/api/projects/${projectId}/qa/browser`, {
+    method: 'POST',
+    body: JSON.stringify(options ?? {}),
+  });
+}
+
+export async function listQaBaselines(
+  projectId: number,
+  pageSlug?: string | null,
+): Promise<QaBaselineInfo[]> {
+  const query = pageSlug ? `?page_slug=${encodeURIComponent(pageSlug)}` : '';
+  const data = await request<{ baselines: QaBaselineInfo[] }>(
+    `/api/projects/${projectId}/qa/baselines${query}`,
+  );
+  return data.baselines;
+}
+
+export async function deleteQaBaselines(
+  projectId: number,
+  pageSlug?: string | null,
+): Promise<void> {
+  const query = pageSlug ? `?page_slug=${encodeURIComponent(pageSlug)}` : '';
+  await request<void>(`/api/projects/${projectId}/qa/baselines${query}`, { method: 'DELETE' });
+}
+
 // ── Quality gate / site structure ────────────────────────────────────────────
 
 export async function getQualityGate(projectId: number): Promise<QualityGate> {
@@ -526,6 +559,31 @@ export async function reorderPages(projectId: number, slugs: string[]): Promise<
     method: 'POST',
     body: JSON.stringify({ slugs }),
   });
+}
+
+export async function transferSectionToPage(
+  projectId: number,
+  data: {
+    source_slug: string;
+    target_slug: string;
+    section_id: string;
+    target_index?: number | null;
+  },
+): Promise<{ pages: ProjectPage[]; target_slug: string }> {
+  return request<{ pages: ProjectPage[]; target_slug: string }>(
+    `/api/projects/${projectId}/pages/transfer-section`,
+    { method: 'POST', body: JSON.stringify(data) },
+  );
+}
+
+export async function syncSectionToPages(
+  projectId: number,
+  data: { source_slug: string; section_id: string; target_slugs?: string[] | null },
+): Promise<{ pages: ProjectPage[]; updated: string[] }> {
+  return request<{ pages: ProjectPage[]; updated: string[] }>(
+    `/api/projects/${projectId}/pages/sync-section`,
+    { method: 'POST', body: JSON.stringify(data) },
+  );
 }
 
 export async function getSiteFiles(projectId: number): Promise<Record<string, string>> {
@@ -636,11 +694,60 @@ export async function importProjectZip(file: File, sessionId?: string | null): P
   return request<Project>(`/api/projects/import${query}`, { method: 'POST', body: form });
 }
 
+// ── Plugins / custom domains ─────────────────────────────────────────────────
+
+export async function listPlugins(): Promise<PluginInfo[]> {
+  const data = await request<{ plugins: PluginInfo[] }>('/api/plugins');
+  return data.plugins;
+}
+
+export async function installPlugin(manifest: Record<string, unknown>): Promise<PluginInfo> {
+  return request<PluginInfo>('/api/plugins/install', {
+    method: 'POST',
+    body: JSON.stringify({ manifest }),
+  });
+}
+
+export async function uninstallPlugin(slug: string): Promise<void> {
+  await request<void>(`/api/plugins/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+export async function getExamplePlugin(): Promise<Record<string, unknown>> {
+  const data = await request<{ manifest: Record<string, unknown> }>('/api/plugins/example');
+  return data.manifest;
+}
+
+export async function listDomains(projectId: number): Promise<CustomDomain[]> {
+  const data = await request<{ domains: CustomDomain[] }>(`/api/projects/${projectId}/domains`);
+  return data.domains;
+}
+
+export async function addDomain(projectId: number, domain: string): Promise<CustomDomain> {
+  return request<CustomDomain>(`/api/projects/${projectId}/domains`, {
+    method: 'POST',
+    body: JSON.stringify({ domain }),
+  });
+}
+
+export async function verifyDomain(projectId: number, domainId: number): Promise<CustomDomain> {
+  return request<CustomDomain>(`/api/projects/${projectId}/domains/${domainId}/verify`, {
+    method: 'POST',
+  });
+}
+
+export async function deleteDomain(projectId: number, domainId: number): Promise<void> {
+  await request<void>(`/api/projects/${projectId}/domains/${domainId}`, { method: 'DELETE' });
+}
+
 // ── Share / deploy / URL import ──────────────────────────────────────────────
 
 export async function createShare(
   projectId: number,
-  options?: { page_slug?: string | null; expires_in_hours?: number | null },
+  options?: {
+    page_slug?: string | null;
+    expires_in_hours?: number | null;
+    domain_id?: number | null;
+  },
 ): Promise<ShareLink> {
   return request<ShareLink>(`/api/projects/${projectId}/share`, {
     method: 'POST',

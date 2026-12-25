@@ -606,6 +606,7 @@ async def _generate_code(
     images: Sequence[str] = (),
     session_id: str | None = None,
     preset: str | None = None,
+    design_system: dict | None = None,
     system_extra: str = '',
     user_extra: str = '',
     plan_text: str = '',
@@ -635,7 +636,9 @@ async def _generate_code(
     usage = UsageAccumulator()
 
     if not provider.ready:
-        full_html = _mock_generate_html(prompt, plan=plan, preset=preset)
+        full_html = _mock_generate_html(
+            prompt, plan=plan, preset=preset, design_system=design_system
+        )
         async for sse in _stream_mock(full_html, intro=st['intro']):
             yield sse
     else:
@@ -657,6 +660,7 @@ async def generate(
     images: Sequence[str] = (),
     session_id: str | None = None,
     preset: str | None = None,
+    design_system: dict | None = None,
     system_extra: str = '',
     user_extra: str = '',
     skip_status: bool = False,
@@ -717,6 +721,7 @@ async def generate(
         images=images,
         session_id=session_id,
         preset=preset,
+        design_system=design_system,
         system_extra=system_extra,
         user_extra=user_extra,
         plan_text=plan_text if (plan and provider.ready) else '',

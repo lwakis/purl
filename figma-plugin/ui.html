@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #131110;
+        --panel: #1a1917;
+        --line: rgba(241, 237, 230, 0.14);
+        --text: #f1ede6;
+        --muted: #948e83;
+        --accent: #d8492f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        background: var(--bg);
+        color: var(--text);
+        font: 12px/1.5 Inter, system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      label {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      input,
+      textarea {
+        width: 100%;
+        margin-top: 4px;
+        padding: 8px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font: 12px/1.4 ui-monospace, monospace;
+      }
+      textarea {
+        min-height: 190px;
+        resize: vertical;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .row > * {
+        flex: 1;
+      }
+      button {
+        padding: 8px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font: 600 12px Inter, system-ui, sans-serif;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .status {
+        min-height: 18px;
+        margin-top: 10px;
+        color: var(--muted);
+      }
+      .status.error {
+        color: #f2555a;
+      }
+      .status.ok {
+        color: #4cb05e;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Purl Design System Sync</h1>
+    <p>Load tokens from your Purl instance or paste figma-variables.json.</p>
+
+    <div class="row">
+      <label>
+        Purl URL
+        <input id="base" value="http://localhost:8000" />
+      </label>
+      <label>
+        Project ID
+        <input id="project" type="number" min="1" placeholder="1" />
+      </label>
+    </div>
+    <label>
+      Instance token (optional)
+      <input id="token" type="password" placeholder="INSTANCE_TOKEN" />
+    </label>
+    <button id="load" class="primary" type="button">Load from Purl</button>
+
+    <label style="margin-top: 12px">
+      figma-variables.json
+      <textarea id="json" placeholder="Paste the exported JSON here…"></textarea>
+    </label>
+
+    <div class="actions">
+      <button id="import" class="primary" type="button" disabled>Import to Figma</button>
+      <button id="example" type="button">Example JSON</button>
+    </div>
+    <div id="status" class="status"></div>
+
+    <script>
+      const baseInput = document.getElementById('base');
+      const projectInput = document.getElementById('project');
+      const tokenInput = document.getElementById('token');
+      const jsonInput = document.getElementById('json');
+      const importButton = document.getElementById('import');
+      const statusEl = document.getElementById('status');
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = `status ${kind || ''}`;
+      }
+
+      function refreshImport() {
+        importButton.disabled = !jsonInput.value.trim();
+      }
+
+      jsonInput.addEventListener('input', refreshImport);
+
+      document.getElementById('load').addEventListener('click', async () => {
+        const base = baseInput.value.trim().replace(/\/$/, '');
+        const project = projectInput.value.trim();
+        if (!base || !project) {
+          setStatus('Enter the Purl URL and project ID.', 'error');
+          return;
+        }
+        setStatus('Loading design system…');
+        try {
+          const headers = {};
+          if (tokenInput.value.trim()) headers.Authorization = `Bearer ${tokenInput.value.trim()}`;
+          const response = await fetch(
+            `${base}/api/projects/${encodeURIComponent(project)}/design-system/export?format=figma`,
+            { headers },
+          );
+          if (!response.ok) throw new Error(`Purl returned ${response.status}`);
+          const data = await response.json();
+          jsonInput.value = JSON.stringify(data, null, 2);
+          refreshImport();
+          setStatus('Loaded. Click “Import to Figma”.', 'ok');
+        } catch (error) {
+          setStatus(String(error.message || error), 'error');
+        }
+      });
+
+      document.getElementById('example').addEventListener('click', () => {
+        jsonInput.value = JSON.stringify(
+          {
+            name: 'Example',
+            source: 'manual',
+            variables: {
+              'color/primary': { type: 'color', value: '#D8492F' },
+              'color/background': { type: 'color', value: '#F7F5F0' },
+              'font/display': { type: 'fontFamilies', value: 'Space Grotesk' },
+              'font/body': { type: 'fontFamilies', value: 'DM Sans' },
+              'spacing/1': { type: 'spacing', value: '8px' },
+              'radius/1': { type: 'borderRadius', value: '8px' },
+            },
+          },
+          null,
+          2,
+        );
+        refreshImport();
+        setStatus('Example loaded.');
+      });
+
+      importButton.addEventListener('click', () => {
+        let payload;
+        try {
+          payload = JSON.parse(jsonInput.value);
+        } catch (error) {
+          setStatus('Invalid JSON: ' + error.message, 'error');
+          return;
+        }
+        setStatus('Importing…');
+        parent.postMessage({ pluginMessage: { type: 'import', payload } }, '*');
+      });
+
+      window.onmessage = (event) => {
+        const message = event.data && event.data.pluginMessage;
+        if (!message) return;
+        if (message.type === 'done') {
+          const s = message.summary;
+          setStatus(
+            `Synced ${s.colors} colors, ${s.numbers} sizes and ${s.strings} fonts into “${s.collection}”.`,
+            'ok',
+          );
+        } else if (message.type === 'error') {
+          setStatus(message.message, 'error');
+        }
+      };
+    </script>
+  </body>
+</html>

@@ -82,15 +82,21 @@ What's in the repo right now:
 - [x] GitHub Action for design QA (`.github/actions/design-qa`) and workflow
 - [x] Eval harness — 50 briefs, mock/real runs, QA scoring, competitor comparison directory, blind LLM judge and markdown report
 - [x] QA depth — broken anchor links, failed fonts, performance budget (LCP/CLS/weight/requests/render-blocking) and visual-regression baselines (`QA_BASELINE_DIR`, `--baseline`, `--update-baseline`)
+- [x] Browser QA and visual regression in the UI — project-scoped baselines in SQLite, current/baseline/diff screenshots, baseline approval/reset and browser check summary
 - [x] Real export build verification — `verify_build` on `/api/export`, `purl export --verify-build`, `backend/evals/verify_exports.py` and a CI `export-build` job running `npm install && npm run build` for every framework export
 - [x] Iteration precision — section-level semantic diff (`POST /api/diff`, `purl diff`, MCP `semantic_diff`, Compare modal Sections view) and undo/redo code history with keyboard shortcuts
 - [x] Design-system contract validation — locked tokens enforced during QA and structured iterations get the same auto-repair loop as generation
 - [x] Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify and GitHub Pages
 - [x] Plan/spec panel in the workspace after generation
 - [x] Visual editing — inline text edits, drag/reorder sections, section locks, section transfer between versions and deterministic undo/redo
+- [x] Multi-page visual editing — copy sections between pages and sync shared header/footer sections across the site
 - [x] Live design system + brand kit — logo upload, palette import and one-click apply to every page; save as custom preset
 - [x] Quality gate before export/deploy — configurable error/weight/LCP/CLS/request budgets, force override and deterministic QA auto-fix
 - [x] Site structure editor — page order, home page, slug rename with link rewriting, redirects, generated sitemap/robots/404/favicon/OG image and site archive
+- [x] Figma plugin — sync design-system tokens into Figma Variables and Paint Styles (`figma-plugin/`)
+- [x] Plugin and theme system — installable JSON plugin bundles for presets/templates and Darkroom/Graphite/Amber shell themes
+- [x] Custom domains for shares — add a domain, verify ownership via DNS TXT and use it in public share links
+- [x] First-run onboarding card and responsive mobile topbar
 - [x] Custom templates from projects; deployment rollback and version preview links
 
 ## Possible (not committed)
@@ -99,9 +105,9 @@ Ideas that may or may not be worth building. Nothing here is a promise.
 
 | Item | Notes |
 |---|---|
-| [ ] Native Figma plugin | Figma-compatible export ships as a DESIGN.md/tokens/variables bundle; a live plugin remains future work |
-| [ ] Plugin / theme system | Community themes and generation presets — only if there is a community to serve them |
-| [ ] Custom domains for shares | Share links use `SHARE_BASE_URL` or the request host; per-link custom domains are not planned yet |
+| [ ] Community plugin registry | Plugins are installed from local JSON manifests today; a hosted registry and discovery UI remain future work |
+| [ ] More shell themes | Darkroom, Graphite and Amber ship today; additional themes can be added as CSS-variable token sets |
+| [ ] Per-link custom domains | Domains are verified per project and used for its share links; per-link domain selection is not planned yet |
 
 ## Out of scope
 

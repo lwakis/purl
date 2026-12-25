@@ -35,7 +35,7 @@ services:
       GITHUB_REPO: ${GITHUB_REPO:-}
       GITHUB_PAGES_BRANCH: ${GITHUB_PAGES_BRANCH:-gh-pages}
       TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-false}
-      CORS_ORIGINS: '["http://localhost:8000"]'
+      CORS_ORIGINS: '["http://localhost:8000","null"]'
     volumes:
       - purl-data:/app/data
     healthcheck:

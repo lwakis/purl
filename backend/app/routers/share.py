@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import Project, ProjectPage, ProjectVersion, ShareLink, get_db
+from app.database import CustomDomain, Project, ProjectPage, ProjectVersion, ShareLink, get_db
 from app.models import ShareCreateRequest
 from app.routers.projects import _get_project_or_404
 
@@ -23,6 +23,10 @@ public_router = APIRouter(tags=['share'])
 def _share_to_dict(link: ShareLink) -> dict:
     base = settings.share_base_url.rstrip('/')
     path = f'/share/{link.token}'
+    if link.custom_domain:
+        url = f'https://{link.custom_domain}{path}'
+    else:
+        url = f'{base}{path}' if base else path
     return {
         'id': link.id,
         'token': link.token,
@@ -30,8 +34,9 @@ def _share_to_dict(link: ShareLink) -> dict:
         'page_id': link.page_id,
         'version_id': link.version_id,
         'site': link.page_id is None and link.version_id is None,
-        'url': f'{base}{path}' if base else path,
+        'url': url,
         'path': path,
+        'custom_domain': link.custom_domain,
         'views': link.views,
         'expires_at': link.expires_at,
         'created_at': link.created_at,
@@ -102,11 +107,27 @@ async def create_share(
     expires_at = None
     if req and req.expires_in_hours:
         expires_at = datetime.now(UTC) + timedelta(hours=req.expires_in_hours)
+    custom_domain = None
+    if req and req.domain_id:
+        domain = (
+            await db.execute(
+                select(CustomDomain).where(
+                    CustomDomain.id == req.domain_id,
+                    CustomDomain.project_id == project_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if domain is None:
+            raise HTTPException(status_code=404, detail='Domain not found')
+        if not domain.verified:
+            raise HTTPException(status_code=400, detail='Verify the domain before using it')
+        custom_domain = domain.domain
     link = ShareLink(
         token=secrets.token_urlsafe(18),
         project_id=project_id,
         page_id=page_id,
         version_id=version_id,
+        custom_domain=custom_domain,
         expires_at=expires_at,
     )
     db.add(link)

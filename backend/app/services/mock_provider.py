@@ -176,44 +176,48 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{title}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+{font_link}
 <style>
   *, *::before, *::after {{ box-sizing: border-box; margin: 0; padding: 0; }}
   :root {{
-    --color-bg: {bg};
+    --color-background: {bg};
     --color-surface: {surface};
     --color-text: {text};
-    --color-text-secondary: {text_sec};
+    --color-muted: {text_sec};
     --color-primary: {primary};
-    --color-primary-hover: {primary_hover};
     --color-accent: {accent};
-    --radius: 12px;
-    --space-sm: 8px;
-    --space-md: 16px;
-    --space-lg: 24px;
-    --space-xl: 48px;
-    --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    --color-border: {border};
+    --color-bg: var(--color-background);
+    --color-text-secondary: var(--color-muted);
+    --color-primary-hover: var(--color-primary);
+    --font-display: '{font_display}', system-ui, -apple-system, sans-serif;
+    --font-body: '{font_body}', system-ui, -apple-system, sans-serif;
+    --radius: {radius};
+    --space-sm: {space_sm};
+    --space-md: {space_md};
+    --space-lg: {space_lg};
+    --space-xl: {space_xl};
     --transition: 200ms ease;
   }}
   body {{
-    font-family: var(--font-family);
+    font-family: var(--font-body);
     background: var(--color-bg);
     color: var(--color-text);
     line-height: 1.6;
     min-height: 100vh;
   }}
+  h1, h2, h3 {{ font-family: var(--font-display); }}
   .container {{ max-width: 1200px; margin: 0 auto; padding: var(--space-lg); }}
   header {{
     display: flex; justify-content: space-between; align-items: center;
     padding: var(--space-md) var(--space-lg);
     background: var(--color-surface);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius);
     margin-bottom: var(--space-xl);
     box-shadow: 0 1px 3px rgba(0,0,0,0.08);
   }}
-  .logo {{ font-weight: 800; font-size: 1.5rem; color: var(--color-primary); }}
+  .logo {{ font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--color-primary); }}
   nav a {{
     color: var(--color-text-secondary); text-decoration: none; margin-left: var(--space-lg);
     transition: color var(--transition);
@@ -224,9 +228,8 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
   }}
   .hero h1 {{
     font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 800;
-    background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    background-clip: text; margin-bottom: var(--space-md);
+    color: var(--color-primary);
+    margin-bottom: var(--space-md);
   }}
   .hero p {{
     font-size: 1.125rem; color: var(--color-text-secondary);
@@ -240,8 +243,8 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
     transition: all var(--transition); text-decoration: none;
   }}
   .btn-primary {{ background: var(--color-primary); color: #fff; }}
-  .btn-primary:hover {{ background: var(--color-primary-hover); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(99,102,241,0.35); }}
-  .btn-secondary {{ background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-text-secondary); }}
+  .btn-primary:hover {{ background: var(--color-primary-hover); transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.18); }}
+  .btn-secondary {{ background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border); }}
   .btn-secondary:hover {{ border-color: var(--color-primary); color: var(--color-primary); }}
   .features {{
     display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -250,7 +253,7 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
   .feature-card {{
     background: var(--color-surface); border-radius: var(--radius);
     padding: var(--space-lg); transition: all var(--transition);
-    border: 1px solid transparent;
+    border: 1px solid var(--color-border);
   }}
   .feature-card:hover {{ border-color: var(--color-primary); transform: translateY(-4px); box-shadow: 0 12px 40px rgba(0,0,0,0.08); }}
   .feature-icon {{ font-size: 2rem; margin-bottom: var(--space-sm); }}
@@ -266,11 +269,11 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
 </head>
 <body>
   <div class="container">
-    <header>
+    <header data-purl-section="header">
       <div class="logo">Purl</div>
       <nav>{nav_html}</nav>
     </header>
-    <section class="hero">
+    <section class="hero" data-purl-section="hero">
       <h1>{headline}</h1>
       <p>{subheadline}</p>
       <div class="cta-group">
@@ -278,10 +281,10 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
         <a href="#" class="btn btn-secondary">{cta_secondary}</a>
       </div>
     </section>
-    <section class="features">
+    <section class="features" data-purl-section="features">
       {features_html}
     </section>
-    <footer class="footer">
+    <footer class="footer" data-purl-section="footer">
       <p>© 2026 Purl.</p>
     </footer>
   </div>
@@ -289,11 +292,17 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
 </html>"""
 
 
-def _mock_generate_html(prompt: str, plan: bool = False, preset: str | None = None) -> str:
+def _mock_generate_html(
+    prompt: str,
+    plan: bool = False,
+    preset: str | None = None,
+    design_system: dict | None = None,
+) -> str:
     """Return a hardcoded HTML page for the prompt and optional style preset.
 
     Known presets get a handcrafted Morrow Coffee page; Auto (``None``) and
-    unknown ids keep the branch-aware generic template.
+    unknown ids keep the branch-aware generic template, which follows the
+    resolved design-system tokens and carries section markers for visual editing.
     """
     lang = detect_lang(prompt)
 
@@ -304,16 +313,40 @@ def _mock_generate_html(prompt: str, plan: bool = False, preset: str | None = No
                 preset_html = plan_comment(lang) + '\n' + preset_html
             return preset_html
 
+    from app.services.design_system_service import normalize_design_system
+
+    ds = normalize_design_system(design_system)
+    tokens = ds['tokens']
+    colors = tokens['colors']
+    fonts = tokens['fonts']
+    bg = colors.get('background', '#F7F5F0')
+    surface = colors.get('surface', '#FFFFFF')
+    text = colors.get('text', '#171614')
+    text_sec = colors.get('muted', '#6B665E')
+    primary = colors.get('primary', '#D8492F')
+    accent = colors.get('accent', '#F06A52')
+    border = colors.get('border', '#E4DFD5')
+    font_display = fonts.get('display') or 'Space Grotesk'
+    font_body = fonts.get('body') or 'DM Sans'
+    radii = tokens.get('radii') or ['0px', '8px', '16px']
+    spacing = tokens.get('spacing') or ['4px', '8px', '16px', '24px', '32px', '48px', '64px']
+
+    families: list[str] = []
+    for name in (font_display, font_body):
+        if name and name not in families:
+            families.append(name)
+    font_link = ''
+    if families:
+        query = '&family='.join(name.replace(' ', '+') for name in families)
+        font_link = (
+            f'<link href="https://fonts.googleapis.com/css2?family={query}&display=swap" '
+            'rel="stylesheet">'
+        )
+
     t = _MOCK_TEXTS[lang]
     title = t['title']
     headline = t['default_headline']
     subheadline = t['default_sub']
-
-    # Fixed dark palette
-    bg, surface = '#0f0f13', '#1a1a23'
-    text, text_sec = '#e4e4ec', '#8b8b9e'
-    # Indigo 600/500: white CTA text clears WCAG AA on the base color.
-    primary, primary_hover, accent = '#4f46e5', '#6366f1', '#a78bfa'
 
     # Extract keywords from prompt
     lower = prompt.lower()
@@ -336,13 +369,21 @@ def _mock_generate_html(prompt: str, plan: bool = False, preset: str | None = No
     html = _MOCK_TEMPLATE.format(
         lang=t['lang'],
         title=title,
+        font_link=font_link,
         bg=bg,
         surface=surface,
         text=text,
         text_sec=text_sec,
         primary=primary,
-        primary_hover=primary_hover,
         accent=accent,
+        border=border,
+        font_display=font_display,
+        font_body=font_body,
+        radius=radii[-1] if radii else '12px',
+        space_sm=spacing[1] if len(spacing) > 1 else '8px',
+        space_md=spacing[2] if len(spacing) > 2 else '16px',
+        space_lg=spacing[3] if len(spacing) > 3 else '24px',
+        space_xl=spacing[5] if len(spacing) > 5 else '48px',
         headline=headline,
         subheadline=subheadline,
         cta_primary=t['cta_primary'],

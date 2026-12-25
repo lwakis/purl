@@ -5,19 +5,23 @@ import {
   ArrowPathIcon,
   SparklesIcon,
   WrenchScrewdriverIcon,
+  CameraIcon,
+  TrashIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
   autoFixQa,
+  deleteQaBaselines,
   evaluateQualityGate,
   getQualityGate,
+  runProjectBrowserQa,
   runQa,
   saveProjectVersion,
   updateQualityGate,
 } from '../services/api';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
-import type { QualityGate, QualityGateEvaluation } from '../types';
+import type { QaVisualEntry, QaVisualImages, QualityGate, QualityGateEvaluation } from '../types';
 
 const DEFAULT_GATE: QualityGate = {
   enabled: false,
@@ -53,6 +57,8 @@ export default function QaPanel() {
   const [gate, setGate] = useState<QualityGate>(DEFAULT_GATE);
   const [gateResult, setGateResult] = useState<QualityGateEvaluation | null>(null);
   const [savingGate, setSavingGate] = useState(false);
+  const [baselineBusy, setBaselineBusy] = useState(false);
+  const [visualImages, setVisualImages] = useState<Record<string, QaVisualImages>>({});
 
   useEffect(() => {
     if (!qaPanelOpen || !currentProject || typeof getQualityGate !== 'function') return;
@@ -87,17 +93,64 @@ export default function QaPanel() {
     if (!currentCode || running) return;
     setRunning(true);
     try {
-      const report = await runQa(currentCode, {
-        design_system: designSystem,
-        use_browser: true,
-      });
-      setQaReport(report);
-      await evaluateIfEnabled(report);
-      toast.success(t('qa.rerunDone', { score: report.score }));
+      if (currentProject) {
+        const result = await runProjectBrowserQa(currentProject.id, {
+          code: currentCode,
+          page_slug: activePageSlug ?? '',
+          update_baseline: false,
+        });
+        setQaReport(result.report);
+        setVisualImages(result.visual_images ?? {});
+        await evaluateIfEnabled(result.report);
+        toast.success(t('qa.rerunDone', { score: result.report.score }));
+      } else {
+        const report = await runQa(currentCode, {
+          design_system: designSystem,
+          use_browser: true,
+        });
+        setQaReport(report);
+        setVisualImages({});
+        await evaluateIfEnabled(report);
+        toast.success(t('qa.rerunDone', { score: report.score }));
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleUpdateBaseline = async () => {
+    if (!currentProject || !currentCode || baselineBusy) return;
+    setBaselineBusy(true);
+    try {
+      const result = await runProjectBrowserQa(currentProject.id, {
+        code: currentCode,
+        page_slug: activePageSlug ?? '',
+        update_baseline: true,
+      });
+      setQaReport(result.report);
+      setVisualImages(result.visual_images ?? {});
+      await evaluateIfEnabled(result.report);
+      toast.success(t('qa.baselineUpdated'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
+    } finally {
+      setBaselineBusy(false);
+    }
+  };
+
+  const handleResetBaselines = async () => {
+    if (!currentProject || baselineBusy) return;
+    setBaselineBusy(true);
+    try {
+      await deleteQaBaselines(currentProject.id, activePageSlug ?? '');
+      setVisualImages({});
+      toast.success(t('qa.baselineReset'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
+    } finally {
+      setBaselineBusy(false);
     }
   };
 
@@ -119,6 +172,7 @@ export default function QaPanel() {
         use_browser: false,
       });
       setQaReport(report);
+      setVisualImages({});
       await evaluateIfEnabled(report, fixed.code);
       toast.success(t('qa.autoFixed', { count: fixed.fixes.length }));
     } catch (err) {
@@ -161,6 +215,26 @@ export default function QaPanel() {
   const issues = [...(qaReport?.issues ?? [])].sort(
     (a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9),
   );
+  const browserChecks = (qaReport?.checks?.browser ?? {}) as {
+    available?: boolean;
+    ok?: boolean;
+    reason?: string;
+    viewports?: Array<{
+      width?: number;
+      overflow?: boolean;
+      axe_violations?: number;
+      broken_links?: number;
+      failed_fonts?: number;
+    }>;
+    performance?: {
+      lcpMs?: number;
+      cls?: number;
+      transferBytes?: number;
+      requests?: number;
+    } | null;
+    visual?: QaVisualEntry[];
+  };
+  const visuals = browserChecks.visual ?? [];
 
   return (
     <div
@@ -211,6 +285,28 @@ export default function QaPanel() {
             <ArrowPathIcon className={`w-3.5 h-3.5 ${running ? 'animate-spin' : ''}`} />
             {running ? t('qa.running') : t('qa.rerun')}
           </button>
+          {currentProject && currentCode && (
+            <button
+              type="button"
+              onClick={() => void handleUpdateBaseline()}
+              disabled={baselineBusy || running}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <CameraIcon className={`w-3.5 h-3.5 ${baselineBusy ? 'animate-pulse' : ''}`} />
+              {baselineBusy ? t('qa.baselineSaving') : t('qa.baselineUpdate')}
+            </button>
+          )}
+          {currentProject && visuals.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleResetBaselines()}
+              disabled={baselineBusy}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-800 border border-line text-surface-400 hover:text-status-error hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <TrashIcon className="w-3.5 h-3.5" />
+              {t('qa.baselineResetAction')}
+            </button>
+          )}
           {currentCode && (
             <button
               type="button"
@@ -234,6 +330,111 @@ export default function QaPanel() {
             </button>
           )}
         </div>
+
+        {qaReport && browserChecks.available !== undefined && (
+          <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="exposure-label text-surface-500">{t('qa.browserTitle')}</p>
+              <span
+                className={`text-[11px] ${
+                  browserChecks.ok ? 'text-status-success' : 'text-status-warning'
+                }`}
+              >
+                {browserChecks.ok ? t('qa.browserOk') : t('qa.browserUnavailable')}
+              </span>
+            </div>
+            {!browserChecks.available && browserChecks.reason && (
+              <p className="text-xs text-surface-400">{browserChecks.reason}</p>
+            )}
+            {browserChecks.viewports && browserChecks.viewports.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {browserChecks.viewports.map((viewport) => (
+                  <span
+                    key={viewport.width}
+                    className={`rounded-md border px-2 py-1 font-mono text-[10px] ${
+                      viewport.overflow || (viewport.axe_violations ?? 0) > 0
+                        ? 'border-status-error/40 text-status-error'
+                        : 'border-line text-surface-300'
+                    }`}
+                  >
+                    {viewport.width}px · axe {viewport.axe_violations ?? 0} · links{' '}
+                    {viewport.broken_links ?? 0} · fonts {viewport.failed_fonts ?? 0}
+                  </span>
+                ))}
+              </div>
+            )}
+            {browserChecks.performance && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-surface-300">
+                <span>LCP {browserChecks.performance.lcpMs ?? 0} ms</span>
+                <span>CLS {browserChecks.performance.cls ?? 0}</span>
+                <span>{Math.round((browserChecks.performance.transferBytes ?? 0) / 1024)} KB</span>
+                <span>{browserChecks.performance.requests ?? 0} req</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {currentProject && (
+          <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="exposure-label text-surface-500">{t('qa.visualTitle')}</p>
+              {visuals.length === 0 && (
+                <span className="text-[11px] text-surface-500">{t('qa.visualHint')}</span>
+              )}
+            </div>
+            {visuals.length > 0 && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {visuals.map((visual) => {
+                  const images = visualImages[visual.name];
+                  const statusColor =
+                    visual.status === 'match' || visual.status === 'updated'
+                      ? 'text-status-success'
+                      : visual.status === 'mismatch'
+                        ? 'text-status-error'
+                        : 'text-status-warning';
+                  return (
+                    <div
+                      key={visual.name}
+                      className="rounded-md border border-line bg-surface-900 p-2 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-surface-200 capitalize">{visual.name}</span>
+                        <span className={`exposure-label ${statusColor}`}>
+                          {t(`qa.visualStatus.${visual.status}` as never)}
+                        </span>
+                      </div>
+                      {typeof visual.diffRatio === 'number' && visual.status === 'mismatch' && (
+                        <p className="text-[11px] text-surface-400">
+                          {t('qa.visualDiff', {
+                            percent: (visual.diffRatio * 100).toFixed(2),
+                          })}
+                        </p>
+                      )}
+                      {images && (
+                        <div className="grid grid-cols-3 gap-1">
+                          {(['current', 'baseline', 'diff'] as const).map((kind) =>
+                            images[kind] ? (
+                              <figure key={kind} className="space-y-0.5">
+                                <img
+                                  src={`data:image/png;base64,${images[kind]}`}
+                                  alt={t('qa.visualImageAlt', { kind, name: visual.name })}
+                                  className="w-full rounded border border-line bg-paper object-cover"
+                                />
+                                <figcaption className="text-[9px] text-surface-500 text-center">
+                                  {t(`qa.visualKind.${kind}` as never)}
+                                </figcaption>
+                              </figure>
+                            ) : null,
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {currentProject && (
           <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">

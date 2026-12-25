@@ -461,6 +461,7 @@ async def api_generate(
                 images=req.images,
                 session_id=req.session_id,
                 preset=req.preset,
+                design_system=design_system,
                 system_extra=design_system_prompt_block(design_system),
             )
         async for chunk in _relay_events(generator, request, collected):

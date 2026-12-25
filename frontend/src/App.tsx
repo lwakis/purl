@@ -22,6 +22,8 @@ import DesignSystemPanel from './components/DesignSystemPanel';
 import ShareDialog from './components/ShareDialog';
 import DeployDialog from './components/DeployDialog';
 import SiteStructurePanel from './components/SiteStructurePanel';
+import PluginsDialog from './components/PluginsDialog';
+import OnboardingCard from './components/OnboardingCard';
 import { useAutosave } from './hooks/useAutosave';
 import { useDeepLinks } from './hooks/useDeepLinks';
 
@@ -49,13 +51,16 @@ function LandingHeader() {
 export default function App() {
   const { t, locale } = useT();
   useDeepLinks();
+  const { currentCode, setSessionId, workspaceView, theme } = useAppStore();
 
   // Keep <html lang> in sync with the UI language for a11y and translation tools.
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  const { currentCode, setSessionId, workspaceView } = useAppStore();
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const [chatMobileOpen, setChatMobileOpen] = useState(false);
   const hasDesign = !!currentCode;
@@ -224,6 +229,7 @@ export default function App() {
             <ProjectSidebar />
             <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
               <div className="w-full max-w-5xl mx-auto px-4 py-10 lg:py-16 flex-1 flex flex-col justify-center space-y-6">
+                <OnboardingCard />
                 <PromptInput />
               </div>
             </main>
@@ -305,6 +311,7 @@ export default function App() {
       <ShareDialog />
       <DeployDialog />
       <SiteStructurePanel />
+      <PluginsDialog />
     </div>
   );
 }

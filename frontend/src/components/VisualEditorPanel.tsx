@@ -11,7 +11,9 @@ import {
   getProjectVersions,
   reorderSections,
   saveProjectVersion,
+  syncSectionToPages,
   transferSection,
+  transferSectionToPage,
   updateProject,
 } from '../services/api';
 import { splitSections } from '../utils/sections';
@@ -26,6 +28,7 @@ export default function VisualEditorPanel() {
     currentProject,
     activePageSlug,
     pages,
+    setPages,
     upsertPage,
     lockedSections,
     setLockedSections,
@@ -33,6 +36,8 @@ export default function VisualEditorPanel() {
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [sourceSectionId, setSourceSectionId] = useState('');
+  const [targetPageSlug, setTargetPageSlug] = useState('');
+  const [pageSectionId, setPageSectionId] = useState('');
   const [busy, setBusy] = useState(false);
 
   const sections = useMemo(() => splitSections(currentCode), [currentCode]);
@@ -67,6 +72,23 @@ export default function VisualEditorPanel() {
       setSourceSectionId(sourceSections[0].id);
     }
   }, [sourceSections, sourceSectionId]);
+
+  const otherPages = useMemo(
+    () => pages.filter((page) => page.slug !== activePageSlug),
+    [pages, activePageSlug],
+  );
+
+  useEffect(() => {
+    if (otherPages.length && !otherPages.some((page) => page.slug === targetPageSlug)) {
+      setTargetPageSlug(otherPages[0].slug);
+    }
+  }, [otherPages, targetPageSlug]);
+
+  useEffect(() => {
+    if (sections.length && !sections.some((section) => section.id === pageSectionId)) {
+      setPageSectionId(sections[0].id);
+    }
+  }, [sections, pageSectionId]);
 
   const persistCode = (code: string, message: string) => {
     commitCode(code);
@@ -116,6 +138,41 @@ export default function VisualEditorPanel() {
       const code = await transferSection(version.code, currentCode, sourceSectionId);
       persistCode(code, `Transfer ${sourceSectionId} from v${version.version_num}`);
       toast.success(t('visual.transferred'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('visual.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopyToPage = async () => {
+    if (busy || !currentProject || !activePageSlug || !targetPageSlug || !pageSectionId) return;
+    setBusy(true);
+    try {
+      const result = await transferSectionToPage(currentProject.id, {
+        source_slug: activePageSlug,
+        target_slug: targetPageSlug,
+        section_id: pageSectionId,
+      });
+      setPages(result.pages);
+      toast.success(t('visual.copiedToPage'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('visual.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncAllPages = async () => {
+    if (busy || !currentProject || !activePageSlug || !pageSectionId) return;
+    setBusy(true);
+    try {
+      const result = await syncSectionToPages(currentProject.id, {
+        source_slug: activePageSlug,
+        section_id: pageSectionId,
+      });
+      setPages(result.pages);
+      toast.success(t('visual.syncedPages', { count: result.updated.length }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('visual.failed'));
     } finally {
@@ -184,6 +241,54 @@ export default function VisualEditorPanel() {
           );
         })}
       </ul>
+
+      {currentProject && activePageSlug && otherPages.length > 0 && (
+        <div className="border-t border-line pt-2 mb-3 space-y-1.5">
+          <p className="exposure-label text-surface-500">{t('visual.multiPage')}</p>
+          <select
+            value={pageSectionId}
+            onChange={(event) => setPageSectionId(event.target.value)}
+            aria-label={t('visual.pageSection')}
+            className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          >
+            {sections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.title}
+              </option>
+            ))}
+          </select>
+          <select
+            value={targetPageSlug}
+            onChange={(event) => setTargetPageSlug(event.target.value)}
+            aria-label={t('visual.targetPage')}
+            className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          >
+            {otherPages.map((page) => (
+              <option key={page.slug} value={page.slug}>
+                {page.title}
+              </option>
+            ))}
+          </select>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handleCopyToPage()}
+              disabled={busy || !targetPageSlug || !pageSectionId}
+              className="flex-1 px-2 py-1.5 rounded-md bg-surface-700 text-surface-100 hover:bg-surface-600 disabled:opacity-40 focus-ring"
+            >
+              {t('visual.copyToPage')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSyncAllPages()}
+              disabled={busy || !pageSectionId}
+              className="flex-1 px-2 py-1.5 rounded-md bg-surface-900 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              {t('visual.syncAllPages')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {versions.length > 0 && (
         <div className="border-t border-line pt-2 space-y-1.5">

@@ -30,18 +30,18 @@ Flagship features:
 - **Prompt to page.** Describe what you want and get complete, self-contained HTML with inline CSS and JS. A page-type recipe (landing, dashboard, auth, pricing, ecommerce, editorial) gives the model a proven section architecture, while an explicit quality bar keeps typography, contrast and copy specific. Live preview, syntax-highlighted source, copy and download.
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
-- **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and optional visual-regression baselines) → optional auto-repair, with every stage streamed over SSE. A configurable quality gate can block export/deploy, and deterministic auto-fix resolves common accessibility/security findings.
-- **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles.
+- **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and project-scoped visual-regression baselines) → optional auto-repair, with every stage streamed over SSE. The QA panel runs browser checks, shows baseline/current/diff screenshots and lets you approve baselines; a configurable quality gate can block export/deploy, and deterministic auto-fix resolves common accessibility/security findings.
+- **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, copy sections between pages or sync a shared header/footer to every page, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles. The bundled Figma plugin (`figma-plugin/`) syncs tokens into Figma Variables and Paint Styles.
 - **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style, regenerate a single section, and undo/redo code changes with a section-level semantic diff.
 - **Multi-format export, sharing and deploy.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, deploy all pages to Netlify or GitHub Pages, and import/export project archives.
-- **Visual editing and precise iteration.** Click text in the preview to edit inline, drag or reorder sections, lock sections from iteration, transfer sections between versions, and undo/redo deterministic patches. A live design-system panel edits tokens and brand kit (logo, palette) across all pages.
-- **Whole-site workflow.** Site structure editor for pages, slugs, navigation order, redirects and generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image; save projects as templates or style presets; roll back deployments and create preview links for any saved version.
+- **Visual editing and precise iteration.** Click text in the preview to edit inline, drag or reorder sections, lock sections from iteration, transfer sections between versions or across pages, and undo/redo deterministic patches. A live design-system panel edits tokens and brand kit (logo, palette) across all pages.
+- **Whole-site workflow.** Site structure editor for pages, slugs, navigation order, redirects and generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image; save projects as templates or style presets; roll back deployments and create preview links for any saved version; attach verified custom domains to share links.
 - **CLI, MCP server and GitHub Action.** Drive Purl from the `purl` CLI, expose generation/QA/design-system tools to coding agents over MCP, and run the same QA suite on HTML files in CI.
 - **Open in StackBlitz.** Send the current page to a throwaway StackBlitz project in a new tab — one click, no account and no backend round-trip. The self-contained HTML is posted straight from your browser, so the preview runs immediately.
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
 - **Style presets.** Choose a visual direction — Swiss, editorial, brutalist, minimal, warm, playful or retro — from chips on the landing input or the compact picker in the workspace chat. A preset appends a curated style fragment to the fixed system prompt; Auto is the default, and the base generation contract is never replaced. In mock mode each preset renders a handcrafted page, shown in the [gallery below](#style-presets).
-- **Command palette.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, or cancel a running generation.
+- **Command palette, plugins and themes.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, switch the shell theme (Darkroom, Graphite, Amber), open plugins, or cancel a running generation. Plugins are JSON bundles that install custom presets and templates; a first-run onboarding card helps new users start.
 - **Mock mode.** With no LLM provider keys configured, Purl still works end to end. Great for local development, CI, and demos.
 
 ## Screenshots
@@ -220,6 +220,7 @@ purl/
 │   ├── e2e/                 # Playwright smoke, keyboard and axe a11y tests
 │   ├── qa/                  # browser QA and JSX validation scripts
 │   └── package.json
+├── figma-plugin/            # Figma plugin: Purl design-system sync
 ├── docs/                    # screenshots and Design QA Action guide
 ├── .github/actions/         # composite Design QA action
 ├── .github/workflows/       # CI, Docker, release and Design QA workflows
@@ -243,7 +244,7 @@ All variables are optional; defaults live in `backend/app/config.py`. Copy `back
 | `LLM_MAX_TOKENS` | `8192` | Max tokens per response |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./purl.db` | Async SQLAlchemy database URL |
 | `RATE_LIMIT_PER_HOUR` | `100` | Requests per hour per client IP |
-| `CORS_ORIGINS` | `["http://localhost:5173","http://localhost:5174","http://127.0.0.1:5173","http://127.0.0.1:5174"]` | Allowed CORS origins (JSON array) |
+| `CORS_ORIGINS` | `["http://localhost:5173","http://localhost:5174","http://127.0.0.1:5173","http://127.0.0.1:5174","null"]` | Allowed CORS origins (JSON array); `null` lets the Figma plugin UI fetch tokens |
 | `MAX_PROMPT_LENGTH` | `2000` | Maximum prompt length in characters |
 | `CACHE_TTL_SECONDS` | `86400` | Result cache TTL in seconds |
 | `INSTANCE_TOKEN` | *(empty)* | Optional bearer token; when set, every `/api/*` route requires `Authorization: Bearer <token>` (empty = open instance) |
@@ -321,6 +322,18 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | GET | `/api/projects/{id}/site-files` | Generated site files (`sitemap.xml`, `robots.txt`, `404.html`, favicon, OG image) |
 | GET | `/api/projects/{id}/site-files.zip` | Download the generated site archive |
 | POST | `/api/projects/{id}/pages/reorder` | Reorder pages |
+| POST | `/api/projects/{id}/pages/transfer-section` | Copy a section from one page to another page of the same site |
+| POST | `/api/projects/{id}/pages/sync-section` | Copy a shared section (for example header/footer) to every page |
+| GET | `/api/projects/{id}/qa/baselines` | List stored browser-QA baselines for the project |
+| POST | `/api/projects/{id}/qa/browser` | Run browser QA and visual regression; `update_baseline` approves new baselines |
+| DELETE | `/api/projects/{id}/qa/baselines` | Reset browser-QA baselines for the project or one page |
+| GET/POST | `/api/projects/{id}/domains` | List or add custom domains for share links |
+| POST | `/api/projects/{id}/domains/{domain_id}/verify` | Verify domain ownership via a `_purl.<domain>` TXT record |
+| DELETE | `/api/projects/{id}/domains/{domain_id}` | Remove a custom domain |
+| GET | `/api/plugins` | List installed plugin bundles |
+| GET | `/api/plugins/example` | Return an example plugin manifest |
+| POST | `/api/plugins/install` | Install a plugin bundle (custom presets and templates) |
+| DELETE | `/api/plugins/{slug}` | Uninstall a plugin and its presets/templates |
 | GET | `/api/projects/{id}/design-system/export` | Export design system as `design-md`, `tokens`, `tailwind`, `figma` or `shadcn` |
 | GET/POST/DELETE | `/api/projects/{id}/messages` | Persisted chat messages |
 | GET/POST | `/api/projects/{id}/pages` | List or create multi-page site pages; `PUT`/`DELETE /api/projects/{id}/pages/{page_id}` updates or removes one |

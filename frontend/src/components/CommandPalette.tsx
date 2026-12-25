@@ -24,6 +24,7 @@ import {
   ShieldCheckIcon,
   Squares2X2Icon,
   SwatchIcon,
+  PuzzlePieceIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -72,8 +73,10 @@ export default function CommandPalette() {
   const setTemplatesOpen = useAppStore((s) => s.setTemplatesOpen);
   const setDesignSystemOpen = useAppStore((s) => s.setDesignSystemOpen);
   const setQaPanelOpen = useAppStore((s) => s.setQaPanelOpen);
+  const setPluginsOpen = useAppStore((s) => s.setPluginsOpen);
   const setShareOpen = useAppStore((s) => s.setShareOpen);
   const setDeployOpen = useAppStore((s) => s.setDeployOpen);
+  const setTheme = useAppStore((s) => s.setTheme);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -154,6 +157,13 @@ export default function CommandPalette() {
         keywords: ['templates', 'gallery', 'starter', 'шаблоны', 'галерея'],
         icon: Squares2X2Icon,
         run: () => setTemplatesOpen(true),
+      },
+      {
+        id: 'plugins',
+        label: t('topbar.plugins'),
+        keywords: ['plugins', 'themes', 'appearance', 'плагины', 'темы', 'оформление'],
+        icon: PuzzlePieceIcon,
+        run: () => setPluginsOpen(true),
       },
     ];
 
@@ -256,6 +266,16 @@ export default function CommandPalette() {
       run: () => setLocale(locale === 'ru' ? 'en' : 'ru'),
     });
 
+    for (const themeId of ['darkroom', 'graphite', 'amber'] as const) {
+      list.push({
+        id: `theme-${themeId}`,
+        label: t('plugins.themeCommand', { name: t(`plugins.theme.${themeId}`) }),
+        keywords: ['theme', 'appearance', 'color', 'тема', 'оформление', 'цвет', themeId],
+        icon: SwatchIcon,
+        run: () => setTheme(themeId),
+      });
+    }
+
     if (isGenerating) {
       list.push({
         id: 'cancel',
@@ -287,8 +307,10 @@ export default function CommandPalette() {
     setTemplatesOpen,
     setDesignSystemOpen,
     setQaPanelOpen,
+    setPluginsOpen,
     setShareOpen,
     setDeployOpen,
+    setTheme,
   ]);
 
   // Case-insensitive substring match on the localized label or a hidden keyword.

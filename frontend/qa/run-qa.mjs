@@ -334,7 +334,9 @@ async function comparePng(browser, baselineBuffer, currentBuffer) {
         ctxB.drawImage(second, 0, 0);
         const dataA = ctxA.getImageData(0, 0, width, height).data;
         const dataB = ctxB.getImageData(0, 0, width, height).data;
+        const totalPixels = width * height;
         let changedPixels = 0;
+        const changed = new Uint8Array(totalPixels);
         for (let i = 0; i < dataA.length; i += 4) {
           if (
             Math.abs(dataA[i] - dataB[i]) > 24 ||
@@ -343,15 +345,40 @@ async function comparePng(browser, baselineBuffer, currentBuffer) {
             Math.abs(dataA[i + 3] - dataB[i + 3]) > 24
           ) {
             changedPixels += 1;
+            changed[i / 4] = 1;
           }
         }
-        const totalPixels = width * height;
+        let diffImage = '';
+        if (changedPixels > 0) {
+          const diffCanvas = document.createElement('canvas');
+          diffCanvas.width = width;
+          diffCanvas.height = height;
+          const diffCtx = diffCanvas.getContext('2d');
+          const out = diffCtx.createImageData(width, height);
+          for (let i = 0; i < dataA.length; i += 4) {
+            if (changed[i / 4]) {
+              out.data[i] = 255;
+              out.data[i + 1] = 60;
+              out.data[i + 2] = 60;
+              out.data[i + 3] = 255;
+            } else {
+              const gray = Math.round((dataA[i] + dataA[i + 1] + dataA[i + 2]) / 3);
+              out.data[i] = gray;
+              out.data[i + 1] = gray;
+              out.data[i + 2] = gray;
+              out.data[i + 3] = Math.round(dataA[i + 3] * 0.35);
+            }
+          }
+          diffCtx.putImageData(out, 0, 0);
+          diffImage = diffCanvas.toDataURL('image/png').split(',')[1] || '';
+        }
         return {
           width,
           height,
           changedPixels,
           totalPixels,
           diffRatio: totalPixels ? changedPixels / totalPixels : 0,
+          diffImage,
         };
       },
       { a: baselineBuffer.toString('base64'), b: currentBuffer.toString('base64') },
@@ -388,6 +415,7 @@ async function main() {
 
         if (baselineDir) {
           const baselinePath = join(baselineDir, `${name}.png`);
+          const currentImage = withScreenshots ? buffer.toString('base64') : undefined;
           if (updateBaseline || !existsSync(baselinePath)) {
             if (updateBaseline) {
               writeFileSync(baselinePath, buffer);
@@ -398,6 +426,7 @@ async function main() {
                 baseline: baselinePath,
                 diffRatio: 0,
                 changedPixels: 0,
+                ...(currentImage ? { currentImage } : {}),
               });
             } else {
               visual.push({
@@ -407,6 +436,7 @@ async function main() {
                 baseline: baselinePath,
                 diffRatio: 0,
                 changedPixels: 0,
+                ...(currentImage ? { currentImage } : {}),
               });
             }
           } else {
@@ -420,6 +450,13 @@ async function main() {
               diffRatio: Number(diff.diffRatio.toFixed(5)),
               changedPixels: diff.changedPixels,
               totalPixels: diff.totalPixels,
+              ...(withScreenshots
+                ? {
+                    currentImage,
+                    baselineImage: baselineBuffer.toString('base64'),
+                    ...(diff.diffImage ? { diffImage: diff.diffImage } : {}),
+                  }
+                : {}),
             });
           }
         }

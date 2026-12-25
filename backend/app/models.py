@@ -109,6 +109,12 @@ class QaRequest(BaseModel):
     screenshots: bool = False
 
 
+class QaBrowserRequest(BaseModel):
+    code: str | None = Field(None, max_length=200_000)
+    page_slug: str | None = Field(None, max_length=80)
+    update_baseline: bool = False
+
+
 class DesignSystemExtractRequest(BaseModel):
     url: str | None = Field(None, max_length=2000)
     code: str | None = Field(None, max_length=200_000)
@@ -142,6 +148,7 @@ class ShareCreateRequest(BaseModel):
     page_slug: str | None = Field(None, max_length=80)
     version_id: int | None = Field(None, ge=1)
     expires_in_hours: int | None = Field(None, ge=1, le=24 * 365)
+    domain_id: int | None = Field(None, ge=1)
 
 
 class DeployRequest(BaseModel):
@@ -176,6 +183,27 @@ class SiteStructureUpdate(BaseModel):
 
 class PageReorderRequest(BaseModel):
     slugs: list[str] = Field(default_factory=list, max_length=100)
+
+
+class PageSectionTransferRequest(BaseModel):
+    source_slug: str = Field(..., min_length=1, max_length=80)
+    target_slug: str = Field(..., min_length=1, max_length=80)
+    section_id: str = Field(..., min_length=1, max_length=80)
+    target_index: int | None = Field(None, ge=0, le=100)
+
+
+class PageSectionSyncRequest(BaseModel):
+    source_slug: str = Field(..., min_length=1, max_length=80)
+    section_id: str = Field(..., min_length=1, max_length=80)
+    target_slugs: list[str] | None = Field(None, max_length=100)
+
+
+class PluginInstallRequest(BaseModel):
+    manifest: dict
+
+
+class DomainCreateRequest(BaseModel):
+    domain: str = Field(..., min_length=3, max_length=255)
 
 
 class TemplateSaveRequest(BaseModel):

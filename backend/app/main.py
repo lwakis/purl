@@ -24,11 +24,14 @@ from app.database import get_db, init_db
 from app.routers import (
     deploy,
     design_system,
+    domains,
     enhance,
     export,
     export_react,
     generate,
+    plugins,
     projects,
+    qa_browser,
     share,
     site,
     templates,
@@ -178,6 +181,9 @@ app.include_router(templates.router)
 app.include_router(share.router)
 app.include_router(share.public_router)
 app.include_router(site.router)
+app.include_router(qa_browser.router)
+app.include_router(plugins.router)
+app.include_router(domains.router)
 app.include_router(deploy.router)
 
 

@@ -282,6 +282,35 @@ export interface QaIssue {
   selector?: string;
 }
 
+export interface QaVisualEntry {
+  name: string;
+  width?: number;
+  status: 'match' | 'mismatch' | 'missing' | 'updated' | string;
+  diffRatio?: number;
+  changedPixels?: number;
+  totalPixels?: number;
+}
+
+export interface QaVisualImages {
+  current?: string;
+  baseline?: string;
+  diff?: string;
+}
+
+export interface QaBrowserResult {
+  report: QaReport;
+  visual_images: Record<string, QaVisualImages>;
+  baselines: QaBaselineInfo[];
+}
+
+export interface QaBaselineInfo {
+  id: number;
+  project_id: number;
+  page_slug: string;
+  viewport: string;
+  updated_at: string;
+}
+
 export interface QaReport {
   score: number;
   passed: boolean;
@@ -328,10 +357,42 @@ export interface ShareLink {
   site?: boolean;
   url: string;
   path: string;
+  custom_domain?: string | null;
   views: number;
   expires_at: string | null;
   created_at: string;
 }
+
+export interface CustomDomain {
+  id: number;
+  project_id: number;
+  domain: string;
+  verified: boolean;
+  token: string;
+  url: string;
+  dns: {
+    txt_name: string;
+    txt_value: string;
+    cname_name: string;
+    cname_target: string;
+  };
+  created_at: string;
+  reason?: string;
+}
+
+export interface PluginInfo {
+  id: number;
+  slug: string;
+  name: string;
+  version: string;
+  description: string;
+  manifest: Record<string, unknown>;
+  preset_slugs: string[];
+  template_slugs: string[];
+  created_at: string;
+}
+
+export type ThemeId = 'darkroom' | 'graphite' | 'amber';
 
 export interface Deployment {
   id: number;
