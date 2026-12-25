@@ -54,6 +54,24 @@ Iterate by chat — every change becomes a restorable version snapshot:
 
 ![Chat iteration with version snapshots](docs/screenshots/chat-iteration.png)
 
+### Visual editing, design system and QA
+
+| Visual editor | Design system and brand kit |
+|---|---|
+| ![Visual editor with section list, lock and transfer controls](docs/screenshots/visual-editor.png) | ![Design system panel with tokens, brand kit and exports](docs/screenshots/design-system.png) |
+
+| Quality gate and auto-fix | Templates and custom presets |
+|---|---|
+| ![QA panel with score, quality gate and findings](docs/screenshots/qa-panel.png) | ![Templates gallery with starter and custom templates](docs/screenshots/templates.png) |
+
+### Multi-page sites
+
+![Multi-page site workspace with page tabs](docs/screenshots/site-workspace.png)
+
+![Site structure editor with pages, redirects and generated site files](docs/screenshots/site-structure.png)
+
+All screenshots are captured in mock mode — no external LLM calls.
+
 ### Style presets
 
 Seven visual directions, one content brief. Mock mode renders these pages offline — the same fictional coffee roastery, rebuilt with each preset's layout, palette and typography. Every page is a single self-contained HTML document.
