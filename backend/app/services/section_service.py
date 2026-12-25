@@ -187,6 +187,145 @@ def replace_section(html: str, section_id: str, new_html: str) -> str:
     return str(soup)
 
 
+def _section_elements(soup: BeautifulSoup) -> list[tuple[str, Tag]]:
+    """Return ``(section_id, element)`` pairs using the same ids as split_sections."""
+    result: list[tuple[str, Tag]] = []
+    used: set[str] = set()
+    for index, element in enumerate(_candidate_sections(soup)):
+        raw_id = element.get('data-purl-section') or element.get('id')
+        base = _slugify(str(raw_id), f'section-{index + 1}') if raw_id else f'section-{index + 1}'
+        section_id = base
+        suffix = 2
+        while section_id in used:
+            section_id = f'{base}-{suffix}'
+            suffix += 1
+        used.add(section_id)
+        result.append((section_id, element))
+    return result
+
+
+def section_ids(html: str) -> list[str]:
+    soup = BeautifulSoup(html, 'html.parser')
+    return [section_id for section_id, _element in _section_elements(soup)]
+
+
+def reorder_sections(html: str, order: list[str]) -> str:
+    """Reorder top-level sections according to *order* (unknown ids are ignored)."""
+    soup = BeautifulSoup(html, 'html.parser')
+    pairs = _section_elements(soup)
+    if not pairs:
+        return html
+    elements = [element for _section_id, element in pairs]
+    parent = elements[0].parent
+    if parent is None or any(element.parent is not parent for element in elements):
+        raise ValueError('Sections must share a parent to be reordered')
+    by_id = {section_id: element for section_id, element in pairs}
+    ordered: list[Tag] = []
+    seen: set[str] = set()
+    for section_id in order:
+        element = by_id.get(section_id)
+        if element is not None and section_id not in seen:
+            ordered.append(element)
+            seen.add(section_id)
+    for section_id, element in pairs:
+        if section_id not in seen:
+            ordered.append(element)
+    anchor_index = list(parent.contents).index(elements[0])
+    for element in elements:
+        element.extract()
+    for offset, element in enumerate(ordered):
+        parent.insert(anchor_index + offset, element)
+    return str(soup)
+
+
+def extract_section(html: str, section_id: str) -> str:
+    """Return the outer HTML of one section."""
+    soup = BeautifulSoup(html, 'html.parser')
+    for candidate_id, element in _section_elements(soup):
+        if candidate_id == section_id or str(element.get('data-purl-section') or '') == section_id:
+            return str(element)
+    raise ValueError(f'Section not found: {section_id}')
+
+
+def insert_section(html: str, section_html: str, index: int | None = None) -> str:
+    """Insert *section_html* into the page at *index* (or before the footer)."""
+    soup = BeautifulSoup(html, 'html.parser')
+    fragment = BeautifulSoup(section_html.strip(), 'html.parser')
+    nodes = [node for node in fragment.contents if isinstance(node, Tag)]
+    if not nodes:
+        raise ValueError('Section is empty')
+    replacement = nodes[0]
+    while replacement.name in ('html', 'body'):
+        inner = [node for node in replacement.contents if isinstance(node, Tag)]
+        if not inner:
+            raise ValueError('Section is empty')
+        replacement = inner[0]
+    pairs = _section_elements(soup)
+    if pairs:
+        elements = [element for _section_id, element in pairs]
+        parent = elements[0].parent
+        if parent is None or any(element.parent is not parent for element in elements):
+            raise ValueError('Sections must share a parent to insert')
+        position = len(elements) if index is None else max(0, min(index, len(elements)))
+        if index is None:
+            footer = next((el for el in elements if el.name == 'footer'), None)
+            if footer is not None:
+                footer.insert_before(replacement)
+                return str(soup)
+        else:
+            elements[position].insert_before(replacement)
+            return str(soup)
+        elements[-1].insert_after(replacement)
+        return str(soup)
+    body = soup.body or soup
+    body.append(replacement)
+    return str(soup)
+
+
+def transfer_section(
+    source_html: str,
+    target_html: str,
+    section_id: str,
+    target_index: int | None = None,
+) -> str:
+    """Copy a section from *source_html* into *target_html*."""
+    section_html = extract_section(source_html, section_id)
+    target_ids = section_ids(target_html)
+    if section_id in target_ids:
+        return replace_section(target_html, section_id, section_html)
+    return insert_section(target_html, section_html, target_index)
+
+
+def preserve_locked_sections(
+    old_html: str,
+    new_html: str,
+    locked_ids: list[str] | tuple[str, ...] | set[str],
+) -> str:
+    """Restore locked sections from *old_html* into *new_html*."""
+    if not locked_ids:
+        return new_html
+    old_soup = BeautifulSoup(old_html or '', 'html.parser')
+    old_pairs = _section_elements(old_soup)
+    old_by_id = {section_id: element for section_id, element in old_pairs}
+    result = new_html
+    for section_id in locked_ids:
+        old_element = old_by_id.get(section_id)
+        if old_element is None:
+            continue
+        old_index = next(
+            (index for index, (candidate, _el) in enumerate(old_pairs) if candidate == section_id),
+            0,
+        )
+        try:
+            if section_id in section_ids(result):
+                result = replace_section(result, section_id, str(old_element))
+            else:
+                result = insert_section(result, str(old_element), old_index)
+        except ValueError:
+            continue
+    return result
+
+
 def _parse_style(style: str) -> dict[str, str]:
     return {
         key.strip().lower(): value.strip()

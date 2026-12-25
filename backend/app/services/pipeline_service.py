@@ -42,7 +42,7 @@ from app.services.llm_service import (
 from app.services.mock_provider import detect_lang, status_texts
 from app.services.prompt_service import build_system_prompt
 from app.services.qa_service import qa_prompt_block, run_qa
-from app.services.section_service import replace_section, split_sections
+from app.services.section_service import preserve_locked_sections, replace_section, split_sections
 from app.services.token_usage import UsageAccumulator, usage_store
 
 logger = logging.getLogger(__name__)
@@ -518,6 +518,7 @@ async def iterate_structured(
     auto_qa: bool | None = None,
     use_browser: bool | None = None,
     skip_status: bool = False,
+    locked_sections: Sequence[str] = (),
 ) -> AsyncGenerator[str]:
     """Iteration with design-system context, plan events and QA."""
     provider = resolve_provider(model)
@@ -578,6 +579,8 @@ async def iterate_structured(
     if not html:
         yield _sse_event('error', 'empty_iteration')
         return
+    if locked_sections:
+        html = preserve_locked_sections(current_code, html, locked_sections)
 
     if auto_qa is None:
         auto_qa = settings.qa_enabled
@@ -635,6 +638,8 @@ async def iterate_structured(
                     continue
             if repaired and repaired != html:
                 html = repaired
+                if locked_sections:
+                    html = preserve_locked_sections(current_code, html, locked_sections)
                 report = await run_qa(
                     html,
                     design_system=ds,

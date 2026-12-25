@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { exportDesignSystem, extractDesignSystem, updateDesignSystem } from '../services/api';
+import {
+  applyDesignSystem,
+  exportDesignSystem,
+  extractDesignSystem,
+  saveProjectAsPreset,
+  updateDesignSystem,
+} from '../services/api';
+import { designTokensCss } from '../utils/designTokens';
 import { useT } from '../i18n';
 import type { DesignSystem } from '../types';
 
@@ -38,6 +45,7 @@ function emptyDesignSystem(): DesignSystem {
     },
     components: [],
     notes: '',
+    brand_kit: { logo_data_url: '', logo_alt: '', palette: [] },
   };
 }
 
@@ -50,16 +58,42 @@ export default function DesignSystemPanel() {
     setDesignSystem,
     currentProject,
     currentCode,
+    setPages,
+    setCurrentCode,
   } = useAppStore();
   const [draft, setDraft] = useState<DesignSystem>(designSystem ?? emptyDesignSystem());
   const [url, setUrl] = useState('');
+  const [presetName, setPresetName] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (designSystemOpen) {
-      setDraft(designSystem ? structuredClone(designSystem) : emptyDesignSystem());
+      const next = designSystem ? structuredClone(designSystem) : emptyDesignSystem();
+      if (!next.brand_kit) next.brand_kit = { logo_data_url: '', logo_alt: '', palette: [] };
+      setDraft(next);
+      setPresetName(designSystem?.name ? `${designSystem.name} preset` : '');
     }
   }, [designSystemOpen, designSystem]);
+
+  // Live preview: push the draft tokens into the sandboxed preview frame.
+  useEffect(() => {
+    if (!designSystemOpen) return;
+    const iframe = document.querySelector(
+      '[data-testid="preview-iframe"]',
+    ) as HTMLIFrameElement | null;
+    iframe?.contentWindow?.postMessage(
+      { type: 'purl:design-preview', css: designTokensCss(draft) },
+      '*',
+    );
+  }, [designSystemOpen, draft]);
+
+  useEffect(() => {
+    if (designSystemOpen) return;
+    const iframe = document.querySelector(
+      '[data-testid="preview-iframe"]',
+    ) as HTMLIFrameElement | null;
+    iframe?.contentWindow?.postMessage({ type: 'purl:design-preview', css: '' }, '*');
+  }, [designSystemOpen]);
 
   if (!designSystemOpen) return null;
 
@@ -77,6 +111,15 @@ export default function DesignSystemPanel() {
     }));
   };
 
+  const applyToProject = async (next: DesignSystem) => {
+    if (!currentProject) return;
+    const result = await applyDesignSystem(currentProject.id, next);
+    setDesignSystem(result.design_system);
+    setDraft(structuredClone(result.design_system));
+    if (result.pages.length) setPages(result.pages);
+    if (result.current_code) setCurrentCode(result.current_code, { history: true });
+  };
+
   const handleSave = async () => {
     if (!currentProject) {
       toast.error(t('ds.needProject'));
@@ -86,12 +129,106 @@ export default function DesignSystemPanel() {
     try {
       const saved = await updateDesignSystem(currentProject.id, draft);
       setDesignSystem(saved);
+      await applyToProject(saved);
       toast.success(t('ds.saved'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('ds.saveFailed'));
     } finally {
       setBusy(null);
     }
+  };
+
+  const handleApply = async () => {
+    if (!currentProject) {
+      toast.error(t('ds.needProject'));
+      return;
+    }
+    setBusy('apply');
+    try {
+      await applyToProject(draft);
+      toast.success(t('ds.applied'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('ds.saveFailed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSavePreset = async () => {
+    if (!currentProject || !presetName.trim()) return;
+    setBusy('preset');
+    try {
+      await saveProjectAsPreset(currentProject.id, {
+        name: presetName.trim(),
+        description: `Saved from ${draft.name}`,
+      });
+      toast.success(t('ds.presetSaved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('ds.saveFailed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleLogoFile = (file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error(t('ds.logoTooLarge'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!dataUrl.startsWith('data:image/')) return;
+      setDraft((prev) => ({
+        ...prev,
+        brand_kit: {
+          logo_data_url: dataUrl,
+          logo_alt: prev.brand_kit?.logo_alt || prev.name,
+          palette: prev.brand_kit?.palette || [],
+        },
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePaletteFile = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        const colors: Record<string, string> = {};
+        if (Array.isArray(parsed)) {
+          const keys = COLOR_KEYS;
+          parsed.slice(0, keys.length).forEach((value, index) => {
+            if (typeof value === 'string') colors[keys[index]] = value;
+          });
+        } else if (parsed && typeof parsed === 'object') {
+          for (const key of COLOR_KEYS) {
+            const value = (parsed as Record<string, unknown>)[key];
+            if (typeof value === 'string') colors[key] = value;
+          }
+        }
+        if (!Object.keys(colors).length) {
+          toast.error(t('ds.paletteInvalid'));
+          return;
+        }
+        setDraft((prev) => ({
+          ...prev,
+          tokens: { ...prev.tokens, colors: { ...prev.tokens.colors, ...colors } },
+          brand_kit: {
+            logo_data_url: prev.brand_kit?.logo_data_url || '',
+            logo_alt: prev.brand_kit?.logo_alt || '',
+            palette: Object.values(colors),
+          },
+        }));
+        toast.success(t('ds.paletteImported'));
+      } catch {
+        toast.error(t('ds.paletteInvalid'));
+      }
+    };
+    reader.readAsText(file);
   };
 
   const handleExtractCode = async () => {
@@ -242,6 +379,61 @@ export default function DesignSystemPanel() {
             </label>
           </div>
 
+          <div className="border-t border-line pt-3 space-y-2">
+            <p className="exposure-label text-surface-500">{t('ds.brandKit')}</p>
+            <div className="flex items-center gap-2">
+              {draft.brand_kit?.logo_data_url ? (
+                <img
+                  src={draft.brand_kit.logo_data_url}
+                  alt={draft.brand_kit.logo_alt || draft.name}
+                  className="w-10 h-10 rounded-md object-contain bg-surface-800 border border-line p-1"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-md bg-surface-800 border border-dashed border-line" />
+              )}
+              <label className="flex-1 min-w-0">
+                <span className="block text-surface-400 mb-1">{t('ds.logo')}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  aria-label={t('ds.logo')}
+                  onChange={(event) => handleLogoFile(event.target.files?.[0])}
+                  className="w-full text-[11px] text-surface-300 file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-surface-700 file:text-surface-100"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="block text-surface-400 mb-1">{t('ds.logoAlt')}</span>
+                <input
+                  type="text"
+                  value={draft.brand_kit?.logo_alt || ''}
+                  onChange={(event) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      brand_kit: {
+                        logo_data_url: prev.brand_kit?.logo_data_url || '',
+                        logo_alt: event.target.value,
+                        palette: prev.brand_kit?.palette || [],
+                      },
+                    }))
+                  }
+                  className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-surface-400 mb-1">{t('ds.paletteFile')}</span>
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  aria-label={t('ds.paletteFile')}
+                  onChange={(event) => handlePaletteFile(event.target.files?.[0])}
+                  className="w-full text-[11px] text-surface-300 file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-surface-700 file:text-surface-100"
+                />
+              </label>
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-1.5">
             {draft.tokens.spacing.map((step) => (
               <span
@@ -278,6 +470,32 @@ export default function DesignSystemPanel() {
                 className="px-2.5 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
               >
                 {busy === 'save' ? t('ds.saving') : t('ds.save')}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleApply()}
+                disabled={!currentProject || busy !== null}
+                className="px-2.5 py-1.5 rounded-md bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+              >
+                {busy === 'apply' ? t('ds.applying') : t('ds.applyAll')}
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={presetName}
+                onChange={(event) => setPresetName(event.target.value)}
+                placeholder={t('ds.presetName')}
+                aria-label={t('ds.presetName')}
+                className="flex-1 min-w-0 rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+              />
+              <button
+                type="button"
+                onClick={() => void handleSavePreset()}
+                disabled={!currentProject || !presetName.trim() || busy !== null}
+                className="px-2.5 py-1.5 rounded-md bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+              >
+                {busy === 'preset' ? t('ds.saving') : t('ds.savePreset')}
               </button>
             </div>
             <div className="flex gap-2">

@@ -689,6 +689,184 @@ async def run_qa(
     return report
 
 
+def normalize_quality_gate(raw: dict | None) -> dict:
+    """Return a safe, complete quality-gate configuration."""
+    data = raw if isinstance(raw, dict) else {}
+
+    def _positive_int(key: str) -> int | None:
+        value = data.get(key)
+        if value is None or value == '':
+            return None
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return None
+        return number if number > 0 else None
+
+    max_cls: float | None = None
+    raw_cls = data.get('max_cls')
+    if raw_cls is not None and raw_cls != '':
+        try:
+            parsed = float(raw_cls)
+            if parsed >= 0:
+                max_cls = parsed
+        except (TypeError, ValueError):
+            max_cls = None
+    categories = data.get('fail_on_categories')
+    return {
+        'enabled': bool(data.get('enabled', False)),
+        'block_on_error': bool(data.get('block_on_error', True)),
+        'max_weight_kb': _positive_int('max_weight_kb'),
+        'max_lcp_ms': _positive_int('max_lcp_ms'),
+        'max_cls': max_cls,
+        'max_requests': _positive_int('max_requests'),
+        'fail_on_categories': [str(item) for item in categories][:20]
+        if isinstance(categories, list)
+        else [],
+    }
+
+
+def evaluate_quality_gate(report: dict, gate: dict | None) -> dict:
+    """Evaluate a QA report against a project's quality budget."""
+    config = normalize_quality_gate(gate)
+    issues = report.get('issues') if isinstance(report.get('issues'), list) else []
+    browser = (report.get('checks') or {}).get('browser') or {}
+    perf = browser.get('performance') if isinstance(browser, dict) else None
+    metrics = {
+        'weight_kb': round(float(perf.get('transferBytes') or 0) / 1024, 1)
+        if isinstance(perf, dict)
+        else None,
+        'lcp_ms': perf.get('lcpMs') if isinstance(perf, dict) else None,
+        'cls': perf.get('cls') if isinstance(perf, dict) else None,
+        'requests': perf.get('requests') if isinstance(perf, dict) else None,
+    }
+    if not config['enabled']:
+        return {'enabled': False, 'passed': True, 'violations': [], 'metrics': metrics}
+    violations: list[dict] = []
+    if config['block_on_error']:
+        for issue in issues:
+            if issue.get('severity') == 'error':
+                violations.append(
+                    {
+                        'rule': 'error',
+                        'severity': 'error',
+                        'message': f'{issue.get("category", "qa")}: {issue.get("message", "")}',
+                    }
+                )
+    categories = set(config['fail_on_categories'])
+    if categories:
+        for issue in issues:
+            if issue.get('category') in categories:
+                violations.append(
+                    {
+                        'rule': f'category:{issue.get("category")}',
+                        'severity': issue.get('severity', 'warning'),
+                        'message': f'{issue.get("category")}: {issue.get("message", "")}',
+                    }
+                )
+    if config['max_weight_kb'] is not None and metrics['weight_kb'] is not None:
+        if metrics['weight_kb'] > config['max_weight_kb']:
+            violations.append(
+                {
+                    'rule': 'max_weight_kb',
+                    'severity': 'error',
+                    'message': f'Page weight {metrics["weight_kb"]} KB exceeds {config["max_weight_kb"]} KB',
+                }
+            )
+    if config['max_lcp_ms'] is not None and metrics['lcp_ms'] is not None:
+        if metrics['lcp_ms'] > config['max_lcp_ms']:
+            violations.append(
+                {
+                    'rule': 'max_lcp_ms',
+                    'severity': 'error',
+                    'message': f'LCP {metrics["lcp_ms"]} ms exceeds {config["max_lcp_ms"]} ms',
+                }
+            )
+    if config['max_cls'] is not None and metrics['cls'] is not None:
+        if metrics['cls'] > config['max_cls']:
+            violations.append(
+                {
+                    'rule': 'max_cls',
+                    'severity': 'error',
+                    'message': f'CLS {metrics["cls"]} exceeds {config["max_cls"]}',
+                }
+            )
+    if config['max_requests'] is not None and metrics['requests'] is not None:
+        if metrics['requests'] > config['max_requests']:
+            violations.append(
+                {
+                    'rule': 'max_requests',
+                    'severity': 'error',
+                    'message': f'{metrics["requests"]} requests exceed {config["max_requests"]}',
+                }
+            )
+    return {
+        'enabled': True,
+        'passed': not violations,
+        'violations': violations,
+        'metrics': metrics,
+    }
+
+
+def auto_fix_html(html: str) -> tuple[str, list[str]]:
+    """Apply deterministic, low-risk accessibility/security fixes to *html*."""
+    fixes: list[str] = []
+    soup = BeautifulSoup(html, 'html.parser')
+    if not re.match(r'\s*<!doctype html', html, re.IGNORECASE):
+        fixes.append('Added <!DOCTYPE html>')
+        has_doctype = False
+    else:
+        has_doctype = True
+    html_tag = soup.find('html')
+    if html_tag is None:
+        html_tag = soup.new_tag('html')
+        if soup.contents:
+            soup.insert(0, html_tag)
+        else:
+            soup.append(html_tag)
+        fixes.append('Added <html> element')
+    if not str(html_tag.get('lang', '')).strip():
+        html_tag['lang'] = 'en'
+        fixes.append('Added lang attribute')
+    head = soup.head
+    if head is None:
+        head = soup.new_tag('head')
+        html_tag.insert(0, head)
+    if soup.find('meta', attrs={'name': 'viewport'}) is None:
+        viewport = soup.new_tag('meta', attrs={'name': 'viewport'})
+        viewport['content'] = 'width=device-width, initial-scale=1'
+        head.insert(0, viewport)
+        fixes.append('Added viewport meta tag')
+    if soup.title is None or not soup.title.get_text(strip=True):
+        title = soup.new_tag('title')
+        title.string = 'Page'
+        head.append(title)
+        fixes.append('Added <title>')
+    for img in soup.find_all('img'):
+        if not img.has_attr('alt'):
+            img['alt'] = ''
+            fixes.append('Added empty alt to image')
+    for iframe in soup.find_all('iframe'):
+        if not iframe.get('title'):
+            iframe['title'] = 'Embedded content'
+            fixes.append('Added title to iframe')
+    for anchor in soup.find_all('a'):
+        href = str(anchor.get('href') or '').strip()
+        if href.lower().startswith('javascript:'):
+            anchor['href'] = '#'
+            fixes.append('Replaced javascript: link')
+        if str(anchor.get('target', '')).lower() == '_blank':
+            rel = str(anchor.get('rel') or '').split()
+            if 'noopener' not in [item.lower() for item in rel]:
+                rel.append('noopener')
+                anchor['rel'] = ' '.join(item for item in rel if item)
+                fixes.append('Added rel="noopener" to target="_blank" link')
+    output = str(soup)
+    if not has_doctype:
+        output = '<!DOCTYPE html>\n' + output
+    return output, list(dict.fromkeys(fixes))
+
+
 def qa_prompt_block(report: dict) -> str:
     """Render QA issues as an additive prompt block for auto-repair."""
     issues = [

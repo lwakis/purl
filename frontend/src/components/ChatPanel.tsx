@@ -17,7 +17,13 @@ import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { useGeneration } from '../hooks/useGeneration';
 import { useProjects } from '../hooks/useProjects';
-import { branchFromVersion, getModels, getProjectVersions, testProvider } from '../services/api';
+import {
+  branchFromVersion,
+  createVersionPreview,
+  getModels,
+  getProjectVersions,
+  testProvider,
+} from '../services/api';
 import { useT } from '../i18n';
 import { diffLines } from '../utils/lineDiff';
 import type { ProjectVersion, ProviderInfo } from '../types';
@@ -288,6 +294,33 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
   const handleCompareVersion = useCallback((version: ProjectVersion) => {
     setCompareVersion(version);
   }, []);
+
+  const handleCompareApplyCode = useCallback(
+    (code: string) => {
+      commitCode(code);
+      toast.success(t('compare.sectionApplied'));
+      setCompareVersion(null);
+    },
+    [commitCode, t],
+  );
+
+  const handlePreviewVersion = useCallback(
+    async (version: ProjectVersion) => {
+      if (!currentProject) return;
+      try {
+        const link = await createVersionPreview(currentProject.id, version.id);
+        const url = /^https?:\/\//i.test(link.url)
+          ? link.url
+          : `${window.location.origin}${link.path}`;
+        if (navigator.clipboard) await navigator.clipboard.writeText(url).catch(() => {});
+        window.open(url, '_blank', 'noopener');
+        toast.success(t('compare.previewCreated'));
+      } catch {
+        toast.error(t('compare.previewFailed'));
+      }
+    },
+    [currentProject, t],
+  );
 
   // Restoring from the compare modal mutates the stage, which makes the
   // modal's "current code" side stale — so close it.
@@ -724,6 +757,8 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
           onClose={() => setCompareVersion(null)}
           onRestore={handleCompareRestore}
           onBranch={handleCompareBranch}
+          onApplyCode={handleCompareApplyCode}
+          onPreviewVersion={handlePreviewVersion}
         />
       )}
     </div>

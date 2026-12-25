@@ -21,6 +21,7 @@ import QaPanel from './components/QaPanel';
 import DesignSystemPanel from './components/DesignSystemPanel';
 import ShareDialog from './components/ShareDialog';
 import DeployDialog from './components/DeployDialog';
+import SiteStructurePanel from './components/SiteStructurePanel';
 import { useAutosave } from './hooks/useAutosave';
 import { useDeepLinks } from './hooks/useDeepLinks';
 
@@ -303,6 +304,7 @@ export default function App() {
       <DesignSystemPanel />
       <ShareDialog />
       <DeployDialog />
+      <SiteStructurePanel />
     </div>
   );
 }

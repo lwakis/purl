@@ -75,12 +75,29 @@ class SectionRegenerateRequest(BaseModel):
     preset: str | None = Field(None, max_length=32)
     design_system: dict | None = None
     session_id: str | None = None
+    project_id: int | None = None
 
 
 class PatchRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=200_000)
     selector: str = Field(..., min_length=1, max_length=300)
     changes: dict = Field(default_factory=dict)
+
+
+class SectionReorderRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    order: list[str] = Field(default_factory=list, max_length=100)
+
+
+class SectionTransferRequest(BaseModel):
+    source_code: str = Field(..., min_length=1, max_length=200_000)
+    target_code: str = Field(..., min_length=1, max_length=200_000)
+    section_id: str = Field(..., min_length=1, max_length=80)
+    target_index: int | None = Field(None, ge=0, le=100)
+
+
+class AutoFixRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
 
 
 class QaRequest(BaseModel):
@@ -113,6 +130,7 @@ class ExportRequest(BaseModel):
     design_system: dict | None = None
     project_id: int | None = None
     verify_build: bool = False
+    force: bool = False
 
 
 class DiffRequest(BaseModel):
@@ -122,6 +140,7 @@ class DiffRequest(BaseModel):
 
 class ShareCreateRequest(BaseModel):
     page_slug: str | None = Field(None, max_length=80)
+    version_id: int | None = Field(None, ge=1)
     expires_in_hours: int | None = Field(None, ge=1, le=24 * 365)
 
 
@@ -131,6 +150,44 @@ class DeployRequest(BaseModel):
     site_id: str | None = Field(None, max_length=120)
     repo: str | None = Field(None, max_length=200)
     all_pages: bool = False
+    force: bool = False
+
+
+class QualityGateUpdate(BaseModel):
+    enabled: bool = False
+    block_on_error: bool = True
+    max_weight_kb: int | None = Field(None, ge=1, le=100_000)
+    max_lcp_ms: int | None = Field(None, ge=1, le=120_000)
+    max_cls: float | None = Field(None, ge=0, le=10)
+    max_requests: int | None = Field(None, ge=1, le=10_000)
+    fail_on_categories: list[str] = Field(default_factory=list, max_length=20)
+
+
+class QualityGateEvaluateRequest(BaseModel):
+    code: str | None = Field(None, max_length=200_000)
+    use_browser: bool | None = None
+
+
+class SiteStructureUpdate(BaseModel):
+    redirects: list[dict] | None = None
+    page_order: list[str] | None = None
+    home_slug: str | None = Field(None, max_length=80)
+
+
+class PageReorderRequest(BaseModel):
+    slugs: list[str] = Field(default_factory=list, max_length=100)
+
+
+class TemplateSaveRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field('', max_length=300)
+    category: str = Field('landing', max_length=64)
+    tags: list[str] = Field(default_factory=list, max_length=10)
+
+
+class PresetFromProjectRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field('', max_length=300)
 
 
 class TemplateUseRequest(BaseModel):
@@ -258,6 +315,9 @@ class ProjectResponse(BaseModel):
     design_system: dict | None = None
     qa_report: dict | None = None
     site_plan: dict | None = None
+    locked_sections: list[str] = Field(default_factory=list)
+    redirects: list[dict] = Field(default_factory=list)
+    quality_gate: dict | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -297,6 +357,9 @@ class ProjectCreate(BaseModel):
     design_system: dict | None = None
     qa_report: dict | None = None
     site_plan: dict | None = None
+    locked_sections: list[str] = Field(default_factory=list)
+    redirects: list[dict] = Field(default_factory=list)
+    quality_gate: dict | None = None
 
 
 class ProjectUpdate(BaseModel):
@@ -307,6 +370,9 @@ class ProjectUpdate(BaseModel):
     design_system: dict | None = None
     qa_report: dict | None = None
     site_plan: dict | None = None
+    locked_sections: list[str] | None = None
+    redirects: list[dict] | None = None
+    quality_gate: dict | None = None
 
 
 class ProjectVersionCreate(BaseModel):

@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { XMarkIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, XMarkIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import { useT } from '../i18n';
 
 export default function PagesBar() {
   const { t } = useT();
-  const { pages, activePageSlug, setActivePageSlug, currentCode, setCurrentCode } = useAppStore();
+  const {
+    pages,
+    activePageSlug,
+    setActivePageSlug,
+    currentCode,
+    setCurrentCode,
+    setSiteStructureOpen,
+  } = useAppStore();
   const [canvasOpen, setCanvasOpen] = useState(false);
 
   if (pages.length === 0) return null;
@@ -43,8 +50,16 @@ export default function PagesBar() {
         ))}
         <button
           type="button"
-          onClick={() => setCanvasOpen(true)}
+          onClick={() => setSiteStructureOpen(true)}
           className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs whitespace-nowrap bg-surface-900 border border-line text-surface-400 hover:text-surface-100 hover:border-line-strong focus-ring"
+        >
+          <AdjustmentsHorizontalIcon className="w-3.5 h-3.5" />
+          {t('pages.structure')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setCanvasOpen(true)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs whitespace-nowrap bg-surface-900 border border-line text-surface-400 hover:text-surface-100 hover:border-line-strong focus-ring"
         >
           <Squares2X2Icon className="w-3.5 h-3.5" />
           {t('pages.canvas')}

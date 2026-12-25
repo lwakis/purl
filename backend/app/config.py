@@ -70,6 +70,7 @@ class Settings(BaseSettings):
 
     # ── Sharing / deployment ──────────────────────────────────────────────
     share_base_url: str = ''
+    site_base_url: str = ''
     netlify_auth_token: str = ''
     github_token: str = ''
     github_repo: str = ''

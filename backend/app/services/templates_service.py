@@ -8,8 +8,10 @@ complete HTML page; using one creates a normal project the user can iterate on.
 from __future__ import annotations
 
 import json
+import re
+import secrets
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
@@ -131,7 +133,11 @@ async def seed_templates(force: bool = False) -> int:
             if count and not force:
                 return 0
             if force:
-                rows = (await session.execute(select(Template))).scalars().all()
+                rows = (
+                    (await session.execute(select(Template).where(Template.custom == False)))  # noqa: E712
+                    .scalars()
+                    .all()
+                )
                 for row in rows:
                     await session.delete(row)
             inserted = 0
@@ -169,6 +175,8 @@ def _row_to_meta(row: Template) -> dict:
         'tags': tags,
         'preset': row.preset,
         'prompt': row.prompt or '',
+        'custom': bool(row.custom),
+        'source_project_id': row.source_project_id,
     }
 
 
@@ -176,6 +184,55 @@ async def list_templates() -> list[dict]:
     async with async_session_factory() as session:
         rows = (await session.execute(select(Template).order_by(Template.id))).scalars().all()
         return [_row_to_meta(row) for row in rows]
+
+
+async def create_custom_template(
+    *,
+    name: str,
+    description: str,
+    category: str,
+    tags: list[str],
+    preset: str | None,
+    prompt: str,
+    html: str,
+    source_project_id: int | None = None,
+) -> dict:
+    """Save a project page as a reusable custom template."""
+    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:48] or 'template'
+    slug = f'custom-{base}'
+    async with async_session_factory() as session:
+        existing = (
+            await session.execute(select(Template).where(Template.slug == slug))
+        ).scalar_one_or_none()
+        if existing is not None:
+            slug = f'custom-{base}-{secrets.token_hex(2)}'
+        row = Template(
+            slug=slug,
+            name=name.strip()[:120],
+            description=description.strip()[:300],
+            category=category.strip()[:64] or 'landing',
+            tags=json.dumps([str(tag)[:32] for tag in tags[:10]]),
+            preset=preset,
+            prompt=prompt[:2000],
+            html=html,
+            custom=True,
+            source_project_id=source_project_id,
+        )
+        session.add(row)
+        await session.commit()
+        await session.refresh(row)
+        payload = _row_to_meta(row)
+        payload['html'] = row.html
+        return payload
+
+
+async def delete_custom_template(slug: str) -> bool:
+    async with async_session_factory() as session:
+        result = await session.execute(
+            delete(Template).where(Template.slug == slug, Template.custom == True)  # noqa: E712
+        )
+        await session.commit()
+        return bool(result.rowcount)
 
 
 async def get_template(slug: str) -> dict | None:

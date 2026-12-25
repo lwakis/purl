@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { getTemplate, getTemplates, useTemplate } from '../services/api';
+import {
+  deleteTemplate,
+  getTemplate,
+  getTemplates,
+  saveProjectAsTemplate,
+  useTemplate,
+} from '../services/api';
 import { useT } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import type { TemplateInfo } from '../types';
@@ -38,12 +44,15 @@ export default function TemplatesGallery() {
     setDesignSystem,
     setSelectedElement,
     setSelectMode,
+    currentProject,
   } = useAppStore();
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState('all');
   const [preview, setPreview] = useState<TemplateInfo | null>(null);
   const [using, setUsing] = useState<string | null>(null);
+  const [templateName, setTemplateName] = useState('');
+  const [savingTemplate, setSavingTemplate] = useState(false);
 
   useEffect(() => {
     if (!templatesOpen) return;
@@ -70,6 +79,38 @@ export default function TemplatesGallery() {
   );
 
   if (!templatesOpen) return null;
+
+  const handleSaveTemplate = async () => {
+    if (!currentProject || !templateName.trim() || savingTemplate) return;
+    setSavingTemplate(true);
+    try {
+      await saveProjectAsTemplate(currentProject.id, {
+        name: templateName.trim(),
+        description: currentProject.prompt || '',
+        category: 'landing',
+        tags: ['custom'],
+      });
+      const items = await getTemplates();
+      setTemplates(items);
+      setTemplateName('');
+      toast.success(t('templates.saved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('templates.saveFailed'));
+    } finally {
+      setSavingTemplate(false);
+    }
+  };
+
+  const handleDeleteTemplate = async (slug: string) => {
+    try {
+      await deleteTemplate(slug);
+      setTemplates((prev) => prev.filter((item) => item.slug !== slug));
+      if (preview?.slug === slug) setPreview(null);
+      toast.success(t('templates.deleted'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('templates.deleteFailed'));
+    }
+  };
 
   const handlePreview = async (slug: string) => {
     try {
@@ -134,6 +175,27 @@ export default function TemplatesGallery() {
           </button>
         </div>
 
+        {currentProject && (
+          <div className="mb-4 flex flex-wrap gap-2 rounded-lg bg-surface-800 border border-line p-2">
+            <input
+              type="text"
+              value={templateName}
+              onChange={(event) => setTemplateName(event.target.value)}
+              placeholder={t('templates.savePlaceholder')}
+              aria-label={t('templates.savePlaceholder')}
+              className="flex-1 min-w-[10rem] rounded-md bg-surface-900 border border-line px-2 py-1.5 text-xs text-surface-100 focus-ring"
+            />
+            <button
+              type="button"
+              onClick={() => void handleSaveTemplate()}
+              disabled={!templateName.trim() || savingTemplate}
+              className="px-2.5 py-1.5 rounded-md text-xs bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+            >
+              {savingTemplate ? t('templates.saving') : t('templates.saveCurrent')}
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-1.5 mb-4">
           {CATEGORIES.map((item) => (
             <button
@@ -164,7 +226,14 @@ export default function TemplatesGallery() {
                 className="rounded-lg bg-surface-800 border border-line p-3 flex flex-col gap-2"
               >
                 <div>
-                  <p className="text-sm font-medium text-surface-100">{template.name}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-medium text-surface-100">{template.name}</p>
+                    {template.custom && (
+                      <span className="px-1.5 py-0.5 rounded bg-primary-600/20 border border-primary-500/40 text-[10px] text-primary-300">
+                        {t('templates.customBadge')}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-surface-400 mt-0.5">{template.description}</p>
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -193,6 +262,17 @@ export default function TemplatesGallery() {
                   >
                     {using === template.slug ? t('templates.using') : t('templates.use')}
                   </button>
+                  {template.custom && (
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteTemplate(template.slug)}
+                      aria-label={t('templates.delete')}
+                      title={t('templates.delete')}
+                      className="p-1.5 rounded-md bg-surface-900 border border-line text-surface-400 hover:text-status-error hover:border-line-strong focus-ring"
+                    >
+                      <XMarkIcon className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

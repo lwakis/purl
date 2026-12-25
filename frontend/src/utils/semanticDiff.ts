@@ -4,6 +4,8 @@ export interface SectionDiff {
   id: string;
   title: string;
   status: SectionDiffStatus;
+  old_html?: string | null;
+  new_html?: string | null;
 }
 
 export interface SemanticDiffResult {
@@ -85,12 +87,24 @@ export function semanticDiff(oldHtml: string, newHtml: string): SemanticDiffResu
         ? 'unchanged'
         : 'changed';
     summary[status] += 1;
-    sections.push({ id: section.id, title: section.title, status });
+    sections.push({
+      id: section.id,
+      title: section.title,
+      status,
+      old_html: previous?.html ?? null,
+      new_html: section.html,
+    });
   }
   for (const section of oldSections) {
     if (newById.has(section.id)) continue;
     summary.removed += 1;
-    sections.push({ id: section.id, title: section.title, status: 'removed' });
+    sections.push({
+      id: section.id,
+      title: section.title,
+      status: 'removed',
+      old_html: section.html,
+      new_html: null,
+    });
   }
   return { sections, summary };
 }

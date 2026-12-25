@@ -16,6 +16,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import Project, ProjectPage, async_session_factory
 from app.models import (
+    AutoFixRequest,
     CustomPresetCreate,
     DesignSystemExtractRequest,
     DiffRequest,
@@ -23,9 +24,12 @@ from app.models import (
     ImportUrlRequest,
     IterateRequest,
     PatchRequest,
+    PresetFromProjectRequest,
     PresetListResponse,
     QaRequest,
     SectionRegenerateRequest,
+    SectionReorderRequest,
+    SectionTransferRequest,
     SiteGenerateRequest,
 )
 from app.presets import presets_payload
@@ -41,6 +45,7 @@ from app.services.design_system_service import (
     design_system_prompt_block,
     extract_from_html,
     extract_from_url,
+    normalize_design_system,
 )
 from app.services.llm_service import (
     _stream_llm,
@@ -57,9 +62,15 @@ from app.services.pipeline_service import (
 )
 from app.services.prompt_service import build_system_prompt
 from app.services.provider_catalog import list_providers
-from app.services.qa_service import run_qa
+from app.services.qa_service import auto_fix_html, run_qa
 from app.services.rate_limiter import rate_limiter
-from app.services.section_service import patch_element, semantic_diff
+from app.services.section_service import (
+    patch_element,
+    preserve_locked_sections,
+    reorder_sections,
+    semantic_diff,
+    transfer_section,
+)
 from app.services.token_usage import usage_store
 from app.utils import client_ip_from_request
 from app.versioning import cache_version
@@ -249,6 +260,24 @@ def _safe_json(value: str | None) -> dict | None:
     except (json.JSONDecodeError, TypeError):
         return None
     return parsed if isinstance(parsed, dict) else None
+
+
+async def _load_project_locked_sections(project_id: int | None) -> list[str]:
+    if not project_id:
+        return []
+    try:
+        async with async_session_factory() as session:
+            project = await session.get(Project, project_id)
+            if project is not None and project.locked_sections:
+                try:
+                    raw = json.loads(project.locked_sections)
+                except (json.JSONDecodeError, TypeError):
+                    return []
+                if isinstance(raw, list):
+                    return [str(item) for item in raw]
+    except Exception:  # noqa: BLE001 — best-effort context
+        return []
+    return []
 
 
 async def _load_project_design_system(project_id: int | None) -> dict | None:
@@ -501,6 +530,9 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
     design_system = req.design_system or await _load_project_design_system(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
     history_dicts = [{'role': message.role, 'content': message.content} for message in req.history]
+    locked_sections = await _load_project_locked_sections(req.project_id)
+    if req.section_id and req.section_id in locked_sections:
+        raise HTTPException(status_code=409, detail='Section is locked')
 
     async def _iterate_sse() -> AsyncGenerator[bytes]:
         collected: dict = {}
@@ -529,6 +561,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 design_system=design_system,
                 auto_qa=req.auto_qa,
                 use_browser=req.use_browser,
+                locked_sections=locked_sections,
             )
         else:
             generator = iterate_stream(
@@ -545,9 +578,12 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
             )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
+        html = collected.get('html')
+        if html and locked_sections and not req.section_id:
+            html = preserve_locked_sections(req.current_code, html, locked_sections)
         await _persist_project_result(
             req.project_id,
-            html=collected.get('html'),
+            html=html,
             design_system=collected.get('design_system') or design_system,
             qa_report=collected.get('qa'),
         )
@@ -572,6 +608,7 @@ async def api_regenerate_section(req: SectionRegenerateRequest, request: Request
         preset=req.preset,
         section_id=req.section_id,
         design_system=req.design_system,
+        project_id=req.project_id,
     )
     return await _iterate_response(iterate_req, request)
 
@@ -639,6 +676,86 @@ async def api_extract_design_system(req: DesignSystemExtractRequest, request: Re
             'meta': {},
         }
     raise HTTPException(status_code=422, detail='Provide url or code')
+
+
+@router.post('/sections/reorder')
+async def api_reorder_sections(req: SectionReorderRequest, request: Request):
+    """Reorder top-level sections deterministically."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    try:
+        return {'code': reorder_sections(req.code, req.order)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post('/sections/transfer')
+async def api_transfer_section(req: SectionTransferRequest, request: Request):
+    """Copy a section from one version into another."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    try:
+        return {
+            'code': transfer_section(
+                req.source_code, req.target_code, req.section_id, req.target_index
+            )
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@router.post('/qa/autofix')
+async def api_qa_autofix(req: AutoFixRequest, request: Request):
+    """Apply deterministic accessibility and security fixes to a page."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    code, fixes = auto_fix_html(req.code)
+    return {'code': code, 'fixes': fixes}
+
+
+@router.post('/projects/{project_id}/save-as-preset')
+async def api_save_project_as_preset(
+    project_id: int,
+    req: PresetFromProjectRequest,
+    request: Request,
+):
+    """Save a project's design system as a reusable custom style preset."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    async with async_session_factory() as session:
+        project = await session.get(Project, project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail='Project not found')
+        raw_ds = _safe_json(project.design_system)
+    if not raw_ds:
+        raise HTTPException(status_code=400, detail='Project has no design system')
+    ds = normalize_design_system(raw_ds)
+    colors = ds['tokens']['colors']
+    fonts = ds['tokens']['fonts']
+    fragment = (
+        f'Use the saved brand palette: background {colors.get("background")}, '
+        f'surface {colors.get("surface")}, text {colors.get("text")}, '
+        f'primary {colors.get("primary")}, accent {colors.get("accent")}, '
+        f"border {colors.get('border')}. Typography: display '{fonts.get('display')}', "
+        f"body '{fonts.get('body')}'. Radii: {', '.join(ds['tokens']['radii'][:4])}. "
+        'Keep this palette, typography and spacing rhythm consistent across the page.'
+    )
+    swatch = [
+        colors.get('primary', '#D8492F'),
+        colors.get('background', '#F7F5F0'),
+        colors.get('text', '#171614'),
+    ]
+    return await create_custom_preset(
+        req.name, req.description or f'Saved from {ds["name"]}', swatch, fragment
+    )
 
 
 @router.post('/import/url')

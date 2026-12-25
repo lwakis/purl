@@ -49,6 +49,7 @@ async def init_db() -> None:
         # create_all never alters an existing table, so additive columns such as
         # ``projects.preset`` need an explicit, inspector-based migration.
         await conn.run_sync(migrate_projects_table)
+        await conn.run_sync(migrate_schema)
 
 
 def migrate_projects_table(sync_conn: Connection) -> None:
@@ -67,10 +68,38 @@ def migrate_projects_table(sync_conn: Connection) -> None:
         'design_system': 'TEXT',
         'qa_report': 'TEXT',
         'site_plan': 'TEXT',
+        'locked_sections': 'TEXT',
+        'redirects': 'TEXT',
+        'quality_gate': 'TEXT',
     }
     for name, ddl in additions.items():
         if name not in columns:
             sync_conn.execute(text(f'ALTER TABLE projects ADD COLUMN {name} {ddl}'))
+
+
+def migrate_schema(sync_conn: Connection) -> None:
+    """Add post-initial columns to tables introduced after the first release."""
+    inspector = inspect(sync_conn)
+    tables = set(inspector.get_table_names())
+    additions: dict[str, dict[str, str]] = {
+        'share_links': {'version_id': 'INTEGER'},
+        'templates': {'custom': 'BOOLEAN DEFAULT 0', 'source_project_id': 'INTEGER'},
+        'deployments': {
+            'site_id': 'VARCHAR(120)',
+            'deploy_id': 'VARCHAR(120)',
+            'commit_sha': 'VARCHAR(80)',
+            'repo': 'VARCHAR(200)',
+            'branch': 'VARCHAR(120)',
+            'version_id': 'INTEGER',
+        },
+    }
+    for table, columns in additions.items():
+        if table not in tables:
+            continue
+        existing = {column['name'] for column in inspector.get_columns(table)}
+        for name, ddl in columns.items():
+            if name not in existing:
+                sync_conn.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {ddl}'))
 
 
 # ── Base ─────────────────────────────────────────────────────────────────────
@@ -106,6 +135,9 @@ class Project(Base):
     design_system = Column(Text, nullable=True)
     qa_report = Column(Text, nullable=True)
     site_plan = Column(Text, nullable=True)
+    locked_sections = Column(Text, nullable=True)
+    redirects = Column(Text, nullable=True)
+    quality_gate = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -183,6 +215,7 @@ class ShareLink(Base):
     token = Column(String(64), nullable=False, unique=True, index=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
     page_id = Column(Integer, ForeignKey('project_pages.id'), nullable=True)
+    version_id = Column(Integer, ForeignKey('project_versions.id'), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     views = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
@@ -203,6 +236,8 @@ class Template(Base):
     preset = Column(String(32), nullable=True)
     prompt = Column(Text, nullable=True)
     html = Column(Text, nullable=False)
+    custom = Column(Boolean, nullable=False, default=False)
+    source_project_id = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
@@ -232,6 +267,12 @@ class Deployment(Base):
     provider = Column(String(32), nullable=False)
     url = Column(Text, nullable=True)
     status = Column(String(32), nullable=False, default='ok')
+    site_id = Column(String(120), nullable=True)
+    deploy_id = Column(String(120), nullable=True)
+    commit_sha = Column(String(80), nullable=True)
+    repo = Column(String(200), nullable=True)
+    branch = Column(String(120), nullable=True)
+    version_id = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 

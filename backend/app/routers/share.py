@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import Project, ProjectPage, ShareLink, get_db
+from app.database import Project, ProjectPage, ProjectVersion, ShareLink, get_db
 from app.models import ShareCreateRequest
 from app.routers.projects import _get_project_or_404
 
@@ -28,7 +28,8 @@ def _share_to_dict(link: ShareLink) -> dict:
         'token': link.token,
         'project_id': link.project_id,
         'page_id': link.page_id,
-        'site': link.page_id is None,
+        'version_id': link.version_id,
+        'site': link.page_id is None and link.version_id is None,
         'url': f'{base}{path}' if base else path,
         'path': path,
         'views': link.views,
@@ -77,9 +78,25 @@ async def create_share(
     """Create a public share link for the project's home page or a chosen page."""
     project = await _get_project_or_404(db, project_id)
     page_slug = req.page_slug if req else None
-    html, page_id = await _resolve_html(db, project, page_slug)
-    if not page_slug:
+    version_id = req.version_id if req else None
+    if version_id and page_slug:
+        raise HTTPException(status_code=422, detail='Choose either page_slug or version_id')
+    if version_id:
+        version = (
+            await db.execute(
+                select(ProjectVersion).where(
+                    ProjectVersion.id == version_id, ProjectVersion.project_id == project_id
+                )
+            )
+        ).scalar_one_or_none()
+        if version is None:
+            raise HTTPException(status_code=404, detail='Version not found')
+        html = version.code or ''
         page_id = None
+    else:
+        html, page_id = await _resolve_html(db, project, page_slug)
+        if not page_slug:
+            page_id = None
     if not html.strip():
         raise HTTPException(status_code=400, detail='Nothing to share yet')
     expires_at = None
@@ -89,7 +106,39 @@ async def create_share(
         token=secrets.token_urlsafe(18),
         project_id=project_id,
         page_id=page_id,
+        version_id=version_id,
         expires_at=expires_at,
+    )
+    db.add(link)
+    await db.flush()
+    await db.refresh(link)
+    return _share_to_dict(link)
+
+
+@router.post('/projects/{project_id}/versions/{version_id}/preview', status_code=201)
+async def create_version_preview(
+    project_id: int,
+    version_id: int,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """Create a public preview link for one saved version."""
+    await _get_project_or_404(db, project_id)
+    version = (
+        await db.execute(
+            select(ProjectVersion).where(
+                ProjectVersion.id == version_id, ProjectVersion.project_id == project_id
+            )
+        )
+    ).scalar_one_or_none()
+    if version is None:
+        raise HTTPException(status_code=404, detail='Version not found')
+    if not (version.code or '').strip():
+        raise HTTPException(status_code=400, detail='Version has no code')
+    link = ShareLink(
+        token=secrets.token_urlsafe(18),
+        project_id=project_id,
+        page_id=None,
+        version_id=version_id,
     )
     db.add(link)
     await db.flush()
@@ -192,7 +241,13 @@ async def _serve_share(
         .all()
     )
     html = ''
-    if link.page_id:
+    if link.version_id:
+        if slug:
+            raise HTTPException(status_code=404, detail='Page not found')
+        version = await db.get(ProjectVersion, link.version_id)
+        if version is not None:
+            html = version.code or ''
+    elif link.page_id:
         page = await db.get(ProjectPage, link.page_id)
         if page is not None:
             if slug and slug != page.slug:
@@ -206,13 +261,15 @@ async def _serve_share(
     elif pages:
         home = next((page for page in pages if page.is_home), pages[0])
         html = home.html or ''
+    if not html and link.version_id:
+        raise HTTPException(status_code=404, detail='Shared version is empty')
     if not html:
         project = await db.get(Project, link.project_id)
         if project is not None:
             html = project.current_code or ''
     if not html:
         raise HTTPException(status_code=404, detail='Shared page is empty')
-    if link.page_id is None and pages:
+    if link.page_id is None and link.version_id is None and pages:
         html = _rewrite_share_links(html, token, pages)
     link.views = (link.views or 0) + 1
     await db.flush()

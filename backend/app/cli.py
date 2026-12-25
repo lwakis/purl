@@ -278,6 +278,21 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_autofix(args: argparse.Namespace) -> int:
+    from app.services.qa_service import auto_fix_html
+
+    code = Path(args.file).read_text(encoding='utf-8')
+    fixed, fixes = auto_fix_html(code)
+    if args.out:
+        Path(args.out).write_text(fixed, encoding='utf-8')
+        print(f'Wrote {args.out} ({len(fixes)} fixes)')
+    else:
+        print(fixed)
+    for fix in fixes:
+        print(f'  - {fix}', file=sys.stderr)
+    return 0
+
+
 def _cmd_http_get(args: argparse.Namespace, path: str, params: dict | None = None) -> int:
     response = httpx.get(
         f'{_base(args.url)}{path}', headers=_headers(args.token), params=params, timeout=60.0
@@ -373,11 +388,22 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument('--verify-build', action='store_true', help='Run npm install && npm run build')
     ex.set_defaults(func=_cmd_export)
 
+    fix = sub.add_parser('autofix', help='Apply deterministic accessibility/security fixes')
+    fix.add_argument('file')
+    fix.add_argument('--out', help='Write the fixed HTML to this path')
+    fix.set_defaults(func=_cmd_autofix)
+
     diff = sub.add_parser('diff', help='Compare two HTML files section by section')
     diff.add_argument('old')
     diff.add_argument('new')
     diff.add_argument('--json', action='store_true')
     diff.set_defaults(func=_cmd_diff)
+
+    site_files = sub.add_parser('site-files', help='Show generated site files for a project')
+    site_files.add_argument('project_id', type=int)
+    site_files.set_defaults(
+        func=lambda args: _cmd_http_get(args, f'/api/projects/{args.project_id}/site-files')
+    )
 
     tpl = sub.add_parser('templates', help='List starter templates')
     tpl.add_argument('--json', action='store_true')
@@ -386,6 +412,7 @@ def build_parser() -> argparse.ArgumentParser:
     share = sub.add_parser('share', help='Create a share link for a project')
     share.add_argument('project_id', type=int)
     share.add_argument('--page')
+    share.add_argument('--version', type=int, help='Create a preview link for a saved version')
     share.add_argument('--expires', type=int)
     share.set_defaults(
         func=lambda args: _cmd_post(
@@ -393,6 +420,7 @@ def build_parser() -> argparse.ArgumentParser:
             f'/api/projects/{args.project_id}/share',
             {
                 'page_slug': args.page,
+                'version_id': args.version,
                 'expires_in_hours': args.expires,
             },
         )
@@ -405,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     deploy.add_argument('--site-id')
     deploy.add_argument('--repo')
     deploy.add_argument('--all-pages', action='store_true', help='Deploy every project page')
+    deploy.add_argument('--force', action='store_true', help='Ignore the project quality gate')
     deploy.set_defaults(
         func=lambda args: _cmd_post(
             args,
@@ -415,6 +444,7 @@ def build_parser() -> argparse.ArgumentParser:
                 'site_id': args.site_id,
                 'repo': args.repo,
                 'all_pages': args.all_pages,
+                'force': args.force,
             },
         )
     )

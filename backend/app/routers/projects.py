@@ -34,6 +34,7 @@ from app.models import (
     ProjectVersionCreate,
     ProjectVersionResponse,
 )
+from app.services.site_service import normalize_redirects, rewrite_page_links
 from app.utils import generate_session_id
 
 router = APIRouter(prefix='/api/projects', tags=['projects'])
@@ -60,7 +61,17 @@ def _loads(value: str | None) -> dict | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _dumps(value: dict | None) -> str | None:
+def _loads_list(value: str | None) -> list:
+    if not value:
+        return []
+    try:
+        parsed = json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    return parsed if isinstance(parsed, list) else []
+
+
+def _dumps(value: dict | list | None) -> str | None:
     if value is None:
         return None
     return json.dumps(value, ensure_ascii=False)
@@ -77,6 +88,9 @@ def _project_to_response(p: Project) -> ProjectResponse:
         design_system=_loads(p.design_system),
         qa_report=_loads(p.qa_report),
         site_plan=_loads(p.site_plan),
+        locked_sections=[str(item) for item in _loads_list(p.locked_sections)],
+        redirects=normalize_redirects(_loads_list(p.redirects)),
+        quality_gate=_loads(p.quality_gate),
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -150,6 +164,9 @@ async def create_project(
         design_system=_dumps(req.design_system),
         qa_report=_dumps(req.qa_report),
         site_plan=_dumps(req.site_plan),
+        locked_sections=_dumps(req.locked_sections),
+        redirects=_dumps(normalize_redirects(req.redirects)),
+        quality_gate=_dumps(req.quality_gate),
     )
     db.add(project)
     await db.flush()
@@ -191,6 +208,13 @@ async def import_project(
         design_system=_dumps(_dict_or_none(payload.get('design_system'))),
         qa_report=_dumps(_dict_or_none(payload.get('qa_report'))),
         site_plan=_dumps(_dict_or_none(payload.get('site_plan'))),
+        locked_sections=_dumps(
+            [str(item) for item in payload.get('locked_sections', [])]
+            if isinstance(payload.get('locked_sections'), list)
+            else []
+        ),
+        redirects=_dumps(normalize_redirects(payload.get('redirects'))),
+        quality_gate=_dumps(_dict_or_none(payload.get('quality_gate'))),
     )
     db.add(project)
     await db.flush()
@@ -284,6 +308,9 @@ async def duplicate_project(
         design_system=source.design_system,
         qa_report=source.qa_report,
         site_plan=source.site_plan,
+        locked_sections=source.locked_sections,
+        redirects=source.redirects,
+        quality_gate=source.quality_gate,
     )
     db.add(project)
     await db.flush()
@@ -365,6 +392,12 @@ async def update_project(
         project.qa_report = _dumps(req.qa_report)
     if 'site_plan' in req.model_fields_set:
         project.site_plan = _dumps(req.site_plan)
+    if 'locked_sections' in req.model_fields_set:
+        project.locked_sections = _dumps([str(item) for item in (req.locked_sections or [])])
+    if 'redirects' in req.model_fields_set:
+        project.redirects = _dumps(normalize_redirects(req.redirects or []))
+    if 'quality_gate' in req.model_fields_set:
+        project.quality_gate = _dumps(req.quality_gate)
     await db.flush()
     await db.refresh(project)
     return _project_to_response(project)
@@ -656,7 +689,23 @@ async def update_page(
         ).scalar_one_or_none()
         if duplicate is not None:
             raise HTTPException(status_code=409, detail='Page slug already exists')
+        old_slug = page.slug
         page.slug = req.slug
+        siblings = (
+            (await db.execute(select(ProjectPage).where(ProjectPage.project_id == project_id)))
+            .scalars()
+            .all()
+        )
+        for sibling in siblings:
+            if sibling.id != page.id and sibling.html:
+                sibling.html = rewrite_page_links(sibling.html, old_slug, req.slug)
+        project = await _get_project_or_404(db, project_id)
+        if project.current_code:
+            project.current_code = rewrite_page_links(project.current_code, old_slug, req.slug)
+        redirects = normalize_redirects(_loads_list(project.redirects))
+        redirects = [rule for rule in redirects if rule['from'] != old_slug]
+        redirects.append({'from': old_slug, 'to': req.slug})
+        project.redirects = _dumps(normalize_redirects(redirects))
     if req.title is not None:
         page.title = req.title
     if req.html is not None:
@@ -750,6 +799,9 @@ async def export_project(
         'design_system': _loads(project.design_system),
         'qa_report': _loads(project.qa_report),
         'site_plan': _loads(project.site_plan),
+        'locked_sections': [str(item) for item in _loads_list(project.locked_sections)],
+        'redirects': normalize_redirects(_loads_list(project.redirects)),
+        'quality_gate': _loads(project.quality_gate),
         'versions': [
             {
                 'version_num': version.version_num,

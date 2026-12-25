@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { deployProject, listDeployments } from '../services/api';
+import { deployProject, listDeployments, rollbackDeployment } from '../services/api';
 import { useT } from '../i18n';
 import type { Deployment } from '../types';
 
@@ -15,6 +15,8 @@ export default function DeployDialog() {
   const [siteId, setSiteId] = useState('');
   const [repo, setRepo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [force, setForce] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [history, setHistory] = useState<Deployment[]>([]);
 
@@ -22,6 +24,8 @@ export default function DeployDialog() {
     if (!deployOpen || !currentProject) return;
     setPageSlug(activePageSlug ?? '');
     setResultUrl(null);
+    setGateError(null);
+    setForce(false);
     let alive = true;
     listDeployments(currentProject.id)
       .then((items) => {
@@ -41,6 +45,7 @@ export default function DeployDialog() {
     if (!currentProject || busy) return;
     setBusy(true);
     setResultUrl(null);
+    setGateError(null);
     try {
       const result = await deployProject(currentProject.id, {
         provider,
@@ -48,13 +53,32 @@ export default function DeployDialog() {
         all_pages: allPages,
         site_id: provider === 'netlify' && siteId.trim() ? siteId.trim() : null,
         repo: provider === 'github_pages' && repo.trim() ? repo.trim() : null,
+        force,
       });
       setResultUrl(result.url);
       toast.success(t('deploy.done'));
       const items = await listDeployments(currentProject.id).catch(() => []);
       setHistory(items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('deploy.failed'));
+      const message = err instanceof Error ? err.message : t('deploy.failed');
+      if (message.toLowerCase().includes('quality gate')) setGateError(message);
+      toast.error(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRollback = async (deploymentId: number) => {
+    if (!currentProject || busy) return;
+    setBusy(true);
+    try {
+      const result = await rollbackDeployment(currentProject.id, deploymentId);
+      setResultUrl(result.url);
+      toast.success(t('deploy.rolledBack'));
+      const items = await listDeployments(currentProject.id).catch(() => []);
+      setHistory(items);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('deploy.rollbackFailed'));
     } finally {
       setBusy(false);
     }
@@ -166,6 +190,21 @@ export default function DeployDialog() {
                 {provider === 'netlify' ? t('deploy.netlifyHint') : t('deploy.githubHint')}
               </p>
 
+              {gateError && (
+                <div className="rounded-md bg-status-error/10 border border-status-error/40 px-3 py-2 text-[11px] text-surface-200">
+                  <p>{gateError}</p>
+                  <label className="mt-1.5 inline-flex items-center gap-1.5 text-surface-300">
+                    <input
+                      type="checkbox"
+                      checked={force}
+                      onChange={(event) => setForce(event.target.checked)}
+                      className="accent-primary-500"
+                    />
+                    {t('deploy.force')}
+                  </label>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => void handleDeploy()}
@@ -207,6 +246,14 @@ export default function DeployDialog() {
                       ) : (
                         <span className="text-surface-500">{item.status}</span>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => void handleRollback(item.id)}
+                        disabled={busy}
+                        className="px-2 py-0.5 rounded border border-line text-[11px] text-surface-300 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
+                      >
+                        {t('deploy.rollback')}
+                      </button>
                     </li>
                   ))}
                 </ul>

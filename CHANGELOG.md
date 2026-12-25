@@ -25,6 +25,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Design-system contract validation: locked tokens are enforced during QA and structured iterations get the same auto-repair loop as generation.
 - Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify (zip) and GitHub Pages (atomic Git Data API commit).
 - Plan/spec panel in the workspace after generation.
+- Visual editing in the preview: inline text edits, drag/reorder sections, section locks, section transfer between versions and deterministic undo/redo.
+- Live design-system panel with brand kit (logo upload, palette import) and one-click apply to every page; save a project's design system as a custom preset.
+- Quality gate before export/deploy with configurable error, weight, LCP, CLS and request budgets, force override and deterministic QA auto-fix.
+- Site structure editor: page order, home page, slug rename with automatic link rewriting, redirects, generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image, plus site archive download.
+- Save projects as custom templates; delete custom templates from the gallery.
+- Deployment rollback for Netlify and GitHub Pages, and public preview links for saved versions.
 
 ### Fixed
 

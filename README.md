@@ -30,10 +30,12 @@ Flagship features:
 - **Prompt to page.** Describe what you want and get complete, self-contained HTML with inline CSS and JS. A page-type recipe (landing, dashboard, auth, pricing, ecommerce, editorial) gives the model a proven section architecture, while an explicit quality bar keeps typography, contrast and copy specific. Live preview, syntax-highlighted source, copy and download.
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
-- **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and optional visual-regression baselines) → optional auto-repair, with every stage streamed over SSE.
+- **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and optional visual-regression baselines) → optional auto-repair, with every stage streamed over SSE. A configurable quality gate can block export/deploy, and deterministic auto-fix resolves common accessibility/security findings.
 - **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles.
 - **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style, regenerate a single section, and undo/redo code changes with a section-level semantic diff.
 - **Multi-format export, sharing and deploy.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, deploy all pages to Netlify or GitHub Pages, and import/export project archives.
+- **Visual editing and precise iteration.** Click text in the preview to edit inline, drag or reorder sections, lock sections from iteration, transfer sections between versions, and undo/redo deterministic patches. A live design-system panel edits tokens and brand kit (logo, palette) across all pages.
+- **Whole-site workflow.** Site structure editor for pages, slugs, navigation order, redirects and generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image; save projects as templates or style presets; roll back deployments and create preview links for any saved version.
 - **CLI, MCP server and GitHub Action.** Drive Purl from the `purl` CLI, expose generation/QA/design-system tools to coding agents over MCP, and run the same QA suite on HTML files in CI.
 - **Open in StackBlitz.** Send the current page to a throwaway StackBlitz project in a new tab — one click, no account and no backend round-trip. The self-contained HTML is posted straight from your browser, so the preview runs immediately.
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
@@ -238,6 +240,7 @@ All variables are optional; defaults live in `backend/app/config.py`. Copy `back
 | `QA_MAX_FIX_ROUNDS` | `1` | Maximum automatic repair rounds |
 | `QA_BROWSER_TIMEOUT_SECONDS` | `45` | Browser QA timeout |
 | `QA_BASELINE_DIR` | *(empty)* | Directory with `desktop.png`/`mobile.png` baselines for visual regression |
+| `SITE_BASE_URL` | *(empty)* | Public base URL used in generated `sitemap.xml`, `robots.txt` and OG metadata |
 | `QA_UPDATE_BASELINE` | `false` | Write current screenshots as baselines instead of comparing |
 | `VERIFY_EXPORT_BUILD` | `false` | Run `npm install && npm run build` for framework exports (also per-request `verify_build`) |
 | `MAX_CONTINUATIONS` | `2` | Continuation passes when a model response is truncated |
@@ -280,8 +283,11 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | POST | `/api/iterate` | Iterate on existing code via chat; SSE stream |
 | POST | `/api/sections/regenerate` | Regenerate one section of a page; SSE stream |
 | POST | `/api/patch` | Apply a deterministic text/style patch to a selected element |
+| POST | `/api/sections/reorder` | Reorder top-level sections deterministically |
+| POST | `/api/sections/transfer` | Copy a section from one version into another |
 | POST | `/api/diff` | Compare two pages section by section (semantic diff) |
 | POST | `/api/qa` | Run automated design QA on HTML and return a report |
+| POST | `/api/qa/autofix` | Apply deterministic accessibility/security fixes |
 | POST | `/api/design-system/extract` | Extract design tokens from HTML or a URL |
 | POST | `/api/import/url` | Import a public page as a starting point |
 | POST | `/api/enhance-prompt` | Rewrite a short brief into a richer, concrete spec; returns `{prompt}` |
@@ -290,13 +296,24 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | GET | `/api/templates` | List starter templates; `GET /api/templates/{slug}` returns one with HTML; `POST /api/templates/{slug}/use` creates a project |
 | GET/PUT | `/api/projects/{id}/design-system` | Read or update a project's design system |
 | POST | `/api/projects/{id}/design-system/extract` | Extract tokens from HTML or a URL and save them on the project |
+| POST | `/api/projects/{id}/design-system/apply` | Apply tokens and brand kit to every page |
+| GET/PUT | `/api/projects/{id}/quality-gate` | Read or update the project quality budget |
+| POST | `/api/projects/{id}/quality-gate/evaluate` | Evaluate a page against the quality gate |
+| GET/PUT | `/api/projects/{id}/site-structure` | Read or update pages order, home page and redirects |
+| GET | `/api/projects/{id}/site-files` | Generated site files (`sitemap.xml`, `robots.txt`, `404.html`, favicon, OG image) |
+| GET | `/api/projects/{id}/site-files.zip` | Download the generated site archive |
+| POST | `/api/projects/{id}/pages/reorder` | Reorder pages |
 | GET | `/api/projects/{id}/design-system/export` | Export design system as `design-md`, `tokens`, `tailwind`, `figma` or `shadcn` |
 | GET/POST/DELETE | `/api/projects/{id}/messages` | Persisted chat messages |
 | GET/POST | `/api/projects/{id}/pages` | List or create multi-page site pages; `PUT`/`DELETE /api/projects/{id}/pages/{page_id}` updates or removes one |
 | POST | `/api/projects/{id}/share` | Create a share link; public page at `/share/{token}` (site-wide links also serve `/share/{token}/{slug}`) |
+| POST | `/api/projects/{id}/versions/{version_id}/preview` | Create a public preview link for a saved version |
 | GET | `/api/projects/{id}/shares` | List share links |
 | DELETE | `/api/share/{share_id}` | Revoke a share link |
-| POST | `/api/projects/{id}/deploy` | Deploy one page or all pages (`all_pages`) to Netlify or GitHub Pages |
+| POST | `/api/projects/{id}/deploy` | Deploy one page or all pages (`all_pages`) to Netlify or GitHub Pages; `force` bypasses the quality gate |
+| POST | `/api/projects/{id}/deployments/{deployment_id}/rollback` | Roll back a deployment to its recorded release/commit |
+| POST | `/api/templates/from-project/{project_id}` | Save a project page as a custom template |
+| POST | `/api/projects/{id}/save-as-preset` | Save a project's design system as a custom style preset |
 | GET | `/api/projects/{id}/deployments` | Deployment history |
 | GET | `/api/projects/{id}/export` | Download a project archive (`.zip`) |
 | POST | `/api/projects/import` | Import a project archive |
@@ -341,6 +358,8 @@ uv run purl qa index.html --fail-on error --report qa.json
 uv run purl qa index.html --baseline ./qa-baselines --update-baseline
 uv run purl export index.html --format react --out react.zip --verify-build
 uv run purl diff old.html new.html --json
+uv run purl autofix index.html --out fixed.html
+uv run purl site-files 12
 uv run purl templates --json
 uv run purl share 12 --expires 24
 uv run purl deploy 12 --provider netlify --site-id <site-id> --all-pages

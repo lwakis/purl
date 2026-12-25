@@ -17,6 +17,10 @@ import type {
   ExportFormat,
   ChatMessage,
   SitePlan,
+  QualityGate,
+  QualityGateEvaluation,
+  SiteStructure,
+  SiteRedirect,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -440,6 +444,163 @@ export async function patchElement(
   return data.code;
 }
 
+export async function reorderSections(code: string, order: string[]): Promise<string> {
+  const data = await request<{ code: string }>('/api/sections/reorder', {
+    method: 'POST',
+    body: JSON.stringify({ code, order }),
+  });
+  return data.code;
+}
+
+export async function transferSection(
+  sourceCode: string,
+  targetCode: string,
+  sectionId: string,
+  targetIndex?: number | null,
+): Promise<string> {
+  const data = await request<{ code: string }>('/api/sections/transfer', {
+    method: 'POST',
+    body: JSON.stringify({
+      source_code: sourceCode,
+      target_code: targetCode,
+      section_id: sectionId,
+      target_index: targetIndex ?? null,
+    }),
+  });
+  return data.code;
+}
+
+export async function autoFixQa(code: string): Promise<{ code: string; fixes: string[] }> {
+  return request<{ code: string; fixes: string[] }>('/api/qa/autofix', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+}
+
+// ── Quality gate / site structure ────────────────────────────────────────────
+
+export async function getQualityGate(projectId: number): Promise<QualityGate> {
+  const data = await request<{ quality_gate: QualityGate }>(
+    `/api/projects/${projectId}/quality-gate`,
+  );
+  return data.quality_gate;
+}
+
+export async function updateQualityGate(
+  projectId: number,
+  gate: QualityGate,
+): Promise<QualityGate> {
+  const data = await request<{ quality_gate: QualityGate }>(
+    `/api/projects/${projectId}/quality-gate`,
+    { method: 'PUT', body: JSON.stringify(gate) },
+  );
+  return data.quality_gate;
+}
+
+export async function evaluateQualityGate(
+  projectId: number,
+  code?: string,
+): Promise<{ quality_gate: QualityGateEvaluation; report: QaReport }> {
+  return request<{ quality_gate: QualityGateEvaluation; report: QaReport }>(
+    `/api/projects/${projectId}/quality-gate/evaluate`,
+    { method: 'POST', body: JSON.stringify({ code: code ?? null }) },
+  );
+}
+
+export async function getSiteStructure(projectId: number): Promise<SiteStructure> {
+  return request<SiteStructure>(`/api/projects/${projectId}/site-structure`);
+}
+
+export async function updateSiteStructure(
+  projectId: number,
+  data: { redirects?: SiteRedirect[]; page_order?: string[]; home_slug?: string | null },
+): Promise<SiteStructure> {
+  return request<SiteStructure>(`/api/projects/${projectId}/site-structure`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function reorderPages(projectId: number, slugs: string[]): Promise<ProjectPage[]> {
+  return request<ProjectPage[]>(`/api/projects/${projectId}/pages/reorder`, {
+    method: 'POST',
+    body: JSON.stringify({ slugs }),
+  });
+}
+
+export async function getSiteFiles(projectId: number): Promise<Record<string, string>> {
+  const data = await request<{ files: Record<string, string> }>(
+    `/api/projects/${projectId}/site-files`,
+  );
+  return data.files;
+}
+
+export async function downloadSiteFiles(projectId: number): Promise<Blob> {
+  const { blob } = await requestBlob(`/api/projects/${projectId}/site-files.zip`);
+  return blob;
+}
+
+// ── Templates / presets from project ─────────────────────────────────────────
+
+export async function saveProjectAsTemplate(
+  projectId: number,
+  data: { name: string; description?: string; category?: string; tags?: string[] },
+): Promise<TemplateInfo> {
+  return request<TemplateInfo>(`/api/templates/from-project/${projectId}`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteTemplate(slug: string): Promise<void> {
+  await request<void>(`/api/templates/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+export async function saveProjectAsPreset(
+  projectId: number,
+  data: { name: string; description?: string },
+): Promise<CustomPreset> {
+  return request<CustomPreset>(`/api/projects/${projectId}/save-as-preset`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ── Version preview / deploy rollback ────────────────────────────────────────
+
+export async function createVersionPreview(
+  projectId: number,
+  versionId: number,
+): Promise<ShareLink> {
+  return request<ShareLink>(`/api/projects/${projectId}/versions/${versionId}/preview`, {
+    method: 'POST',
+  });
+}
+
+export async function rollbackDeployment(
+  projectId: number,
+  deploymentId: number,
+): Promise<{ url: string; provider: string; [key: string]: unknown }> {
+  return request<{ url: string; provider: string; [key: string]: unknown }>(
+    `/api/projects/${projectId}/deployments/${deploymentId}/rollback`,
+    { method: 'POST' },
+  );
+}
+
+export async function applyDesignSystem(
+  projectId: number,
+  designSystem: DesignSystem,
+): Promise<{ design_system: DesignSystem; pages: ProjectPage[]; current_code: string | null }> {
+  return request<{
+    design_system: DesignSystem;
+    pages: ProjectPage[];
+    current_code: string | null;
+  }>(`/api/projects/${projectId}/design-system/apply`, {
+    method: 'POST',
+    body: JSON.stringify({ design_system: designSystem }),
+  });
+}
+
 // ── Exports / project archive ────────────────────────────────────────────────
 
 export async function exportProjectArchive(
@@ -447,6 +608,7 @@ export async function exportProjectArchive(
   format: ExportFormat,
   designSystem?: DesignSystem | null,
   model?: string | null,
+  options?: { force?: boolean; projectId?: number | null },
 ): Promise<{ blob: Blob; verified: boolean }> {
   const { blob, response } = await requestBlob('/api/export', {
     method: 'POST',
@@ -455,6 +617,8 @@ export async function exportProjectArchive(
       format,
       design_system: designSystem ?? null,
       model: model ?? null,
+      project_id: options?.projectId ?? null,
+      force: options?.force ?? false,
     }),
   });
   return { blob, verified: response.headers.get('X-Purl-Build-Verified') !== 'false' };
@@ -500,6 +664,7 @@ export async function deployProject(
     site_id?: string | null;
     repo?: string | null;
     all_pages?: boolean;
+    force?: boolean;
   },
 ): Promise<{ url: string; provider: string; [key: string]: unknown }> {
   return request<{ url: string; provider: string; [key: string]: unknown }>(

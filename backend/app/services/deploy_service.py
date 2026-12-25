@@ -16,6 +16,7 @@ from urllib.parse import quote
 import httpx
 
 from app.config import settings
+from app.services.site_service import build_site_files
 
 _ZIP_DATE_TIME = (2026, 1, 1, 0, 0, 0)
 
@@ -38,7 +39,23 @@ def _site_zip(html: str) -> bytes:
     return _site_zip_files({'index.html': html})
 
 
-def _site_files(html: str, pages: list[dict] | None) -> dict[str, str]:
+def _site_files(
+    html: str,
+    pages: list[dict] | None,
+    *,
+    title: str = '',
+    design_system: dict | None = None,
+    redirects: list[dict] | None = None,
+    include_site_files: bool = False,
+) -> dict[str, str]:
+    if include_site_files:
+        return build_site_files(
+            pages or [{'slug': 'home', 'title': title or 'Home', 'html': html, 'is_home': True}],
+            title=title or 'Purl site',
+            design_system=design_system,
+            redirects=redirects,
+            current_code=html,
+        )
     if not pages:
         return {'index.html': html}
     files: dict[str, str] = {}
@@ -80,6 +97,9 @@ async def deploy_netlify(
     token: str | None = None,
     site_id: str | None = None,
     pages: list[dict] | None = None,
+    design_system: dict | None = None,
+    redirects: list[dict] | None = None,
+    include_site_files: bool = False,
     client: httpx.AsyncClient | None = None,
 ) -> dict:
     """Create (if needed) a Netlify site and deploy a page or a full site."""
@@ -106,7 +126,16 @@ async def deploy_netlify(
         response = await http.post(
             f'https://api.netlify.com/api/v1/sites/{quote(safe_site_id, safe="")}/deploys',
             headers={**headers, 'Content-Type': 'application/zip'},
-            content=_site_zip_files(_site_files(html, pages)),
+            content=_site_zip_files(
+                _site_files(
+                    html,
+                    pages,
+                    title=title,
+                    design_system=design_system,
+                    redirects=redirects,
+                    include_site_files=include_site_files,
+                )
+            ),
         )
         if response.status_code >= 400:
             raise DeployError(f'Netlify deploy failed: {response.status_code}')
@@ -191,6 +220,10 @@ async def deploy_github_pages(
     token: str | None = None,
     branch: str | None = None,
     pages: list[dict] | None = None,
+    title: str | None = None,
+    design_system: dict | None = None,
+    redirects: list[dict] | None = None,
+    include_site_files: bool = False,
     client: httpx.AsyncClient | None = None,
 ) -> dict:
     """Commit *html* (or a full multi-page site) to a GitHub Pages branch."""
@@ -253,7 +286,14 @@ async def deploy_github_pages(
                 target_repo,
                 target_branch,
                 head_sha,
-                _site_files(html, pages),
+                _site_files(
+                    html,
+                    pages,
+                    title=title or target_repo.split('/')[-1],
+                    design_system=design_system,
+                    redirects=redirects,
+                    include_site_files=include_site_files,
+                ),
             )
             owner = target_repo.split('/')[0]
             name = target_repo.split('/')[1]
@@ -268,7 +308,16 @@ async def deploy_github_pages(
                 'repo': target_repo,
                 'branch': target_branch,
                 'commit': commit,
-                'pages': len(_site_files(html, pages)),
+                'pages': len(
+                    _site_files(
+                        html,
+                        pages,
+                        title=title or target_repo.split('/')[-1],
+                        design_system=design_system,
+                        redirects=redirects,
+                        include_site_files=include_site_files,
+                    )
+                ),
             }
 
         existing = await http.get(
@@ -303,6 +352,95 @@ async def deploy_github_pages(
             'repo': target_repo,
             'branch': target_branch,
             'commit': commit,
+        }
+    except httpx.HTTPError as exc:
+        raise DeployError(f'GitHub request failed: {exc}') from exc
+    finally:
+        if owns_client:
+            await http.aclose()
+
+
+async def rollback_netlify(
+    site_id: str,
+    deploy_id: str,
+    *,
+    token: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict:
+    """Restore a previous Netlify deploy."""
+    auth = token or settings.netlify_auth_token
+    if not auth:
+        raise DeployError('NETLIFY_AUTH_TOKEN is not configured')
+    safe_site_id = _validate_site_id(site_id)
+    safe_deploy_id = _validate_site_id(deploy_id)
+    headers = {'Authorization': f'Bearer {auth}'}
+    owns_client = client is None
+    http = client or httpx.AsyncClient(timeout=45.0)
+    try:
+        response = await http.post(
+            f'https://api.netlify.com/api/v1/sites/{quote(safe_site_id, safe="")}/deploys/{quote(safe_deploy_id, safe="")}/restore',
+            headers=headers,
+        )
+        if response.status_code >= 400:
+            raise DeployError(f'Netlify rollback failed: {response.status_code}')
+        payload = response.json() if response.content else {}
+        url = payload.get('ssl_url') or payload.get('url') or payload.get('deploy_ssl_url') or ''
+        return {
+            'provider': 'netlify',
+            'url': url,
+            'site_id': safe_site_id,
+            'deploy_id': str(payload.get('id') or payload.get('deploy_id') or safe_deploy_id),
+        }
+    except httpx.HTTPError as exc:
+        raise DeployError(f'Netlify request failed: {exc}') from exc
+    finally:
+        if owns_client:
+            await http.aclose()
+
+
+async def rollback_github_pages(
+    repo: str,
+    branch: str,
+    commit_sha: str,
+    *,
+    token: str | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict:
+    """Point a GitHub Pages branch back at a previous commit."""
+    auth = token or settings.github_token
+    if not auth:
+        raise DeployError('GITHUB_TOKEN is not configured')
+    target_repo = _validate_repo(repo)
+    target_branch = branch or settings.github_pages_branch or 'gh-pages'
+    if not commit_sha.strip():
+        raise DeployError('No commit recorded for this deployment')
+    headers = {
+        'Authorization': f'Bearer {auth}',
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+    }
+    owns_client = client is None
+    http = client or httpx.AsyncClient(timeout=45.0)
+    try:
+        response = await http.patch(
+            f'https://api.github.com/repos/{target_repo}/git/refs/heads/{quote(target_branch, safe="")}',
+            headers=headers,
+            json={'sha': commit_sha, 'force': True},
+        )
+        if response.status_code >= 400:
+            raise DeployError(f'GitHub rollback failed: {response.status_code}')
+        owner, name = target_repo.split('/', 1)
+        url = (
+            f'https://{owner}.github.io/'
+            if name.lower() == f'{owner.lower()}.github.io'
+            else f'https://{owner}.github.io/{name}/'
+        )
+        return {
+            'provider': 'github_pages',
+            'url': url,
+            'repo': target_repo,
+            'branch': target_branch,
+            'commit': commit_sha,
         }
     except httpx.HTTPError as exc:
         raise DeployError(f'GitHub request failed: {exc}') from exc

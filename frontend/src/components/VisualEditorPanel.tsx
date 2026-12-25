@@ -1,0 +1,227 @@
+import { useEffect, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  LockClosedIcon,
+  LockOpenIcon,
+} from '@heroicons/react/24/outline';
+import { useAppStore } from '../store/appStore';
+import {
+  getProjectVersions,
+  reorderSections,
+  saveProjectVersion,
+  transferSection,
+  updateProject,
+} from '../services/api';
+import { splitSections } from '../utils/sections';
+import { useT } from '../i18n';
+import type { ProjectVersion } from '../types';
+
+export default function VisualEditorPanel() {
+  const { t } = useT();
+  const {
+    currentCode,
+    commitCode,
+    currentProject,
+    activePageSlug,
+    pages,
+    upsertPage,
+    lockedSections,
+    setLockedSections,
+  } = useAppStore();
+  const [versions, setVersions] = useState<ProjectVersion[]>([]);
+  const [versionId, setVersionId] = useState<number | null>(null);
+  const [sourceSectionId, setSourceSectionId] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const sections = useMemo(() => splitSections(currentCode), [currentCode]);
+  const sourceSections = useMemo(() => {
+    const version = versions.find((item) => item.id === versionId);
+    return version?.code ? splitSections(version.code) : [];
+  }, [versions, versionId]);
+
+  useEffect(() => {
+    if (!currentProject || typeof getProjectVersions !== 'function') {
+      setVersions([]);
+      return;
+    }
+    let alive = true;
+    getProjectVersions(currentProject.id)
+      .then((items) => {
+        if (!alive) return;
+        const withCode = items.filter((item) => item.code);
+        setVersions(withCode);
+        setVersionId((current) => current ?? withCode[0]?.id ?? null);
+      })
+      .catch(() => {
+        if (alive) setVersions([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [currentProject]);
+
+  useEffect(() => {
+    if (sourceSections.length && !sourceSections.some((item) => item.id === sourceSectionId)) {
+      setSourceSectionId(sourceSections[0].id);
+    }
+  }, [sourceSections, sourceSectionId]);
+
+  const persistCode = (code: string, message: string) => {
+    commitCode(code);
+    if (currentProject) {
+      saveProjectVersion(currentProject.id, code, message).catch(() => {});
+    }
+    if (activePageSlug) {
+      const page = pages.find((item) => item.slug === activePageSlug);
+      if (page) upsertPage({ ...page, html: code });
+    }
+  };
+
+  const handleMove = async (index: number, direction: -1 | 1) => {
+    if (busy) return;
+    const target = index + direction;
+    if (target < 0 || target >= sections.length) return;
+    const order = sections.map((section) => section.id);
+    [order[index], order[target]] = [order[target], order[index]];
+    setBusy(true);
+    try {
+      const code = await reorderSections(currentCode, order);
+      persistCode(code, 'Reorder sections');
+      toast.success(t('visual.reordered'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('visual.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleLock = (sectionId: string) => {
+    const next = lockedSections.includes(sectionId)
+      ? lockedSections.filter((id) => id !== sectionId)
+      : [...lockedSections, sectionId];
+    setLockedSections(next);
+    if (currentProject) {
+      updateProject(currentProject.id, { locked_sections: next }).catch(() => {});
+    }
+  };
+
+  const handleTransfer = async () => {
+    if (busy || !versionId || !sourceSectionId) return;
+    const version = versions.find((item) => item.id === versionId);
+    if (!version?.code) return;
+    setBusy(true);
+    try {
+      const code = await transferSection(version.code, currentCode, sourceSectionId);
+      persistCode(code, `Transfer ${sourceSectionId} from v${version.version_num}`);
+      toast.success(t('visual.transferred'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('visual.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="visual-editor-panel"
+      className="absolute top-14 left-3 z-30 w-64 max-w-[calc(100%-1.5rem)] rounded-lg bg-surface-800 border border-line shadow-overlay p-3 text-xs text-surface-200"
+    >
+      <p className="exposure-label text-surface-500 mb-1.5">{t('visual.sections')}</p>
+      <ul className="space-y-1 mb-3">
+        {sections.map((section, index) => {
+          const locked = lockedSections.includes(section.id);
+          return (
+            <li
+              key={section.id}
+              className="flex items-center gap-1 rounded-md bg-surface-900 border border-line px-2 py-1.5"
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block truncate text-surface-100">{section.title}</span>
+                <span className="block font-mono text-[10px] text-surface-500 truncate">
+                  {section.id}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => handleMove(index, -1)}
+                disabled={busy || index === 0}
+                aria-label={t('visual.moveUp', { id: section.id })}
+                className="p-1 rounded text-surface-400 hover:text-surface-100 disabled:opacity-30 focus-ring"
+              >
+                <ArrowUpIcon className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleMove(index, 1)}
+                disabled={busy || index === sections.length - 1}
+                aria-label={t('visual.moveDown', { id: section.id })}
+                className="p-1 rounded text-surface-400 hover:text-surface-100 disabled:opacity-30 focus-ring"
+              >
+                <ArrowDownIcon className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleLock(section.id)}
+                aria-pressed={locked}
+                aria-label={
+                  locked
+                    ? t('visual.unlock', { id: section.id })
+                    : t('visual.lock', { id: section.id })
+                }
+                className={`p-1 rounded focus-ring ${
+                  locked ? 'text-primary-300' : 'text-surface-400 hover:text-surface-100'
+                }`}
+              >
+                {locked ? (
+                  <LockClosedIcon className="w-3.5 h-3.5" />
+                ) : (
+                  <LockOpenIcon className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {versions.length > 0 && (
+        <div className="border-t border-line pt-2 space-y-1.5">
+          <p className="exposure-label text-surface-500">{t('visual.transfer')}</p>
+          <select
+            value={versionId ?? ''}
+            onChange={(event) => setVersionId(Number(event.target.value))}
+            aria-label={t('visual.sourceVersion')}
+            className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          >
+            {versions.map((version) => (
+              <option key={version.id} value={version.id}>
+                {t('chat.version', { num: version.version_num })}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sourceSectionId}
+            onChange={(event) => setSourceSectionId(event.target.value)}
+            aria-label={t('visual.sourceSection')}
+            className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          >
+            {sourceSections.map((section) => (
+              <option key={section.id} value={section.id}>
+                {section.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => void handleTransfer()}
+            disabled={busy || !sourceSectionId}
+            className="w-full px-2.5 py-1.5 rounded-md bg-surface-700 text-surface-100 hover:bg-surface-600 disabled:opacity-40 focus-ring"
+          >
+            {t('visual.insertSection')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

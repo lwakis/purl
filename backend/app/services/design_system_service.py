@@ -169,6 +169,26 @@ def default_tokens(preset_id: str | None = None) -> dict:
     }
 
 
+def _normalize_brand_kit(raw: object) -> dict:
+    kit = raw if isinstance(raw, dict) else {}
+    logo = kit.get('logo_data_url')
+    logo_data_url = ''
+    if isinstance(logo, str) and logo.startswith('data:image/') and len(logo) <= 2_000_000:
+        logo_data_url = logo
+    palette: list[str] = []
+    raw_palette = kit.get('palette')
+    if isinstance(raw_palette, list):
+        for item in raw_palette:
+            hex_value = normalize_hex(str(item))
+            if hex_value and hex_value not in palette:
+                palette.append(hex_value)
+    return {
+        'logo_data_url': logo_data_url,
+        'logo_alt': str(kit.get('logo_alt') or '')[:120],
+        'palette': palette[:12],
+    }
+
+
 def normalize_design_system(raw: dict | None, *, preset_id: str | None = None) -> dict:
     """Merge *raw* over defaults and coerce every token to a safe shape."""
     base = default_tokens(preset_id)
@@ -180,6 +200,7 @@ def normalize_design_system(raw: dict | None, *, preset_id: str | None = None) -
             'tokens': base,
             'components': [],
             'notes': '',
+            'brand_kit': _normalize_brand_kit(None),
         }
     tokens = raw.get('tokens') if isinstance(raw.get('tokens'), dict) else {}
     colors = dict(base['colors'])
@@ -223,6 +244,7 @@ def normalize_design_system(raw: dict | None, *, preset_id: str | None = None) -
         if isinstance(raw.get('components'), list)
         else [],
         'notes': str(raw.get('notes') or ''),
+        'brand_kit': _normalize_brand_kit(raw.get('brand_kit')),
     }
 
 
@@ -629,6 +651,57 @@ def validate_contrast(design_system: dict | None) -> list[str]:
             if ratio < minimum:
                 issues.append(f'{label}: contrast {ratio:.2f}:1 is below {minimum}:1')
     return issues
+
+
+def apply_design_system_to_html(
+    html: str,
+    design_system: dict | None,
+    *,
+    previous: dict | None = None,
+) -> str:
+    """Apply design-system tokens and brand kit to an HTML document deterministically."""
+    if not html or not design_system:
+        return html
+    ds = normalize_design_system(design_system)
+    result = html
+    if previous:
+        old = normalize_design_system(previous)
+        for key, new_value in ds['tokens']['colors'].items():
+            old_value = old['tokens']['colors'].get(key)
+            if old_value and old_value.lower() != new_value.lower():
+                result = re.sub(re.escape(old_value), new_value, result, flags=re.IGNORECASE)
+        for key in ('display', 'body'):
+            old_font = old['tokens']['fonts'].get(key)
+            new_font = ds['tokens']['fonts'].get(key)
+            if old_font and new_font and old_font != new_font:
+                result = result.replace(old_font, new_font)
+    soup = BeautifulSoup(result, 'html.parser')
+    head = soup.head
+    if head is None:
+        head = soup.new_tag('head')
+        if soup.html is not None:
+            soup.html.insert(0, head)
+        else:
+            soup.insert(0, head)
+    style = soup.find('style', attrs={'id': 'purl-design-tokens'})
+    if style is None:
+        style = soup.new_tag('style', id='purl-design-tokens')
+        head.append(style)
+    style.string = tokens_to_css_vars(ds)
+    kit = ds.get('brand_kit') or {}
+    logo = kit.get('logo_data_url')
+    if logo:
+        logo_img = soup.find('img', attrs={'data-purl-logo': True})
+        if logo_img is None:
+            header = soup.find(['header', 'nav'])
+            if header is not None:
+                logo_img = header.find('img')
+        if logo_img is not None:
+            logo_img['src'] = logo
+            if kit.get('logo_alt'):
+                logo_img['alt'] = kit['logo_alt']
+            logo_img['data-purl-logo'] = 'true'
+    return str(soup)
 
 
 def tokens_to_css_vars(design_system: dict | None) -> str:

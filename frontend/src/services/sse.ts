@@ -282,6 +282,7 @@ export function connectSectionSSE(
     preset?: string | null;
     design_system?: unknown;
     session_id?: string | null;
+    project_id?: number | null;
   },
 ): Promise<void> {
   return connectSSE(

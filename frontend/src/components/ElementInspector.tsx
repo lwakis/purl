@@ -113,6 +113,7 @@ export default function ElementInspector() {
           preset,
           design_system: designSystem,
           session_id: sessionId,
+          project_id: currentProject?.id ?? null,
         },
       );
     } catch (err) {

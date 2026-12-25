@@ -366,8 +366,9 @@ def test_deploy_endpoint_all_pages_passes_pages(client, create_project, monkeypa
     )
     captured: dict = {}
 
-    async def fake_deploy(html, title, *, site_id=None, pages=None):
+    async def fake_deploy(html, title, *, site_id=None, pages=None, **kwargs):
         captured['pages'] = pages
+        captured['kwargs'] = kwargs
         return {'provider': 'netlify', 'url': 'https://demo.netlify.app'}
 
     monkeypatch.setattr(deploy_router, 'deploy_netlify', fake_deploy)

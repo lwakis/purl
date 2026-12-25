@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { CodeBracketIcon, EyeIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useT } from '../i18n';
+import { transferSection } from '../services/api';
 import type { ProjectVersion } from '../types';
 import { diffLines, type LineDiffStatus } from '../utils/lineDiff';
 import { semanticDiff, type SectionDiffStatus } from '../utils/semanticDiff';
@@ -21,6 +22,10 @@ interface CompareModalProps {
   onRestore?: (version: ProjectVersion) => void;
   /** Branch a new project off a snapshot. Offered on every snapshot side. */
   onBranch?: (version: ProjectVersion) => void;
+  /** Apply a section-level transfer result to the working copy. */
+  onApplyCode?: (code: string) => void;
+  /** Create/open a public preview link for a snapshot. */
+  onPreviewVersion?: (version: ProjectVersion) => void;
 }
 
 // Same sandbox as the stage preview: generated markup never gets same-origin
@@ -62,6 +67,8 @@ export default function CompareModal({
   onClose,
   onRestore,
   onBranch,
+  onApplyCode,
+  onPreviewVersion,
 }: CompareModalProps) {
   const { t } = useT();
   const headingId = useId();
@@ -85,6 +92,7 @@ export default function CompareModal({
   });
   const [mode, setMode] = useState<'preview' | 'code'>('preview');
   const [diffMode, setDiffMode] = useState<'lines' | 'sections'>('lines');
+  const [transferring, setTransferring] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
 
@@ -149,8 +157,32 @@ export default function CompareModal({
         >
           {t('compare.branch')}
         </button>
+        {onPreviewVersion && (
+          <button
+            type="button"
+            onClick={() => onPreviewVersion(version)}
+            title={t('compare.previewLink')}
+            aria-label={t('compare.previewLink')}
+            className={actionClass}
+          >
+            {t('compare.previewLinkShort')}
+          </button>
+        )}
       </div>
     );
+  };
+
+  const handleUseSection = async (sectionId: string) => {
+    if (!onApplyCode || transferring) return;
+    setTransferring(sectionId);
+    try {
+      const code = await transferSection(codeA, codeB, sectionId);
+      onApplyCode(code);
+    } catch {
+      // Keep the dialog open; the caller surfaces API errors elsewhere.
+    } finally {
+      setTransferring(null);
+    }
   };
 
   const panels = [
@@ -375,7 +407,19 @@ export default function CompareModal({
                         <span className="font-mono text-[11px] text-surface-400 flex-shrink-0">
                           {section.id}
                         </span>
-                        <span className="truncate text-surface-200">{section.title}</span>
+                        <span className="flex-1 truncate text-surface-200">{section.title}</span>
+                        {onApplyCode && section.old_html && section.status !== 'unchanged' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleUseSection(section.id)}
+                            disabled={transferring !== null}
+                            className="px-2 py-0.5 rounded border border-line text-[11px] text-surface-300 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
+                          >
+                            {transferring === section.id
+                              ? t('compare.transferring')
+                              : t('compare.useSection')}
+                          </button>
+                        )}
                       </div>
                     ))}
                     {sectionDiff && sectionDiff.sections.length === 0 && (

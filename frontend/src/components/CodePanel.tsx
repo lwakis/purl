@@ -212,6 +212,7 @@ export default function CodePanel() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [forceExport, setForceExport] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
   const [draft, setDraft] = useState(currentCode);
   const [savingVersion, setSavingVersion] = useState(false);
@@ -318,6 +319,7 @@ export default function CodePanel() {
           format,
           designSystem,
           selectedModel,
+          { force: forceExport, projectId: currentProject?.id ?? null },
         );
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -332,7 +334,7 @@ export default function CodePanel() {
         setExportingFormat(null);
       }
     },
-    [currentCode, exportingFormat, designSystem, selectedModel, currentProject, t],
+    [currentCode, exportingFormat, designSystem, selectedModel, currentProject, forceExport, t],
   );
 
   const matches = useMemo(() => findMatches(currentCode, query), [currentCode, query]);
@@ -761,6 +763,15 @@ export default function CodePanel() {
                 role="menu"
                 className="absolute right-0 mt-1 w-44 rounded-lg bg-surface-800 border border-line shadow-overlay py-1 z-30"
               >
+                <label className="flex items-center gap-2 px-3 py-1.5 text-[11px] text-surface-400 border-b border-line">
+                  <input
+                    type="checkbox"
+                    checked={forceExport}
+                    onChange={(event) => setForceExport(event.target.checked)}
+                    className="accent-primary-500"
+                  />
+                  {t('code.forceExport')}
+                </label>
                 {EXPORT_FORMATS.map((format) => (
                   <button
                     key={format.value}

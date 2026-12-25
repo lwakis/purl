@@ -30,6 +30,7 @@ from app.routers import (
     generate,
     projects,
     share,
+    site,
     templates,
 )
 from app.services.custom_presets import load_custom_presets
@@ -176,6 +177,7 @@ app.include_router(design_system.router)
 app.include_router(templates.router)
 app.include_router(share.router)
 app.include_router(share.public_router)
+app.include_router(site.router)
 app.include_router(deploy.router)
 
 

@@ -1,10 +1,33 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { XMarkIcon, ArrowPathIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import {
+  XMarkIcon,
+  ArrowPathIcon,
+  SparklesIcon,
+  WrenchScrewdriverIcon,
+} from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { runQa } from '../services/api';
+import {
+  autoFixQa,
+  evaluateQualityGate,
+  getQualityGate,
+  runQa,
+  saveProjectVersion,
+  updateQualityGate,
+} from '../services/api';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
+import type { QualityGate, QualityGateEvaluation } from '../types';
+
+const DEFAULT_GATE: QualityGate = {
+  enabled: false,
+  block_on_error: true,
+  max_weight_kb: null,
+  max_lcp_ms: null,
+  max_cls: null,
+  max_requests: null,
+  fail_on_categories: [],
+};
 
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, info: 2 };
 
@@ -18,11 +41,47 @@ export default function QaPanel() {
     currentCode,
     designSystem,
     isGenerating,
+    currentProject,
+    commitCode,
+    activePageSlug,
+    pages,
+    upsertPage,
   } = useAppStore();
   const { iterate } = useGeneration();
   const [running, setRunning] = useState(false);
+  const [autoFixing, setAutoFixing] = useState(false);
+  const [gate, setGate] = useState<QualityGate>(DEFAULT_GATE);
+  const [gateResult, setGateResult] = useState<QualityGateEvaluation | null>(null);
+  const [savingGate, setSavingGate] = useState(false);
+
+  useEffect(() => {
+    if (!qaPanelOpen || !currentProject || typeof getQualityGate !== 'function') return;
+    let alive = true;
+    getQualityGate(currentProject.id)
+      .then((value) => {
+        if (alive) setGate(value);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [qaPanelOpen, currentProject]);
 
   if (!qaPanelOpen) return null;
+
+  const evaluateIfEnabled = async (
+    report: Parameters<typeof setQaReport>[0],
+    codeOverride?: string,
+  ) => {
+    if (!currentProject || !gate.enabled || typeof evaluateQualityGate !== 'function') return;
+    try {
+      const result = await evaluateQualityGate(currentProject.id, codeOverride ?? currentCode);
+      setGateResult(result.quality_gate);
+      if (report) setQaReport(result.report);
+    } catch {
+      // Evaluation is best-effort; the QA report is already visible.
+    }
+  };
 
   const handleRerun = async () => {
     if (!currentCode || running) return;
@@ -33,12 +92,58 @@ export default function QaPanel() {
         use_browser: true,
       });
       setQaReport(report);
+      await evaluateIfEnabled(report);
       toast.success(t('qa.rerunDone', { score: report.score }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
     } finally {
       setRunning(false);
     }
+  };
+
+  const handleAutoFix = async () => {
+    if (!currentCode || autoFixing) return;
+    setAutoFixing(true);
+    try {
+      const fixed = await autoFixQa(currentCode);
+      commitCode(fixed.code);
+      if (currentProject) {
+        saveProjectVersion(currentProject.id, fixed.code, 'Auto-fix QA').catch(() => {});
+      }
+      if (activePageSlug) {
+        const page = pages.find((item) => item.slug === activePageSlug);
+        if (page) upsertPage({ ...page, html: fixed.code });
+      }
+      const report = await runQa(fixed.code, {
+        design_system: designSystem,
+        use_browser: false,
+      });
+      setQaReport(report);
+      await evaluateIfEnabled(report, fixed.code);
+      toast.success(t('qa.autoFixed', { count: fixed.fixes.length }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
+    } finally {
+      setAutoFixing(false);
+    }
+  };
+
+  const handleSaveGate = async () => {
+    if (!currentProject || savingGate) return;
+    setSavingGate(true);
+    try {
+      const saved = await updateQualityGate(currentProject.id, gate);
+      setGate(saved);
+      toast.success(t('qa.gateSaved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('qa.rerunFailed'));
+    } finally {
+      setSavingGate(false);
+    }
+  };
+
+  const setGateNumber = (key: keyof QualityGate, value: string) => {
+    setGate((prev) => ({ ...prev, [key]: value.trim() === '' ? null : Number(value) }));
   };
 
   const handleFix = () => {
@@ -106,6 +211,17 @@ export default function QaPanel() {
             <ArrowPathIcon className={`w-3.5 h-3.5 ${running ? 'animate-spin' : ''}`} />
             {running ? t('qa.running') : t('qa.rerun')}
           </button>
+          {currentCode && (
+            <button
+              type="button"
+              onClick={() => void handleAutoFix()}
+              disabled={autoFixing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <WrenchScrewdriverIcon className="w-3.5 h-3.5" />
+              {autoFixing ? t('qa.autoFixing') : t('qa.autoFix')}
+            </button>
+          )}
           {qaReport && !qaReport.passed && (
             <button
               type="button"
@@ -118,6 +234,82 @@ export default function QaPanel() {
             </button>
           )}
         </div>
+
+        {currentProject && (
+          <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="exposure-label text-surface-500">{t('qa.gateTitle')}</p>
+              <button
+                type="button"
+                onClick={() => void handleSaveGate()}
+                disabled={savingGate}
+                className="px-2.5 py-1 rounded-md text-xs bg-surface-900 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+              >
+                {savingGate ? t('ds.saving') : t('qa.gateSave')}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-3 text-xs text-surface-300">
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={gate.enabled}
+                  onChange={(event) =>
+                    setGate((prev) => ({ ...prev, enabled: event.target.checked }))
+                  }
+                  className="accent-primary-500"
+                />
+                {t('qa.gateEnabled')}
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={gate.block_on_error}
+                  onChange={(event) =>
+                    setGate((prev) => ({ ...prev, block_on_error: event.target.checked }))
+                  }
+                  className="accent-primary-500"
+                />
+                {t('qa.gateBlockErrors')}
+              </label>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+              {(
+                [
+                  ['max_weight_kb', 'qa.gateWeight'],
+                  ['max_lcp_ms', 'qa.gateLcp'],
+                  ['max_cls', 'qa.gateCls'],
+                  ['max_requests', 'qa.gateRequests'],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="block">
+                  <span className="block text-surface-500 mb-1">{t(label)}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={key === 'max_cls' ? 0.01 : 1}
+                    value={gate[key] ?? ''}
+                    onChange={(event) => setGateNumber(key, event.target.value)}
+                    className="w-full rounded-md bg-surface-900 border border-line px-2 py-1 text-surface-100 focus-ring"
+                  />
+                </label>
+              ))}
+            </div>
+            {gateResult && (
+              <div className="border-t border-line pt-2 text-xs">
+                <p className={gateResult.passed ? 'text-status-success' : 'text-status-error'}>
+                  {gateResult.passed ? t('qa.gatePassed') : t('qa.gateFailed')}
+                </p>
+                {gateResult.violations.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 text-surface-300">
+                    {gateResult.violations.slice(0, 5).map((violation, index) => (
+                      <li key={`${violation.rule}-${index}`}>• {violation.message}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {issues.length > 0 ? (
           <ul className="space-y-2">

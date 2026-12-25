@@ -13,6 +13,7 @@ from app.database import Project, get_db
 from app.models import ExportRequest
 from app.services.export_build_service import verify_export_build
 from app.services.export_service import build_export
+from app.services.qa_service import evaluate_quality_gate, run_qa
 from app.services.rate_limiter import rate_limiter
 from app.utils import client_ip_from_request
 
@@ -35,15 +36,33 @@ async def api_export(
             headers={'Retry-After': str(int(result.reset_time))},
         )
     design_system = req.design_system
-    if design_system is None and req.project_id:
-        project = await db.get(Project, req.project_id)
-        if project is not None and project.design_system:
-            try:
-                parsed = json.loads(project.design_system)
-            except (json.JSONDecodeError, TypeError):
-                parsed = None
-            if isinstance(parsed, dict):
-                design_system = parsed
+    project = await db.get(Project, req.project_id) if req.project_id else None
+    if design_system is None and project is not None and project.design_system:
+        try:
+            parsed = json.loads(project.design_system)
+        except (json.JSONDecodeError, TypeError):
+            parsed = None
+        if isinstance(parsed, dict):
+            design_system = parsed
+    if project is not None and project.quality_gate and not req.force:
+        try:
+            gate = json.loads(project.quality_gate)
+        except (json.JSONDecodeError, TypeError):
+            gate = None
+        if isinstance(gate, dict) and gate.get('enabled'):
+            report = await run_qa(
+                req.code,
+                design_system=design_system,
+                use_browser=False,
+                use_vision=False,
+            )
+            evaluation = evaluate_quality_gate(report, gate)
+            if not evaluation['passed']:
+                messages = '; '.join(item['message'] for item in evaluation['violations'][:5])
+                raise HTTPException(
+                    status_code=422,
+                    detail=f'Quality gate failed: {messages}',
+                )
     try:
         exported = build_export(
             req.code,

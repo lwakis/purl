@@ -87,6 +87,11 @@ What's in the repo right now:
 - [x] Design-system contract validation — locked tokens enforced during QA and structured iterations get the same auto-repair loop as generation
 - [x] Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify and GitHub Pages
 - [x] Plan/spec panel in the workspace after generation
+- [x] Visual editing — inline text edits, drag/reorder sections, section locks, section transfer between versions and deterministic undo/redo
+- [x] Live design system + brand kit — logo upload, palette import and one-click apply to every page; save as custom preset
+- [x] Quality gate before export/deploy — configurable error/weight/LCP/CLS/request budgets, force override and deterministic QA auto-fix
+- [x] Site structure editor — page order, home page, slug rename with link rewriting, redirects, generated sitemap/robots/404/favicon/OG image and site archive
+- [x] Custom templates from projects; deployment rollback and version preview links
 
 ## Possible (not committed)
 

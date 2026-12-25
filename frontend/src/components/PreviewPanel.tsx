@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   ComputerDesktopIcon,
   ExclamationTriangleIcon,
+  PencilSquareIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -11,6 +12,8 @@ import { useGeneration } from '../hooks/useGeneration';
 import GenerationProgress from './GenerationProgress';
 import ErrorAlert from './ErrorAlert';
 import ElementInspector from './ElementInspector';
+import VisualEditorPanel from './VisualEditorPanel';
+import { patchElement, reorderSections, saveProjectVersion } from '../services/api';
 import { useT } from '../i18n';
 import {
   PREVIEW_ERROR_GUARD,
@@ -174,6 +177,163 @@ const SELECT_GUARD = `<script>
 })();
 </script>`;
 
+const EDIT_GUARD = `<script>
+(function () {
+  'use strict';
+  var active = false;
+  var editing = null;
+  var dragId = null;
+  var PRIMARY_HEX = '#F06A52';
+  function buildSelector(el) {
+    var tag = el.tagName.toLowerCase();
+    if (el.id) { return tag + '#' + el.id; }
+    var classes = Array.prototype.slice.call(el.classList || []).filter(function (c) {
+      return c.indexOf('__purl') !== 0;
+    });
+    if (classes.length) { return tag + '.' + classes.join('.'); }
+    var parent = el.parentNode;
+    var n = 1;
+    if (parent && parent.children) {
+      for (var i = 0; i < parent.children.length; i++) {
+        var child = parent.children[i];
+        if (child === el) { break; }
+        if (child.tagName === el.tagName) { n++; }
+      }
+    }
+    return tag + ':nth-of-type(' + n + ')';
+  }
+  function sectionOf(el) {
+    return el && el.closest ? el.closest('[data-purl-section]') : null;
+  }
+  function isLocked(el) {
+    var section = sectionOf(el);
+    return !!(section && section.getAttribute('data-purl-locked') === 'true');
+  }
+  function applyLocked(ids) {
+    var locked = {};
+    (ids || []).forEach(function (id) { locked[id] = true; });
+    var sections = document.querySelectorAll('[data-purl-section]');
+    for (var i = 0; i < sections.length; i++) {
+      var id = sections[i].getAttribute('data-purl-section');
+      if (locked[id]) {
+        sections[i].setAttribute('data-purl-locked', 'true');
+        sections[i].style.outline = '2px dashed ' + PRIMARY_HEX;
+        sections[i].style.outlineOffset = '-2px';
+      } else {
+        sections[i].removeAttribute('data-purl-locked');
+        sections[i].style.outline = '';
+        sections[i].style.outlineOffset = '';
+      }
+    }
+  }
+  function syncDraggable() {
+    var sections = document.querySelectorAll('[data-purl-section]');
+    for (var i = 0; i < sections.length; i++) {
+      sections[i].setAttribute('draggable', active ? 'true' : 'false');
+    }
+  }
+  function finishEdit() {
+    if (!editing) { return; }
+    var el = editing;
+    editing = null;
+    el.removeAttribute('contenteditable');
+    el.style.outline = '';
+    var text = (el.textContent || '').trim();
+    try {
+      window.parent.postMessage({ type: 'purl:edit-text', selector: buildSelector(el), text: text }, '*');
+    } catch (err) {}
+  }
+  function startEdit(el) {
+    if (editing) { finishEdit(); }
+    editing = el;
+    el.setAttribute('contenteditable', 'true');
+    el.style.outline = '2px solid ' + PRIMARY_HEX;
+    el.focus();
+    try { document.execCommand('selectAll', false, null); } catch (err) {}
+    el.addEventListener('blur', finishEdit, { once: true });
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); el.blur(); }
+      if (ev.key === 'Escape') { el.blur(); }
+    });
+  }
+  window.addEventListener('message', function (e) {
+    var data = e.data;
+    if (!data) { return; }
+    if (data.type === 'purl:edit-toggle') {
+      active = !!data.active;
+      document.body.style.cursor = active ? 'text' : '';
+      if (!active) { finishEdit(); }
+      syncDraggable();
+    }
+    if (data.type === 'purl:locked-sections') { applyLocked(data.ids || []); }
+    if (data.type === 'purl:design-preview') {
+      var style = document.getElementById('purl-live-tokens');
+      if (!data.css) {
+        if (style) { style.remove(); }
+        return;
+      }
+      if (!style) {
+        style = document.createElement('style');
+        style.id = 'purl-live-tokens';
+        (document.head || document.documentElement).appendChild(style);
+      }
+      style.textContent = data.css;
+    }
+  });
+  document.addEventListener('click', function (e) {
+    if (!active) { return; }
+    var node = e.target;
+    while (node && node.nodeType !== 1) { node = node.parentNode; }
+    if (!node || node === document.documentElement || node === document.body) { return; }
+    if (editing && editing.contains(node)) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    if (isLocked(node)) { return; }
+    var target = node.closest('h1,h2,h3,h4,h5,h6,p,span,a,li,button,label,figcaption,blockquote,td,th') || node;
+    if (isLocked(target)) { return; }
+    startEdit(target);
+  }, true);
+  document.addEventListener('dragstart', function (e) {
+    if (!active) { return; }
+    var node = e.target;
+    while (node && node.nodeType !== 1) { node = node.parentNode; }
+    var section = sectionOf(node);
+    if (!section) { return; }
+    if (section.getAttribute('data-purl-locked') === 'true') { e.preventDefault(); return; }
+    dragId = section.getAttribute('data-purl-section');
+    try {
+      e.dataTransfer.setData('text/plain', dragId);
+      e.dataTransfer.effectAllowed = 'move';
+    } catch (err) {}
+  });
+  document.addEventListener('dragover', function (e) {
+    if (active && dragId) { e.preventDefault(); }
+  });
+  document.addEventListener('drop', function (e) {
+    if (!active || !dragId) { return; }
+    e.preventDefault();
+    var node = e.target;
+    while (node && node.nodeType !== 1) { node = node.parentNode; }
+    var targetSection = sectionOf(node);
+    if (!targetSection) { dragId = null; return; }
+    var targetId = targetSection.getAttribute('data-purl-section');
+    if (!targetId || targetId === dragId) { dragId = null; return; }
+    var sections = Array.prototype.slice.call(document.querySelectorAll('[data-purl-section]'));
+    var ids = sections.map(function (s) { return s.getAttribute('data-purl-section'); });
+    var movedId = dragId;
+    var from = ids.indexOf(movedId);
+    var to = ids.indexOf(targetId);
+    dragId = null;
+    if (from < 0 || to < 0) { return; }
+    ids.splice(from, 1);
+    ids.splice(to, 0, movedId);
+    try {
+      window.parent.postMessage({ type: 'purl:section-reorder', order: ids }, '*');
+    } catch (err) {}
+  });
+})();
+</script>`;
+
 const PREVIEW_CSP =
   "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; " +
   'font-src https://fonts.gstatic.com data:; img-src data: https: blob:; ' +
@@ -208,6 +368,14 @@ export default function PreviewPanel() {
     selectedElement,
     qaReport,
     setQaPanelOpen,
+    editMode,
+    setEditMode,
+    lockedSections,
+    currentProject,
+    activePageSlug,
+    pages,
+    upsertPage,
+    commitCode,
   } = useAppStore();
   const { t } = useT();
   const { iterate } = useGeneration();
@@ -220,6 +388,20 @@ export default function PreviewPanel() {
   // messages only, bounded: this is a caption for the failure, not a log.
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  const persistVisualCode = useCallback(
+    (code: string, message: string) => {
+      commitCode(code);
+      if (currentProject) {
+        saveProjectVersion(currentProject.id, code, message).catch(() => {});
+      }
+      if (activePageSlug) {
+        const page = pages.find((item) => item.slug === activePageSlug);
+        if (page) upsertPage({ ...page, html: code });
+      }
+    },
+    [commitCode, currentProject, activePageSlug, pages, upsertPage],
+  );
 
   useEffect(() => {
     if (!isGenerating) {
@@ -297,6 +479,53 @@ export default function PreviewPanel() {
     iframe.contentWindow?.postMessage({ type: 'purl:select-toggle', active: selectMode }, '*');
   }, [selectMode, previewRefreshKey, displayCode]);
 
+  // Arm/disarm visual editing and sync locked sections into the frame.
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    iframe.contentWindow?.postMessage({ type: 'purl:edit-toggle', active: editMode }, '*');
+    iframe.contentWindow?.postMessage({ type: 'purl:locked-sections', ids: lockedSections }, '*');
+  }, [editMode, lockedSections, previewRefreshKey, displayCode]);
+
+  // Deterministic visual edits reported by the edit guard.
+  useEffect(() => {
+    const onMessage = async (e: MessageEvent) => {
+      const data = e.data as {
+        type?: unknown;
+        selector?: unknown;
+        text?: unknown;
+        order?: unknown;
+      } | null;
+      if (!data) return;
+      if (data.type === 'purl:edit-text' && typeof data.selector === 'string') {
+        const text = typeof data.text === 'string' ? data.text : '';
+        try {
+          const patched = await patchElement(currentCode, data.selector, { text });
+          persistVisualCode(patched, `Edit ${data.selector}`);
+          toast.success(t('visual.applied'));
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t('visual.failed'));
+        }
+        return;
+      }
+      if (
+        data.type === 'purl:section-reorder' &&
+        Array.isArray(data.order) &&
+        data.order.every((item): item is string => typeof item === 'string')
+      ) {
+        try {
+          const code = await reorderSections(currentCode, data.order);
+          persistVisualCode(code, 'Reorder sections');
+          toast.success(t('visual.reordered'));
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : t('visual.failed'));
+        }
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [currentCode, persistVisualCode, t]);
+
   // Reports from the select guard inside the preview iframe.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -363,6 +592,27 @@ export default function PreviewPanel() {
 
       <GenerationProgress />
 
+      {displayCode && !isGenerating && (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-line bg-surface-900">
+          <button
+            type="button"
+            onClick={() => setEditMode(!editMode)}
+            aria-pressed={editMode}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors focus-ring ${
+              editMode
+                ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
+                : 'bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
+            }`}
+          >
+            <PencilSquareIcon className="w-3.5 h-3.5" />
+            {editMode ? t('visual.done') : t('visual.edit')}
+          </button>
+          {editMode && (
+            <span className="text-[11px] text-surface-500 truncate">{t('visual.hint')}</span>
+          )}
+        </div>
+      )}
+
       <div id="purl-preview-stage" className="flex-1 relative bg-surface-900 overflow-hidden">
         <div className="absolute inset-0 flex flex-col overflow-auto">
           <div className="flex-1 flex items-center justify-center">
@@ -378,6 +628,7 @@ export default function PreviewPanel() {
                     injectPreviewCsp(displayCode) +
                     NAVIGATION_GUARD +
                     SELECT_GUARD +
+                    EDIT_GUARD +
                     PREVIEW_ERROR_GUARD
                   }
                   sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
@@ -431,6 +682,8 @@ export default function PreviewPanel() {
             </span>
           </button>
         )}
+
+        {editMode && !isGenerating && <VisualEditorPanel />}
 
         {selectedElement && !isGenerating && <ElementInspector />}
 

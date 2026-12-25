@@ -52,6 +52,9 @@ export interface Project {
   design_system?: DesignSystem | null;
   qa_report?: QaReport | null;
   site_plan?: SitePlan | null;
+  locked_sections?: string[];
+  redirects?: SiteRedirect[];
+  quality_gate?: QualityGate | null;
   created_at: string;
   updated_at: string;
 }
@@ -209,6 +212,12 @@ export interface DesignSystemTokens {
   type_scale: Record<string, string>;
 }
 
+export interface BrandKit {
+  logo_data_url: string;
+  logo_alt: string;
+  palette: string[];
+}
+
 export interface DesignSystem {
   name: string;
   source: string;
@@ -216,6 +225,54 @@ export interface DesignSystem {
   tokens: DesignSystemTokens;
   components: string[];
   notes: string;
+  brand_kit?: BrandKit;
+}
+
+export interface QualityGate {
+  enabled: boolean;
+  block_on_error: boolean;
+  max_weight_kb: number | null;
+  max_lcp_ms: number | null;
+  max_cls: number | null;
+  max_requests: number | null;
+  fail_on_categories: string[];
+}
+
+export interface QualityGateViolation {
+  rule: string;
+  severity: string;
+  message: string;
+}
+
+export interface QualityGateEvaluation {
+  enabled: boolean;
+  passed: boolean;
+  violations: QualityGateViolation[];
+  metrics: {
+    weight_kb: number | null;
+    lcp_ms: number | null;
+    cls: number | null;
+    requests: number | null;
+  };
+}
+
+export interface SiteRedirect {
+  from: string;
+  to: string;
+}
+
+export interface SiteStructure {
+  pages: Pick<ProjectPage, 'id' | 'slug' | 'title' | 'order' | 'is_home'>[];
+  redirects: SiteRedirect[];
+  locked_sections: string[];
+  quality_gate: QualityGate;
+}
+
+export interface SectionInfo {
+  id: string;
+  title: string;
+  html: string;
+  index: number;
 }
 
 export interface QaIssue {
@@ -258,6 +315,8 @@ export interface TemplateInfo {
   preset: string | null;
   prompt: string;
   html?: string;
+  custom?: boolean;
+  source_project_id?: number | null;
 }
 
 export interface ShareLink {
@@ -265,6 +324,7 @@ export interface ShareLink {
   token: string;
   project_id: number;
   page_id: number | null;
+  version_id?: number | null;
   site?: boolean;
   url: string;
   path: string;
@@ -278,6 +338,12 @@ export interface Deployment {
   provider: string;
   url: string | null;
   status: string;
+  site_id?: string | null;
+  deploy_id?: string | null;
+  commit?: string | null;
+  repo?: string | null;
+  branch?: string | null;
+  version_id?: number | null;
   created_at: string;
 }
 
