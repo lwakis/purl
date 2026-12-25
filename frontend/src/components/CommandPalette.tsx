@@ -19,6 +19,11 @@ import {
   GlobeAltIcon,
   MagnifyingGlassIcon,
   PlusIcon,
+  RocketLaunchIcon,
+  ShareIcon,
+  ShieldCheckIcon,
+  Squares2X2Icon,
+  SwatchIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -64,6 +69,11 @@ export default function CommandPalette() {
   const setChatHistory = useAppStore((s) => s.setChatHistory);
   const setSessionId = useAppStore((s) => s.setSessionId);
   const setPreset = useAppStore((s) => s.setPreset);
+  const setTemplatesOpen = useAppStore((s) => s.setTemplatesOpen);
+  const setDesignSystemOpen = useAppStore((s) => s.setDesignSystemOpen);
+  const setQaPanelOpen = useAppStore((s) => s.setQaPanelOpen);
+  const setShareOpen = useAppStore((s) => s.setShareOpen);
+  const setDeployOpen = useAppStore((s) => s.setDeployOpen);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -123,7 +133,7 @@ export default function CommandPalette() {
         icon: PlusIcon,
         run: () => {
           setCurrentProject(null);
-          setCurrentCode('');
+          setCurrentCode('', { resetHistory: true });
           setPrompt('');
           setChatHistory([]);
           setSessionId('');
@@ -137,6 +147,13 @@ export default function CommandPalette() {
         keywords: ['projects', 'list', 'sidebar', 'panel', 'проекты', 'список', 'панель'],
         icon: FolderIcon,
         run: () => setSidebarOpen(true),
+      },
+      {
+        id: 'templates',
+        label: t('topbar.templates'),
+        keywords: ['templates', 'gallery', 'starter', 'шаблоны', 'галерея'],
+        icon: Squares2X2Icon,
+        run: () => setTemplatesOpen(true),
       },
     ];
 
@@ -195,6 +212,39 @@ export default function CommandPalette() {
           icon: ClipboardIcon,
           run: handleCopy,
         },
+        {
+          id: 'qa',
+          label: t('topbar.qa'),
+          keywords: ['qa', 'quality', 'check', 'audit', 'проверка', 'качество'],
+          icon: ShieldCheckIcon,
+          run: () => setQaPanelOpen(true),
+        },
+        {
+          id: 'design-system',
+          label: t('topbar.designSystem'),
+          keywords: ['design', 'system', 'tokens', 'colors', 'дизайн', 'система', 'токены'],
+          icon: SwatchIcon,
+          run: () => setDesignSystemOpen(true),
+        },
+      );
+    }
+
+    if (currentProject) {
+      list.push(
+        {
+          id: 'share',
+          label: t('topbar.share'),
+          keywords: ['share', 'link', 'public', 'поделиться', 'ссылка'],
+          icon: ShareIcon,
+          run: () => setShareOpen(true),
+        },
+        {
+          id: 'deploy',
+          label: t('topbar.deploy'),
+          keywords: ['deploy', 'publish', 'netlify', 'github', 'деплой', 'опубликовать'],
+          icon: RocketLaunchIcon,
+          run: () => setDeployOpen(true),
+        },
       );
     }
 
@@ -234,6 +284,11 @@ export default function CommandPalette() {
     setChatHistory,
     setSessionId,
     setPreset,
+    setTemplatesOpen,
+    setDesignSystemOpen,
+    setQaPanelOpen,
+    setShareOpen,
+    setDeployOpen,
   ]);
 
   // Case-insensitive substring match on the localized label or a hidden keyword.

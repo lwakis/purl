@@ -460,10 +460,145 @@ async def _stream_llm_with_fallback(
         yield sse
 
 
+# ── Continuation & plan helpers ──────────────────────────────────────────────
+
+_PLAN_SYSTEM_PROMPT = (
+    'You are a senior product designer. Before any code is written, produce a concise '
+    'markdown design plan for the requested page: page type and goal, target audience, '
+    'layout archetype, section order with purpose, typography pairing, color palette '
+    'with hex values, spacing/radius system, signature visual element, key copy, and '
+    'accessibility/responsive notes. Keep it under 400 words. Return only the plan.'
+)
+
+
+async def _stream_llm_complete(
+    provider: ProviderConfig,
+    system_prompt: str,
+    user_message: str,
+    images: Sequence[str] = (),
+    usage: UsageAccumulator | None = None,
+    max_continuations: int | None = None,
+) -> AsyncGenerator[str]:
+    """Stream a completion, continuing automatically when the model hits max tokens.
+
+    Providers emit a ``truncated`` event when ``finish_reason``/``stop_reason`` is
+    length/max_tokens. The wrapper swallows that event, asks the model to continue
+    from the tail of the partial document, and relays the continuation as ordinary
+    ``code`` events. If the document is still truncated after the allowed rounds,
+    a final ``truncated`` event is forwarded so callers can surface it.
+    """
+    limit = settings.max_continuations if max_continuations is None else max_continuations
+    collected = ''
+    truncated = False
+
+    async def relay(stream: AsyncGenerator[str]) -> AsyncGenerator[str]:
+        nonlocal collected, truncated
+        async for sse in stream:
+            if not sse.startswith('data: '):
+                yield sse
+                continue
+            try:
+                payload = json.loads(sse[6:])
+            except (json.JSONDecodeError, IndexError):
+                yield sse
+                continue
+            if not isinstance(payload, dict):
+                yield sse
+                continue
+            event_type = payload.get('type')
+            if event_type == 'truncated':
+                truncated = True
+                continue
+            if event_type == 'code':
+                collected += payload.get('content', '')
+            yield sse
+
+    async for sse in relay(
+        _stream_llm_with_fallback(provider, system_prompt, user_message, images, usage=usage)
+    ):
+        yield sse
+
+    rounds = 0
+    while truncated and rounds < limit and collected.strip():
+        rounds += 1
+        truncated = False
+        tail = collected[-6000:]
+        continuation = (
+            'The response below was cut off because of the output token limit. '
+            'Continue from exactly where it stopped. Do not repeat any earlier content, '
+            'do not add explanations or code fences, and finish the response.\n\n'
+            '--- PARTIAL RESPONSE (tail) ---\n'
+            f'{tail}\n'
+            '--- END ---'
+        )
+        async for sse in relay(
+            _stream_llm_with_fallback(provider, system_prompt, continuation, (), usage=usage)
+        ):
+            yield sse
+
+    if truncated:
+        yield _sse_event('truncated', '')
+
+
+async def stream_plan(
+    provider: ProviderConfig,
+    prompt: str,
+    *,
+    usage: UsageAccumulator | None = None,
+) -> AsyncGenerator[str]:
+    """Stream a markdown design plan as ``plan`` SSE events."""
+    user_message = f'Write the design plan for this brief:\n\n{prompt}'
+    async for sse in _stream_llm_complete(provider, _PLAN_SYSTEM_PROMPT, user_message, usage=usage):
+        if not sse.startswith('data: '):
+            continue
+        try:
+            payload = json.loads(sse[6:])
+        except (json.JSONDecodeError, IndexError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        event_type = payload.get('type')
+        if event_type == 'code':
+            yield _sse_event('plan', payload.get('content', ''))
+        elif event_type == 'error':
+            yield sse
+            return
+
+
+def _mock_plan(prompt: str, preset: str | None = None) -> str:
+    """Deterministic plan text for mock mode."""
+    from app.recipes import detect_recipe
+    from app.services.mock_provider import detect_lang
+
+    recipe = detect_recipe(prompt)
+    page_type = recipe.id if recipe else 'content'
+    if detect_lang(prompt) == 'ru':
+        return (
+            f'## План дизайна\n\n'
+            f'- Тип страницы: {page_type}\n'
+            f'- Стиль: {preset or "auto"}\n'
+            f'- Структура: шапка с навигацией, hero с главным оффером, 3–5 смысловых '
+            f'секций, финальный CTA и подвал\n'
+            f'- Типографика: выразительная display-пара + читаемый текстовый шрифт\n'
+            f'- Палитра: нейтральная база + один акцент, контраст AA\n'
+            f'- Адаптив: 320 / 768 / 1280 px, доступность с клавиатуры\n'
+        )
+    return (
+        f'## Design plan\n\n'
+        f'- Page type: {page_type}\n'
+        f'- Style: {preset or "auto"}\n'
+        f'- Structure: header with navigation, hero with the main offer, 3–5 content '
+        f'sections, closing CTA and footer\n'
+        f'- Typography: distinctive display face paired with a readable text face\n'
+        f'- Palette: neutral base plus one accent, AA contrast\n'
+        f'- Responsive: 320 / 768 / 1280 px, keyboard accessible\n'
+    )
+
+
 # ── Public API ───────────────────────────────────────────────────────────────
 
 
-async def generate(
+async def _generate_code(
     prompt: str,
     *,
     model: str | None = None,
@@ -471,21 +606,11 @@ async def generate(
     images: Sequence[str] = (),
     session_id: str | None = None,
     preset: str | None = None,
+    system_extra: str = '',
+    user_extra: str = '',
+    plan_text: str = '',
 ) -> AsyncGenerator[str]:
-    """Generate a design as an SSE event stream.
-
-    Yields event strings in the format ``data: {"type": "...", "content": "..."}\n\n``.
-
-    Event types:
-    - ``analysis`` – analysing the prompt
-    - ``design`` – designing the layout
-    - ``code`` – streaming HTML tokens
-    - ``complete`` – final event with the full HTML code
-    - ``error`` – an error occurred
-
-    Token usage for *session_id* is recorded into the shared usage store when a
-    ready provider is used (mock mode records nothing).
-    """
+    """Stream code + complete events for a fresh generation (no status events)."""
     from app.services.mock_provider import (
         _mock_generate_html,
         _stream_mock,
@@ -496,17 +621,16 @@ async def generate(
     from app.services.token_usage import usage_store
 
     system = build_system_prompt(plan=plan, preset=preset, prompt=prompt)
+    if system_extra:
+        system += '\n\n' + system_extra
     user_msg = build_generate_prompt(prompt)
-
-    st = status_texts(detect_lang(prompt))
-    yield _sse_event('analysis', st['analysis'])
-    await asyncio.sleep(0.3)
-
-    yield _sse_event('design', st['design'])
-    await asyncio.sleep(0.3)
+    if plan_text:
+        user_msg += f'\n\nDESIGN PLAN TO FOLLOW:\n{plan_text}'
+    if user_extra:
+        user_msg += '\n\n' + user_extra
 
     provider = resolve_provider(model)
-
+    st = status_texts(detect_lang(prompt))
     full_html = ''
     usage = UsageAccumulator()
 
@@ -516,17 +640,92 @@ async def generate(
             yield sse
     else:
         async for sse, cleaned in _stream_cleaned_code(
-            _stream_llm_with_fallback(provider, system, user_msg, images, usage=usage)
+            _stream_llm_complete(provider, system, user_msg, images, usage=usage)
         ):
             full_html += cleaned
             yield sse
 
     usage_store.add(session_id, usage.snapshot())
-
     yield _sse_event('complete', finalize_html(full_html))
 
 
-async def iterate_stream(
+async def generate(
+    prompt: str,
+    *,
+    model: str | None = None,
+    plan: bool = False,
+    images: Sequence[str] = (),
+    session_id: str | None = None,
+    preset: str | None = None,
+    system_extra: str = '',
+    user_extra: str = '',
+    skip_status: bool = False,
+) -> AsyncGenerator[str]:
+    """Generate a design as an SSE event stream.
+
+    Yields event strings in the format ``data: {"type": "...", "content": "..."}\n\n``.
+
+    Event types:
+    - ``analysis`` – analysing the prompt
+    - ``design`` – designing the layout
+    - ``plan`` – streamed design plan when ``plan=True``
+    - ``code`` – streaming HTML tokens
+    - ``complete`` – final event with the full HTML code
+    - ``error`` – an error occurred
+
+    Token usage for *session_id* is recorded into the shared usage store when a
+    ready provider is used (mock mode records nothing).
+    """
+    from app.services.mock_provider import detect_lang, status_texts
+    from app.services.token_usage import usage_store
+
+    st = status_texts(detect_lang(prompt))
+    if not skip_status:
+        yield _sse_event('analysis', st['analysis'])
+        await asyncio.sleep(0.3)
+        yield _sse_event('design', st['design'])
+        await asyncio.sleep(0.3)
+
+    provider = resolve_provider(model)
+    plan_text = ''
+    usage = UsageAccumulator()
+
+    if plan:
+        if provider.ready:
+            chunks: list[str] = []
+            async for sse in stream_plan(provider, prompt, usage=usage):
+                if sse.startswith('data: '):
+                    try:
+                        payload = json.loads(sse[6:])
+                    except (json.JSONDecodeError, IndexError):
+                        payload = {}
+                    if payload.get('type') == 'plan':
+                        chunks.append(payload.get('content', ''))
+                    elif payload.get('type') == 'error':
+                        yield sse
+                        return
+                yield sse
+            plan_text = ''.join(chunks)
+        else:
+            plan_text = _mock_plan(prompt, preset)
+            yield _sse_event('plan', plan_text)
+
+    async for sse in _generate_code(
+        prompt,
+        model=model,
+        plan=(plan and not provider.ready),
+        images=images,
+        session_id=session_id,
+        preset=preset,
+        system_extra=system_extra,
+        user_extra=user_extra,
+        plan_text=plan_text if (plan and provider.ready) else '',
+    ):
+        yield sse
+    usage_store.add(session_id, usage.snapshot())
+
+
+async def _iterate_code(
     system_prompt: str,
     history: list[dict[str, str]],
     current_code: str,
@@ -537,14 +736,11 @@ async def iterate_stream(
     images: Sequence[str] = (),
     selected_element: str | None = None,
     session_id: str | None = None,
+    system_extra: str = '',
+    user_extra: str = '',
+    plan_text: str = '',
 ) -> AsyncGenerator[str]:
-    """Iterate on existing design, yielding SSE events.
-
-    *system_prompt* – the full system prompt.
-    *history* – list of ``{"role": "user"|"assistant", "content": "..."}`` messages.
-    *current_code* – the current HTML code.
-    *user_message* – the user's iteration request.
-    """
+    """Stream code + complete events for an iteration (no status events)."""
     from app.services.mock_provider import (
         _stream_mock,
         detect_lang,
@@ -554,17 +750,15 @@ async def iterate_stream(
     from app.services.prompt_service import build_iterate_prompt
     from app.services.token_usage import usage_store
 
+    system = system_prompt + ('\n\n' + system_extra if system_extra else '')
     iterate_msg = build_iterate_prompt(history, current_code, user_message, selected_element)
-
-    st = status_texts(detect_lang(user_message))
-    yield _sse_event('analysis', st['iter_analysis'])
-    await asyncio.sleep(0.3)
-
-    yield _sse_event('design', st['iter_design'])
-    await asyncio.sleep(0.3)
+    if plan_text:
+        iterate_msg += f'\n\nDESIGN PLAN TO FOLLOW:\n{plan_text}'
+    if user_extra:
+        iterate_msg += '\n\n' + user_extra
 
     provider = resolve_provider(model)
-
+    st = status_texts(detect_lang(user_message))
     full_html = ''
     usage = UsageAccumulator()
 
@@ -583,11 +777,84 @@ async def iterate_stream(
             yield sse
     else:
         async for sse, cleaned in _stream_cleaned_code(
-            _stream_llm_with_fallback(provider, system_prompt, iterate_msg, images, usage=usage)
+            _stream_llm_complete(provider, system, iterate_msg, images, usage=usage)
         ):
             full_html += cleaned
             yield sse
 
     usage_store.add(session_id, usage.snapshot())
-
     yield _sse_event('complete', finalize_html(full_html))
+
+
+async def iterate_stream(
+    system_prompt: str,
+    history: list[dict[str, str]],
+    current_code: str,
+    user_message: str,
+    *,
+    model: str | None = None,
+    plan: bool = False,
+    images: Sequence[str] = (),
+    selected_element: str | None = None,
+    session_id: str | None = None,
+    system_extra: str = '',
+    user_extra: str = '',
+    skip_status: bool = False,
+) -> AsyncGenerator[str]:
+    """Iterate on existing design, yielding SSE events.
+
+    *system_prompt* – the full system prompt.
+    *history* – list of ``{"role": "user"|"assistant", "content": "..."}`` messages.
+    *current_code* – the current HTML code.
+    *user_message* – the user's iteration request.
+    """
+    from app.services.mock_provider import detect_lang, status_texts
+    from app.services.token_usage import usage_store
+
+    st = status_texts(detect_lang(user_message))
+    if not skip_status:
+        yield _sse_event('analysis', st['iter_analysis'])
+        await asyncio.sleep(0.3)
+        yield _sse_event('design', st['iter_design'])
+        await asyncio.sleep(0.3)
+
+    provider = resolve_provider(model)
+    plan_text = ''
+    usage = UsageAccumulator()
+
+    if plan:
+        if provider.ready:
+            chunks: list[str] = []
+            async for sse in stream_plan(provider, user_message, usage=usage):
+                if sse.startswith('data: '):
+                    try:
+                        payload = json.loads(sse[6:])
+                    except (json.JSONDecodeError, IndexError):
+                        payload = {}
+                    if payload.get('type') == 'plan':
+                        chunks.append(payload.get('content', ''))
+                    elif payload.get('type') == 'error':
+                        yield sse
+                        return
+                yield sse
+            plan_text = ''.join(chunks)
+        else:
+            plan_text = _mock_plan(user_message)
+            yield _sse_event('plan', plan_text)
+
+    async for sse in _iterate_code(
+        system_prompt,
+        history,
+        current_code,
+        user_message,
+        model=model,
+        plan=(plan and not provider.ready),
+        images=images,
+        selected_element=selected_element,
+        session_id=session_id,
+        system_extra=system_extra,
+        user_extra=user_extra,
+        plan_text=plan_text if (plan and provider.ready) else '',
+    ):
+        yield sse
+    usage_store.add(session_id, usage.snapshot())

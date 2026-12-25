@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  TrashIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
+import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
-import { getPresets } from '../services/api';
+import { createCustomPreset, deleteCustomPreset, getPresets } from '../services/api';
 import { useT } from '../i18n';
 import type { PresetInfo } from '../types';
 
@@ -70,6 +77,15 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
   // Auto chip only — room for the control stays, no toast, no layout collapse.
   const [presets, setPresets] = useState<PresetInfo[] | null>(null);
   const [open, setOpen] = useState(false);
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    fragment: '',
+    swatch: ['#1A1917', '#F7F5F0', '#F06A52'],
+  });
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -97,6 +113,180 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
       ? presetDescription(selectedPreset, locale)
       : '';
   const disabled = isGenerating;
+  const customOptions = options.filter((item) => item.id.startsWith('custom-'));
+
+  const reloadPresets = useCallback(() => {
+    getPresets()
+      .then((data) => setPresets(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+
+  const handleCreate = async () => {
+    if (saving || !form.name.trim() || !form.fragment.trim()) return;
+    setSaving(true);
+    try {
+      const created = await createCustomPreset({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        swatch: form.swatch,
+        fragment: form.fragment.trim(),
+      });
+      toast.success(t('preset.created'));
+      setPreset(created.id);
+      setCreatorOpen(false);
+      setForm({
+        name: '',
+        description: '',
+        fragment: '',
+        swatch: ['#1A1917', '#F7F5F0', '#F06A52'],
+      });
+      reloadPresets();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('preset.createFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (deleting) return;
+    if (!window.confirm(t('preset.deleteConfirm'))) return;
+    setDeleting(id);
+    try {
+      await deleteCustomPreset(id);
+      if (preset === id) setPreset(null);
+      toast.success(t('preset.deleted'));
+      reloadPresets();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('preset.deleteFailed'));
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  const creatorModal = creatorOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-surface-950/70 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('preset.createTitle')}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) setCreatorOpen(false);
+      }}
+    >
+      <div className="w-full max-w-md max-h-[85vh] overflow-auto rounded-xl bg-surface-900 border border-line shadow-overlay p-4 text-xs">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <p className="exposure-label text-surface-500">{t('preset.createTitle')}</p>
+          <button
+            type="button"
+            onClick={() => setCreatorOpen(false)}
+            aria-label={t('common.close')}
+            className="p-1 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-700 focus-ring"
+          >
+            <XMarkIcon className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="space-y-2">
+          <label className="block">
+            <span className="block text-surface-400 mb-1">{t('preset.name')}</span>
+            <input
+              type="text"
+              value={form.name}
+              onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+              placeholder={t('preset.namePlaceholder')}
+              className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-surface-400 mb-1">{t('preset.description')}</span>
+            <input
+              type="text"
+              value={form.description}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, description: event.target.value }))
+              }
+              placeholder={t('preset.descriptionPlaceholder')}
+              className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-surface-400 mb-1">{t('preset.fragment')}</span>
+            <textarea
+              value={form.fragment}
+              onChange={(event) => setForm((prev) => ({ ...prev, fragment: event.target.value }))}
+              placeholder={t('preset.fragmentPlaceholder')}
+              rows={3}
+              className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring resize-y"
+            />
+          </label>
+          <div>
+            <span className="block text-surface-400 mb-1">{t('preset.colors')}</span>
+            <div className="flex gap-2">
+              {form.swatch.map((color, index) => (
+                <input
+                  key={index}
+                  type="color"
+                  value={color}
+                  aria-label={`${t('preset.colors')} ${index + 1}`}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      swatch: prev.swatch.map((item, i) =>
+                        i === index ? event.target.value : item,
+                      ),
+                    }))
+                  }
+                  className="w-8 h-8 rounded border border-line bg-transparent p-0"
+                />
+              ))}
+            </div>
+          </div>
+          {customOptions.length > 0 && (
+            <div className="border-t border-line pt-2">
+              <p className="exposure-label text-surface-500 mb-1.5">{t('preset.custom')}</p>
+              <ul className="space-y-1">
+                {customOptions.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 truncate text-surface-200">
+                      <Swatch colors={item.swatch} />
+                      <span className="truncate">{presetName(item, locale)}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(item.id)}
+                      disabled={deleting !== null}
+                      aria-label={`${t('preset.delete')}: ${presetName(item, locale)}`}
+                      title={t('preset.delete')}
+                      className="p-1 rounded text-surface-400 hover:text-status-error hover:bg-surface-700 disabled:opacity-40 focus-ring"
+                    >
+                      <TrashIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCreatorOpen(false)}
+              className="px-3 py-1.5 rounded-md bg-surface-800 border border-line text-surface-300 hover:text-surface-100 focus-ring"
+            >
+              {t('preset.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCreate()}
+              disabled={saving || !form.name.trim() || !form.fragment.trim()}
+              className="px-3 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+            >
+              {saving ? t('preset.saving') : t('preset.save')}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   // Close the compact popover on outside click or Escape.
   useEffect(() => {
@@ -236,8 +426,20 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
                 {description}
               </p>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setCreatorOpen(true);
+              }}
+              className="border-t border-line px-2.5 py-1.5 text-left text-xs text-surface-400 hover:text-surface-100 hover:bg-surface-700 flex items-center gap-1.5 focus-ring"
+            >
+              <PlusIcon className="w-3.5 h-3.5" aria-hidden="true" />
+              {t('preset.create')}
+            </button>
           </div>
         )}
+        {creatorModal}
       </div>
     );
   }
@@ -300,13 +502,25 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
         })}
       </div>
 
-      <p
-        aria-live="polite"
-        data-testid="preset-description"
-        className="min-h-[1.125rem] text-xs leading-relaxed text-surface-500"
-      >
-        {description}
-      </p>
+      <div className="flex items-center gap-2">
+        <p
+          aria-live="polite"
+          data-testid="preset-description"
+          className="min-h-[1.125rem] flex-1 text-xs leading-relaxed text-surface-500"
+        >
+          {description}
+        </p>
+        <button
+          type="button"
+          onClick={() => setCreatorOpen(true)}
+          disabled={disabled}
+          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-surface-500 hover:text-surface-100 hover:bg-surface-800 disabled:opacity-40 focus-ring"
+        >
+          <PlusIcon className="w-3 h-3" aria-hidden="true" />
+          {t('preset.create')}
+        </button>
+      </div>
+      {creatorModal}
     </div>
   );
 }

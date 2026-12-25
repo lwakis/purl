@@ -27,10 +27,8 @@ WORKDIR /app
 COPY backend/pyproject.toml ./
 COPY backend/app ./app
 
-# Install setuptools explicitly (pyproject.toml has no [build-system] section,
-# so legacy setuptools auto-discovery is used), then install the package.
-RUN pip install --no-cache-dir setuptools && \
-    pip install --no-cache-dir .
+# Install the backend package (hatchling build backend from pyproject.toml).
+RUN pip install --no-cache-dir .
 
 # Built frontend assets, served by FastAPI from `/app/static` (mounted at `/`
 # after every API route).

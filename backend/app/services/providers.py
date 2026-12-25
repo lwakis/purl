@@ -116,9 +116,12 @@ async def _stream_provider(
             choices = event.get('choices', [])
             if not choices:
                 continue
-            text = choices[0].get('delta', {}).get('content')
+            choice = choices[0]
+            text = choice.get('delta', {}).get('content')
             if text:
                 yield _sse_event('code', text)
+            if choice.get('finish_reason') == 'length':
+                yield _sse_event('truncated', '')
 
 
 async def _stream_anthropic(
@@ -161,6 +164,11 @@ async def _stream_anthropic(
                 continue
             if usage is not None:
                 _accumulate_anthropic_usage(event, usage)
+            if event.get('type') == 'message_delta':
+                delta = event.get('delta') or {}
+                if delta.get('stop_reason') == 'max_tokens':
+                    yield _sse_event('truncated', '')
+                continue
             if event.get('type') != 'content_block_delta':
                 continue
             delta = event.get('delta') or {}

@@ -14,7 +14,15 @@ import ChatPanel from './components/ChatPanel';
 import ProjectSidebar from './components/ProjectSidebar';
 import CommandPalette from './components/CommandPalette';
 import TokenGate from './components/TokenGate';
+import PagesBar from './components/PagesBar';
+import PlanSpecPanel from './components/PlanSpecPanel';
+import TemplatesGallery from './components/TemplatesGallery';
+import QaPanel from './components/QaPanel';
+import DesignSystemPanel from './components/DesignSystemPanel';
+import ShareDialog from './components/ShareDialog';
+import DeployDialog from './components/DeployDialog';
 import { useAutosave } from './hooks/useAutosave';
+import { useDeepLinks } from './hooks/useDeepLinks';
 
 // react-syntax-highlighter is heavy (~300kB) — load CodePanel on demand so
 // it lands in its own chunk instead of the main bundle.
@@ -39,6 +47,7 @@ function LandingHeader() {
 
 export default function App() {
   const { t, locale } = useT();
+  useDeepLinks();
 
   // Keep <html lang> in sync with the UI language for a11y and translation tools.
   useEffect(() => {
@@ -247,6 +256,10 @@ export default function App() {
 
             {/* Canvas area */}
             <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+              <div className="px-3 pt-3">
+                <PagesBar />
+              </div>
+              <PlanSpecPanel />
               <div className="flex-1 min-h-0">
                 {workspaceView === 'preview' ? (
                   <PreviewPanel />
@@ -285,6 +298,11 @@ export default function App() {
       {/* Global command palette — reachable from the landing screen and the
           workspace alike (Ctrl/Cmd+K). */}
       <CommandPalette />
+      <TemplatesGallery />
+      <QaPanel />
+      <DesignSystemPanel />
+      <ShareDialog />
+      <DeployDialog />
     </div>
   );
 }

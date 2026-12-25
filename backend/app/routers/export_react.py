@@ -14,14 +14,14 @@ from app.services.export_react_service import (
     extract_title,
 )
 from app.services.rate_limiter import rate_limiter
+from app.utils import client_ip_from_request
 
 router = APIRouter(prefix='/api', tags=['export'])
 
 
 def _get_rate_limit_key(request: Request) -> tuple[str, int]:
     """Determine rate-limit bucket and limit for a request."""
-    client_ip = request.client.host if request.client else 'unknown'
-    return client_ip, settings.rate_limit_per_hour
+    return client_ip_from_request(request), settings.rate_limit_per_hour
 
 
 def _rate_limit_error(retry_after: int) -> JSONResponse:

@@ -23,6 +23,8 @@ const STATUS_KEYS = [
   'status.processingEdits',
   'status.analysisEdits',
   'status.designEdits',
+  'status.repairing',
+  'status.generatingPage',
   'status.done',
 ] as const satisfies readonly TranslationKey[];
 
@@ -33,6 +35,9 @@ export default function GenerationProgress() {
   // live region for screen readers.
   const isGenerating = useAppStore((s) => s.isGenerating);
   const generationStatus = useAppStore((s) => s.generationStatus);
+  const generationPlan = useAppStore((s) => s.generationPlan);
+  const generationSpec = useAppStore((s) => s.generationSpec);
+  const generationPage = useAppStore((s) => s.generationPage);
   const { cancel } = useGeneration();
   const { t } = useT();
 
@@ -105,6 +110,38 @@ export default function GenerationProgress() {
           );
         })}
       </div>
+
+      {(generationPage || generationSpec || generationPlan) && (
+        <div className="mt-3 pt-3 border-t border-line space-y-1.5 text-xs text-surface-400">
+          {generationPage && (
+            <p className="text-surface-300">
+              {t('progress.page', {
+                title: generationPage.title,
+                index: generationPage.index + 1,
+                total: generationPage.total,
+              })}
+            </p>
+          )}
+          {generationSpec && (
+            <p className="truncate">
+              {t('progress.spec', {
+                type: generationSpec.page_type,
+                sections: generationSpec.sections.length,
+              })}
+            </p>
+          )}
+          {generationPlan && (
+            <details className="group">
+              <summary className="cursor-pointer text-surface-300 hover:text-surface-100 focus-ring">
+                {t('progress.plan')}
+              </summary>
+              <pre className="mt-1.5 whitespace-pre-wrap font-sans text-[11px] leading-relaxed text-surface-400 max-h-32 overflow-auto">
+                {generationPlan}
+              </pre>
+            </details>
+          )}
+        </div>
+      )}
     </div>
   );
 }

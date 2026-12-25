@@ -15,10 +15,40 @@ def hash_prompt(
     model: str = '',
     plan: bool = False,
     preset: str = '',
+    version: str = '',
 ) -> str:
-    """Return SHA-256 hex digest of prompt + model + plan + preset for cache keys."""
-    raw = f'{prompt}||{model}||{plan}||{preset}'
+    """Return SHA-256 hex digest of prompt + model + plan + preset + version.
+
+    *version* folds the prompt/recipe/preset/pipeline revision into the key so
+    changing the generation contract invalidates stale cached pages.
+    """
+    if not version:
+        from app.versioning import cache_version
+
+        version = cache_version()
+    raw = f'{prompt}||{model}||{plan}||{preset}||{version}'
     return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def client_ip_from_request(request) -> str:
+    """Return the client IP, honouring proxy headers only when configured.
+
+    Behind a reverse proxy every request arrives from the proxy address, so
+    per-IP rate limiting would collapse into one bucket. ``TRUST_PROXY_HEADERS``
+    opts into reading the left-most ``X-Forwarded-For`` entry (or ``X-Real-IP``).
+    """
+    from app.config import settings
+
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get('x-forwarded-for', '')
+        if forwarded:
+            first = forwarded.split(',')[0].strip()
+            if first:
+                return first
+        real_ip = request.headers.get('x-real-ip', '').strip()
+        if real_ip:
+            return real_ip
+    return request.client.host if request.client else 'unknown'
 
 
 class _HTMLValidator(HTMLParser):

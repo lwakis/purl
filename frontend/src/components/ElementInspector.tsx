@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import { XMarkIcon } from '@heroicons/react/24/outline';
+import { useAppStore } from '../store/appStore';
+import { patchElement, saveProjectVersion } from '../services/api';
+import { connectSectionSSE } from '../services/sse';
+import { useT } from '../i18n';
+
+const STYLE_FIELDS = [
+  { key: 'color', labelKey: 'inspector.color', placeholder: '#171614' },
+  { key: 'background-color', labelKey: 'inspector.background', placeholder: '#F7F5F0' },
+  { key: 'font-size', labelKey: 'inspector.fontSize', placeholder: '1.125rem' },
+  { key: 'padding', labelKey: 'inspector.padding', placeholder: '12px 20px' },
+  { key: 'border-radius', labelKey: 'inspector.radius', placeholder: '8px' },
+] as const;
+
+export default function ElementInspector() {
+  const { t } = useT();
+  const {
+    selectedElement,
+    clearSelectedElement,
+    currentCode,
+    commitCode,
+    currentProject,
+    activePageSlug,
+    pages,
+    upsertPage,
+    selectedModel,
+    preset,
+    designSystem,
+    sessionId,
+  } = useAppStore();
+
+  const [text, setText] = useState('');
+  const [styles, setStyles] = useState<Record<string, string>>({});
+  const [instruction, setInstruction] = useState('');
+  const [busy, setBusy] = useState<'apply' | 'section' | null>(null);
+
+  useEffect(() => {
+    if (!selectedElement) return;
+    setText(selectedElement.text || '');
+    const initial: Record<string, string> = {};
+    for (const field of STYLE_FIELDS) {
+      initial[field.key] = selectedElement.styles?.[field.key] || '';
+    }
+    setStyles(initial);
+    setInstruction('');
+  }, [selectedElement]);
+
+  if (!selectedElement) return null;
+
+  const persistCode = (code: string, message: string) => {
+    commitCode(code);
+    if (currentProject) {
+      saveProjectVersion(currentProject.id, code, message).catch(() => {});
+    }
+    if (activePageSlug) {
+      const page = pages.find((item) => item.slug === activePageSlug);
+      if (page) upsertPage({ ...page, html: code });
+    }
+  };
+
+  const handleApply = async () => {
+    if (busy) return;
+    setBusy('apply');
+    try {
+      const styleChanges: Record<string, string | null> = {};
+      for (const field of STYLE_FIELDS) {
+        const value = (styles[field.key] || '').trim();
+        const original = (selectedElement.styles?.[field.key] || '').trim();
+        if (value !== original) styleChanges[field.key] = value || null;
+      }
+      const changes: Record<string, unknown> = {};
+      if (text !== (selectedElement.text || '')) changes.text = text;
+      if (Object.keys(styleChanges).length) changes.styles = styleChanges;
+      if (!Object.keys(changes).length) {
+        toast(t('inspector.noChanges'));
+        return;
+      }
+      const patched = await patchElement(currentCode, selectedElement.selector, changes);
+      persistCode(patched, `Edit ${selectedElement.selector}`);
+      toast.success(t('inspector.applied'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('inspector.failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRegenerateSection = async () => {
+    if (busy || !selectedElement.sectionId) return;
+    const prompt = instruction.trim() || t('inspector.regenerateDefault');
+    setBusy('section');
+    try {
+      await connectSectionSSE(
+        currentCode,
+        selectedElement.sectionId,
+        prompt,
+        {
+          onEvent: () => {},
+          onError: (err) => {
+            toast.error(err.message);
+            setBusy(null);
+          },
+          onComplete: (html) => {
+            persistCode(html, `Regenerate ${selectedElement.sectionId}`);
+            toast.success(t('inspector.regenerated'));
+            setBusy(null);
+          },
+        },
+        {
+          model: selectedModel,
+          preset,
+          design_system: designSystem,
+          session_id: sessionId,
+        },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('inspector.failed'));
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div
+      data-testid="element-inspector"
+      className="absolute top-3 right-3 z-30 w-72 max-w-[calc(100%-1.5rem)] rounded-lg bg-surface-800 border border-line shadow-overlay p-3 text-xs text-surface-200"
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <div className="min-w-0">
+          <p className="exposure-label text-surface-500">{t('inspector.title')}</p>
+          <p
+            className="font-mono text-[11px] text-surface-100 truncate"
+            title={selectedElement.selector}
+          >
+            {selectedElement.selector}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={clearSelectedElement}
+          aria-label={t('inspector.close')}
+          className="p-1 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-700 focus-ring"
+        >
+          <XMarkIcon className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <label className="block mb-2">
+        <span className="block text-surface-400 mb-1">{t('inspector.text')}</span>
+        <input
+          type="text"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+        />
+      </label>
+
+      <div className="grid grid-cols-2 gap-2 mb-2">
+        {STYLE_FIELDS.map((field) => (
+          <label key={field.key} className="block">
+            <span className="block text-surface-400 mb-1">{t(field.labelKey)}</span>
+            <input
+              type="text"
+              value={styles[field.key] || ''}
+              placeholder={field.placeholder}
+              onChange={(event) =>
+                setStyles((prev) => ({ ...prev, [field.key]: event.target.value }))
+              }
+              className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+            />
+          </label>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2 mb-3">
+        <button
+          type="button"
+          onClick={handleApply}
+          disabled={busy !== null}
+          className="flex-1 px-2.5 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-50 focus-ring"
+        >
+          {busy === 'apply' ? t('inspector.applying') : t('inspector.apply')}
+        </button>
+      </div>
+
+      {selectedElement.sectionId ? (
+        <div className="border-t border-line pt-2">
+          <p className="exposure-label text-surface-500 mb-1">
+            {t('inspector.section', { id: selectedElement.sectionId })}
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              placeholder={t('inspector.regeneratePlaceholder')}
+              className="flex-1 min-w-0 rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+            />
+            <button
+              type="button"
+              onClick={handleRegenerateSection}
+              disabled={busy !== null}
+              className="px-2.5 py-1.5 rounded-md font-medium bg-surface-700 text-surface-100 hover:bg-surface-600 disabled:opacity-50 focus-ring"
+            >
+              {busy === 'section' ? t('inspector.regenerating') : t('inspector.regenerate')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-surface-500">{t('inspector.noSection')}</p>
+      )}
+    </div>
+  );
+}

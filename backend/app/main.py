@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import secrets
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -17,14 +21,31 @@ from app.config import settings
 from app.database import get_db, init_db
 
 # ── Routers ──────────────────────────────────────────────────────────────────
-from app.routers import enhance, export_react, generate, projects
+from app.routers import (
+    deploy,
+    design_system,
+    enhance,
+    export,
+    export_react,
+    generate,
+    projects,
+    share,
+    templates,
+)
+from app.services.custom_presets import load_custom_presets
 from app.services.llm_service import close_llm_client, resolve_provider
+from app.services.templates_service import seed_templates
+from app.version import __version__
+
+logger = logging.getLogger('purl.access')
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize database tables on startup, clean up on shutdown."""
+    """Initialize database tables, seed templates, clean up on shutdown."""
     await init_db()
+    await seed_templates()
+    await load_custom_presets(force=True)
     yield
     await close_llm_client()
 
@@ -32,14 +53,28 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title='Purl AI',
     description='AI-powered design generation service',
-    version='0.10.0',
+    version=__version__,
     lifespan=lifespan,
     redirect_slashes=False,
 )
 
+
 # Built frontend assets shipped inside the all-in-one Docker image. In local
 # development the directory is absent and the API-only behaviour is unchanged.
-_STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
+def _resolve_static_dir() -> Path:
+    if settings.static_dir:
+        return Path(settings.static_dir)
+    candidates = [
+        Path(__file__).resolve().parent.parent / 'static',
+        Path.cwd() / 'static',
+    ]
+    for candidate in candidates:
+        if candidate.is_dir():
+            return candidate
+    return candidates[0]
+
+
+_STATIC_DIR = _resolve_static_dir()
 
 # ── Instance token authentication ────────────────────────────────────────────
 
@@ -57,6 +92,41 @@ def _token_ok(request: Request) -> bool:
     return bool(settings.instance_token) and secrets.compare_digest(
         _presented_token(request), settings.instance_token
     )
+
+
+@app.middleware('http')
+async def request_context_and_security_headers(request: Request, call_next):
+    """Attach a request id, structured access log and baseline security headers."""
+    request_id = request.headers.get('x-request-id') or uuid.uuid4().hex[:12]
+    started = time.perf_counter()
+    response = await call_next(request)
+    duration_ms = round((time.perf_counter() - started) * 1000, 1)
+    response.headers.setdefault('X-Request-ID', request_id)
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if not request.url.path.startswith('/share/'):
+        response.headers.setdefault(
+            'Content-Security-Policy',
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; "
+            "font-src 'self' data: https://fonts.gstatic.com; "
+            "connect-src 'self' http: https: ws: wss:; frame-src 'self' blob: data:; "
+            "object-src 'none'; base-uri 'self'",
+        )
+    logger.info(
+        json.dumps(
+            {
+                'request_id': request_id,
+                'method': request.method,
+                'path': request.url.path,
+                'status': response.status_code,
+                'duration_ms': duration_ms,
+            }
+        )
+    )
+    return response
 
 
 @app.middleware('http')
@@ -99,8 +169,14 @@ app.add_middleware(
 
 app.include_router(enhance.router)
 app.include_router(export_react.router)
+app.include_router(export.router)
 app.include_router(generate.router)
 app.include_router(projects.router)
+app.include_router(design_system.router)
+app.include_router(templates.router)
+app.include_router(share.router)
+app.include_router(share.public_router)
+app.include_router(deploy.router)
 
 
 # ── Public instance info ─────────────────────────────────────────────────────
@@ -153,6 +229,6 @@ async def health(db: AsyncSession = Depends(get_db)):  # noqa: B008
 
 
 # Serve the built SPA last so every API route matches first. The all-in-one
-# Docker image copies the frontend build into `backend/../static`.
+# Docker image copies the frontend build into `/app/static` (the working dir).
 if _STATIC_DIR.is_dir():
     app.mount('/', StaticFiles(directory=_STATIC_DIR, html=True), name='static')

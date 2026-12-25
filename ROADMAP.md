@@ -10,7 +10,7 @@ What's in the repo right now:
 
 - [x] Text prompt to HTML generation (self-contained HTML with inline CSS and JS)
 - [x] Design quality contract — explicit composition, typography, contrast, copy and responsive/a11y rules in the system prompt, page-type recipes for fresh generations, and clean-document normalisation of the model output
-- [x] Streaming output over SSE (`analysis` → `design` → `code` → `complete`)
+- [x] Streaming output over SSE (`analysis` → `design` → `plan` → `spec` → `design_system` → `code` → `qa` → `repair` → `complete`)
 - [x] Sandboxed iframe preview (`sandbox="allow-scripts"`, no `allow-same-origin`)
 - [x] Copy and download HTML
 - [x] React export — download the finished page as a ready-to-run Vite + React project (zip)
@@ -62,16 +62,41 @@ What's in the repo right now:
 - [x] Automated WCAG 2.1 A/AA scans (axe-core + Playwright) and keyboard/focus regression tests for the landing, workspace, command palette and mobile chat dialog
 - [x] Token usage display (`GET /api/usage` keyed by session; in-memory per-session token counts shown in the header — purely informational for self-hosted users who pay for their own LLM API; mock mode reports zero)
 
+### P0 — generation quality and control
+
+- [x] Structured pipeline — deterministic page spec, design plan, design-system resolution, code generation and automated QA with one automatic repair pass
+- [x] Automated design QA — static checks (a11y, responsive, SEO, structure, contrast) plus Playwright + axe-core browser QA, optional vision critique, scoring and a QA panel with "fix with AI"
+- [x] Streaming continuation — truncated model responses are continued automatically instead of being cut off
+- [x] Design system per project — tokens (colors, fonts, spacing, radii), extraction from HTML or URL, DESIGN.md / tokens.json / Tailwind / Figma variables / shadcn exports, contrast validation and a design-system panel
+- [x] Section-level editing — section markers, deterministic element patching (text/styles) via the element inspector, and section regeneration
+- [x] Multi-format export — HTML, React, Vue, Svelte, Astro, Tailwind and Figma/DESIGN.md bundles with JSX validation
+- [x] Project archive export/import (`.zip`)
+- [x] Persisted chat messages and multi-page site generation with a pages bar and page overview
+- [x] Starter templates gallery (7 page types + 7 preset variants) and URL import
+- [x] Custom style presets — create and delete user-defined presets from the UI or API
+- [x] Share links with public `/share/{token}` pages, expiry and view counts
+- [x] One-click deploy to Netlify and GitHub Pages with deployment history
+- [x] Deep links (`?project=&page=&version=`) and URL sync
+- [x] MCP server (stdio JSON-RPC) exposing templates, presets, generation, iteration, section regeneration, patching, QA, design-system export, URL import, share links and project reads
+- [x] `purl` CLI — generate, iterate, qa, export, templates, share, deploy, enhance, models, presets
+- [x] GitHub Action for design QA (`.github/actions/design-qa`) and workflow
+- [x] Eval harness — 50 briefs, mock/real runs, QA scoring, competitor comparison directory, blind LLM judge and markdown report
+- [x] QA depth — broken anchor links, failed fonts, performance budget (LCP/CLS/weight/requests/render-blocking) and visual-regression baselines (`QA_BASELINE_DIR`, `--baseline`, `--update-baseline`)
+- [x] Real export build verification — `verify_build` on `/api/export`, `purl export --verify-build`, `backend/evals/verify_exports.py` and a CI `export-build` job running `npm install && npm run build` for every framework export
+- [x] Iteration precision — section-level semantic diff (`POST /api/diff`, `purl diff`, MCP `semantic_diff`, Compare modal Sections view) and undo/redo code history with keyboard shortcuts
+- [x] Design-system contract validation — locked tokens enforced during QA and structured iterations get the same auto-repair loop as generation
+- [x] Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify and GitHub Pages
+- [x] Plan/spec panel in the workspace after generation
+
 ## Possible (not committed)
 
 Ideas that may or may not be worth building. Nothing here is a promise.
 
 | Item | Notes |
 |---|---|
-| [ ] Figma-compatible export | Would need design-token mapping from generated HTML; large effort, unclear payoff for the core use case |
-| [ ] Custom system prompts | The curated preset layer shipped (`GET /api/presets`, `preset` on generate/iterate); free-form user-defined generation instructions remain uncommitted |
+| [ ] Native Figma plugin | Figma-compatible export ships as a DESIGN.md/tokens/variables bundle; a live plugin remains future work |
 | [ ] Plugin / theme system | Community themes and generation presets — only if there is a community to serve them |
-| [ ] CLI | Headless generation for scripting and CI |
+| [ ] Custom domains for shares | Share links use `SHARE_BASE_URL` or the request host; per-link custom domains are not planned yet |
 
 ## Out of scope
 
@@ -86,4 +111,4 @@ Deliberately not planned. Purl stays a self-hostable single-user tool.
 
 ## How to help
 
-Anything unchecked above is fair game. The best entry points for new contributors are the near-term items, plus extending the backend unit suites, the frontend Vitest suites and the Playwright end-to-end and accessibility specs. See [CONTRIBUTING.md](CONTRIBUTING.md) before starting.
+Anything unchecked above is fair game. The best entry points for new contributors are the possible items, plus extending the backend unit suites, the frontend Vitest suites, the Playwright end-to-end and accessibility specs, the eval briefs, and documentation/translations. See [CONTRIBUTING.md](CONTRIBUTING.md) before starting.

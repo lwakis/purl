@@ -10,6 +10,7 @@ import type { PreviewSize, SelectedElement } from '../types';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationProgress from './GenerationProgress';
 import ErrorAlert from './ErrorAlert';
+import ElementInspector from './ElementInspector';
 import { useT } from '../i18n';
 import {
   PREVIEW_ERROR_GUARD,
@@ -138,12 +139,30 @@ const SELECT_GUARD = `<script>
     var classes = Array.prototype.slice.call(el.classList || []).filter(function (c) {
       return c.indexOf('__purl') !== 0;
     });
+    var computed = window.getComputedStyle(el);
+    var sectionEl = el.closest ? el.closest('[data-purl-section]') : null;
+    var rect = el.getBoundingClientRect();
     var info = {
       tag: el.tagName.toLowerCase(),
       id: el.id || null,
       classes: classes,
-      text: (el.textContent || '').trim().slice(0, 80),
-      selector: buildSelector(el)
+      text: (el.textContent || '').trim().slice(0, 200),
+      selector: buildSelector(el),
+      outerHTML: (el.outerHTML || '').slice(0, 4000),
+      styles: {
+        color: computed.color,
+        'background-color': computed.backgroundColor,
+        'font-size': computed.fontSize,
+        'font-weight': computed.fontWeight,
+        'font-family': computed.fontFamily,
+        padding: computed.padding,
+        margin: computed.margin,
+        'border-radius': computed.borderRadius,
+        'text-align': computed.textAlign,
+        'line-height': computed.lineHeight
+      },
+      rect: { width: Math.round(rect.width), height: Math.round(rect.height) },
+      sectionId: sectionEl ? (sectionEl.getAttribute('data-purl-section') || sectionEl.id || null) : null
     };
     clearHighlight();
     active = false;
@@ -154,6 +173,26 @@ const SELECT_GUARD = `<script>
   }, true);
 })();
 </script>`;
+
+const PREVIEW_CSP =
+  "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; " +
+  'font-src https://fonts.gstatic.com data:; img-src data: https: blob:; ' +
+  "script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'";
+
+function injectPreviewCsp(html: string): string {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
+  if (/<head[^>]*>/i.test(html)) {
+    return html.replace(/<head[^>]*>/i, (match) => match + meta);
+  }
+  if (/<body[^>]*>/i.test(html)) {
+    return html.replace(/<html[^>]*>/i, (match) => match + '<head>' + meta + '</head>');
+  }
+  return meta + html;
+}
+
+function sectionBoundaryCount(code: string): number {
+  return (code.match(/<\/(section|header|footer|main|nav|body)>/gi) || []).length;
+}
 
 export default function PreviewPanel() {
   const {
@@ -166,13 +205,16 @@ export default function PreviewPanel() {
     selectMode,
     setSelectMode,
     setSelectedElement,
+    selectedElement,
+    qaReport,
+    setQaPanelOpen,
   } = useAppStore();
   const { t } = useT();
   const { iterate } = useGeneration();
-  // The frame the preview actually renders. Streamed code commits here only
-  // when the stream settles: swapping srcDoc mid-stream reloads the iframe
-  // every few hundred milliseconds (violent flicker) and partial HTML renders
-  // broken. The code panel streams live; the print develops once, at the end.
+  // The frame the preview actually renders. While a stream is running, the
+  // preview advances section by section (when a new closing section boundary
+  // arrives) instead of reloading on every chunk; when the stream settles the
+  // final document is committed once.
   const [displayCode, setDisplayCode] = useState(currentCode);
   // Runtime errors reported by the error guard inside the preview. Distinct
   // messages only, bounded: this is a caption for the failure, not a log.
@@ -180,8 +222,16 @@ export default function PreviewPanel() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
-    if (!isGenerating && currentCode !== displayCode) {
-      setDisplayCode(currentCode);
+    if (!isGenerating) {
+      if (currentCode !== displayCode) setDisplayCode(currentCode);
+      return;
+    }
+    if (!currentCode) return;
+    const nextBoundaries = sectionBoundaryCount(currentCode);
+    const prevBoundaries = sectionBoundaryCount(displayCode);
+    if (nextBoundaries > prevBoundaries) {
+      const timer = setTimeout(() => setDisplayCode(currentCode), 200);
+      return () => clearTimeout(timer);
     }
   }, [currentCode, isGenerating, displayCode]);
 
@@ -191,12 +241,31 @@ export default function PreviewPanel() {
     setPreviewErrors([]);
   }, [displayCode, previewRefreshKey]);
 
-  // Reports from the navigation guard inside the preview iframe.
+  // Reports from the navigation guard inside the preview iframe. Relative
+  // links that match a page of a multi-page project switch the active page
+  // instead of being blocked; everything else keeps the old toast behaviour.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const data = e.data as { type?: unknown; href?: unknown; blocked?: unknown } | null;
       if (!data || data.type !== 'purl:navigation' || typeof data.href !== 'string') return;
       if (data.blocked) {
+        const store = useAppStore.getState();
+        const cleaned = data.href
+          .replace(/^\.?\//, '')
+          .replace(/\.html?$/i, '')
+          .replace(/#.*$/, '')
+          .replace(/\/$/, '');
+        const target = store.pages.find((page) => page.slug === cleaned);
+        if (target) {
+          const currentSlug = store.activePageSlug;
+          if (currentSlug) {
+            const current = store.pages.find((page) => page.slug === currentSlug);
+            if (current) store.upsertPage({ ...current, html: store.currentCode });
+          }
+          store.setActivePageSlug(target.slug);
+          store.setCurrentCode(target.html, { resetHistory: true });
+          return;
+        }
         toast(t('preview.linkBlocked'));
       } else {
         toast.success(t('preview.linkOpened'));
@@ -237,13 +306,30 @@ export default function PreviewPanel() {
       if (!el || typeof el !== 'object') return;
       if (typeof el.tag !== 'string' || typeof el.selector !== 'string') return;
       if (typeof el.text !== 'string' || !Array.isArray(el.classes)) return;
-      setSelectedElement({
+      const selected: SelectedElement = {
         tag: el.tag,
         id: typeof el.id === 'string' ? el.id : null,
         classes: el.classes.filter((c): c is string => typeof c === 'string'),
         text: el.text,
         selector: el.selector,
-      });
+      };
+      if (typeof el.outerHTML === 'string') selected.outerHTML = el.outerHTML;
+      if (el.styles && typeof el.styles === 'object') {
+        selected.styles = Object.fromEntries(
+          Object.entries(el.styles as Record<string, unknown>).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+          ),
+        );
+      }
+      if (el.rect && typeof el.rect === 'object') {
+        const rect = el.rect as { width?: unknown; height?: unknown };
+        selected.rect = {
+          width: typeof rect.width === 'number' ? rect.width : 0,
+          height: typeof rect.height === 'number' ? rect.height : 0,
+        };
+      }
+      if (typeof el.sectionId === 'string') selected.sectionId = el.sectionId;
+      setSelectedElement(selected);
       setSelectMode(false);
       toast.success(t('chat.elementSelected'));
     };
@@ -288,7 +374,12 @@ export default function PreviewPanel() {
                 <iframe
                   ref={iframeRef}
                   key={previewRefreshKey}
-                  srcDoc={displayCode + NAVIGATION_GUARD + SELECT_GUARD + PREVIEW_ERROR_GUARD}
+                  srcDoc={
+                    injectPreviewCsp(displayCode) +
+                    NAVIGATION_GUARD +
+                    SELECT_GUARD +
+                    PREVIEW_ERROR_GUARD
+                  }
                   sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                   title={t('preview.iframeTitle')}
                   data-testid="preview-iframe"
@@ -315,14 +406,33 @@ export default function PreviewPanel() {
         )}
 
         {isGenerating && displayCode && (
-          <div className="absolute inset-0 bg-surface-950/70 flex items-center justify-center">
-            <div className="flex items-center gap-1.5 bg-surface-800/90 px-4 py-2 rounded-full">
-              <span className="loading-dot" />
-              <span className="loading-dot" />
-              <span className="loading-dot" />
-            </div>
+          <div className="absolute top-3 left-3 z-10 flex items-center gap-1.5 bg-surface-800/90 px-3 py-1.5 rounded-full pointer-events-none">
+            <span className="loading-dot" />
+            <span className="loading-dot" />
+            <span className="loading-dot" />
           </div>
         )}
+
+        {qaReport && !isGenerating && (
+          <button
+            type="button"
+            onClick={() => setQaPanelOpen(true)}
+            className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs border focus-ring ${
+              qaReport.passed
+                ? 'bg-surface-800/95 border-line text-surface-200 hover:border-line-strong'
+                : 'bg-surface-800/95 border-status-error/50 text-surface-100 hover:border-status-error'
+            }`}
+          >
+            <span className="font-mono">{t('qa.badge', { score: qaReport.score })}</span>
+            <span className="text-surface-400">
+              {qaReport.passed
+                ? t('qa.passed')
+                : t('qa.issueCount', { count: qaReport.issues.length })}
+            </span>
+          </button>
+        )}
+
+        {selectedElement && !isGenerating && <ElementInspector />}
 
         {/* Failure report from inside the frame: a caption pinned to the
             bottom of the stage, never covering the print. It stays above the

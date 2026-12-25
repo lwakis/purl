@@ -4,7 +4,19 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String, Text, inspect, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    inspect,
+    text,
+)
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, relationship
@@ -50,8 +62,15 @@ def migrate_projects_table(sync_conn: Connection) -> None:
     if 'projects' not in inspector.get_table_names():
         return
     columns = {column['name'] for column in inspector.get_columns('projects')}
-    if 'preset' not in columns:
-        sync_conn.execute(text('ALTER TABLE projects ADD COLUMN preset VARCHAR(32)'))
+    additions = {
+        'preset': 'VARCHAR(32)',
+        'design_system': 'TEXT',
+        'qa_report': 'TEXT',
+        'site_plan': 'TEXT',
+    }
+    for name, ddl in additions.items():
+        if name not in columns:
+            sync_conn.execute(text(f'ALTER TABLE projects ADD COLUMN {name} {ddl}'))
 
 
 # ── Base ─────────────────────────────────────────────────────────────────────
@@ -84,12 +103,17 @@ class Project(Base):
     prompt = Column(Text, nullable=True)
     current_code = Column(Text, nullable=True)
     preset = Column(String(32), nullable=True)
+    design_system = Column(Text, nullable=True)
+    qa_report = Column(Text, nullable=True)
+    site_plan = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
     versions = relationship(
         'ProjectVersion', back_populates='project', cascade='all, delete-orphan'
     )
+    messages = relationship('ChatMessage', back_populates='project', cascade='all, delete-orphan')
+    pages = relationship('ProjectPage', back_populates='project', cascade='all, delete-orphan')
 
     def __repr__(self) -> str:
         return f'<Project id={self.id} name={self.name!r}>'
@@ -112,6 +136,103 @@ class ProjectVersion(Base):
 
     def __repr__(self) -> str:
         return f'<ProjectVersion id={self.id} project={self.project_id} v{self.version_num}>'
+
+
+# ── ChatMessage ──────────────────────────────────────────────────────────────
+
+
+class ChatMessage(Base):
+    __tablename__ = 'chat_messages'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    role = Column(String(16), nullable=False)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+    project = relationship('Project', back_populates='messages')
+
+
+# ── ProjectPage ──────────────────────────────────────────────────────────────
+
+
+class ProjectPage(Base):
+    __tablename__ = 'project_pages'
+    __table_args__ = (UniqueConstraint('project_id', 'slug', name='uq_project_page_slug'),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    slug = Column(String(80), nullable=False)
+    title = Column(String(255), nullable=False, default='Page')
+    html = Column(Text, nullable=True)
+    order = Column(Integer, nullable=False, default=0)
+    is_home = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    project = relationship('Project', back_populates='pages')
+
+
+# ── ShareLink ────────────────────────────────────────────────────────────────
+
+
+class ShareLink(Base):
+    __tablename__ = 'share_links'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    token = Column(String(64), nullable=False, unique=True, index=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    page_id = Column(Integer, ForeignKey('project_pages.id'), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    views = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── Template ─────────────────────────────────────────────────────────────────
+
+
+class Template(Base):
+    __tablename__ = 'templates'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    slug = Column(String(80), nullable=False, unique=True, index=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    category = Column(String(64), nullable=True)
+    tags = Column(Text, nullable=True)
+    preset = Column(String(32), nullable=True)
+    prompt = Column(Text, nullable=True)
+    html = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── CustomPreset ─────────────────────────────────────────────────────────────
+
+
+class CustomPreset(Base):
+    __tablename__ = 'custom_presets'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    slug = Column(String(64), nullable=False, unique=True, index=True)
+    name = Column(String(120), nullable=False)
+    description = Column(Text, nullable=True)
+    swatch = Column(Text, nullable=True)
+    fragment = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── Deployment ───────────────────────────────────────────────────────────────
+
+
+class Deployment(Base):
+    __tablename__ = 'deployments'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    provider = Column(String(32), nullable=False)
+    url = Column(Text, nullable=True)
+    status = Column(String(32), nullable=False, default='ok')
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
 # ── CacheEntry ───────────────────────────────────────────────────────────────

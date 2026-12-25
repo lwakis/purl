@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useAutosave } from './useAutosave';
-import { createProject, updateProject } from '../services/api';
+import { createProject, updatePage, updateProject } from '../services/api';
 import { useAppStore } from '../store/appStore';
 import type { Project } from '../types';
 import toast from 'react-hot-toast';
@@ -9,6 +9,10 @@ import toast from 'react-hot-toast';
 vi.mock('../services/api', () => ({
   createProject: vi.fn(),
   updateProject: vi.fn(),
+  createMessage: vi.fn(() => Promise.resolve({ id: 1 })),
+  createPage: vi.fn(),
+  updatePage: vi.fn(),
+  getPages: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('react-hot-toast', () => {
@@ -198,6 +202,110 @@ describe('useAutosave', () => {
     });
     expect(createProject).not.toHaveBeenCalled();
     expect(updateProject).not.toHaveBeenCalled();
+  });
+
+  it('persists design system, QA report and site plan on create', async () => {
+    const created: Project = { ...project, prompt: PROMPT, current_code: CODE };
+    vi.mocked(createProject).mockResolvedValue(created);
+    const designSystem = {
+      name: 'Brand',
+      source: 'manual',
+      locked: false,
+      tokens: {
+        colors: {
+          background: '#F7F5F0',
+          surface: '#FFFFFF',
+          text: '#171614',
+          muted: '#6B665E',
+          primary: '#D8492F',
+          accent: '#F06A52',
+          border: '#E4DFD5',
+        },
+        fonts: { display: 'Space Grotesk', body: 'DM Sans', google_fonts: [] },
+        spacing: ['4px'],
+        radii: ['8px'],
+        shadows: [],
+        type_scale: {},
+      },
+      components: [],
+      notes: '',
+    };
+    const qaReport = { score: 90, passed: true, issues: [] };
+    const sitePlan = { brand: 'Brand', language: 'en', pages: [], nav: [] };
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentCode: CODE,
+      prompt: PROMPT,
+      designSystem,
+      qaReport,
+      sitePlan,
+    });
+
+    renderHook(() => useAutosave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(createProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        design_system: designSystem,
+        qa_report: qaReport,
+        site_plan: sitePlan,
+      }),
+    );
+  });
+
+  it('keeps the home page as project code when editing another page', async () => {
+    const updated: Project = { ...project, prompt: PROMPT, current_code: '<html>home</html>' };
+    vi.mocked(updateProject).mockResolvedValue(updated);
+    vi.mocked(updatePage).mockResolvedValue({
+      id: 2,
+      project_id: 7,
+      slug: 'about',
+      title: 'About',
+      html: '<html>about edited</html>',
+      order: 1,
+      is_home: false,
+    });
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentCode: '<html>about edited</html>',
+      prompt: PROMPT,
+      currentProject: { ...project, prompt: PROMPT, current_code: '<html>home</html>' },
+      projects: [project],
+      pages: [
+        {
+          id: 1,
+          project_id: 7,
+          slug: 'home',
+          title: 'Home',
+          html: '<html>home</html>',
+          order: 0,
+          is_home: true,
+        },
+        {
+          id: 2,
+          project_id: 7,
+          slug: 'about',
+          title: 'About',
+          html: '<html>about</html>',
+          order: 1,
+          is_home: false,
+        },
+      ],
+      activePageSlug: 'about',
+    });
+
+    renderHook(() => useAutosave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(updateProject).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ current_code: '<html>home</html>' }),
+    );
+    expect(updatePage).toHaveBeenCalledWith(7, 2, { html: '<html>about edited</html>' });
   });
 
   it('reports an error status and toast when the API call rejects', async () => {

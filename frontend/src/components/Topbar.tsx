@@ -12,6 +12,11 @@ import {
   PlusIcon,
   TrashIcon,
   XMarkIcon,
+  Squares2X2Icon,
+  SwatchIcon,
+  CheckBadgeIcon,
+  ShareIcon,
+  CloudArrowUpIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
@@ -19,6 +24,7 @@ import { useAutosave } from '../hooks/useAutosave';
 import { useProjects } from '../hooks/useProjects';
 import { useT } from '../i18n';
 import { getProjectVersions, updateProject } from '../services/api';
+import { loadProjectIntoStore, resetProjectState } from '../services/projectLoader';
 import type { PreviewSize, Project, ProjectVersion } from '../types';
 
 const PREVIEW_SIZE_CYCLE: PreviewSize[] = ['desktop', 'tablet', 'mobile'];
@@ -50,11 +56,16 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
   const {
     currentProject,
     setCurrentProject,
-    setCurrentCode,
+    commitCode,
     setPrompt,
     setChatHistory,
     setSessionId,
     setPreset,
+    setDesignSystem,
+    setQaReport,
+    setSitePlan,
+    setPages,
+    setActivePageSlug,
   } = useAppStore();
   const { t } = useT();
   const [versionsOpen, setVersionsOpen] = useState<number | null>(null);
@@ -64,42 +75,17 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
   const isEmpty = !loading && projects.length === 0;
 
   const handleNewProject = useCallback(() => {
-    setCurrentProject(null);
-    setCurrentCode('');
-    setPrompt('');
-    setChatHistory([]);
+    resetProjectState();
     setSessionId('');
-    setPreset(null);
     onClose();
-  }, [
-    setCurrentProject,
-    setCurrentCode,
-    setPrompt,
-    setChatHistory,
-    setSessionId,
-    setPreset,
-    onClose,
-  ]);
+  }, [setSessionId, onClose]);
 
   const handleLoadProject = useCallback(
     (project: Project) => {
-      setCurrentProject(project);
-      setCurrentCode(project.current_code ?? '');
-      setPrompt(project.prompt ?? '');
-      setSessionId(project.session_id);
-      setPreset(project.preset ?? null);
-      setChatHistory([]);
+      void loadProjectIntoStore(project);
       onClose();
     },
-    [
-      setCurrentProject,
-      setCurrentCode,
-      setPrompt,
-      setSessionId,
-      setPreset,
-      setChatHistory,
-      onClose,
-    ],
+    [onClose],
   );
 
   const handleDelete = useCallback(
@@ -135,20 +121,30 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
   const handleLoadVersion = useCallback(
     (project: Project, version: ProjectVersion) => {
       setCurrentProject(project);
-      setCurrentCode(version.code ?? '');
+      commitCode(version.code ?? '');
       setPrompt(project.prompt ?? '');
       setSessionId(project.session_id);
       setPreset(project.preset ?? null);
       setChatHistory([]);
+      setDesignSystem(project.design_system ?? null);
+      setQaReport(project.qa_report ?? null);
+      setSitePlan(project.site_plan ?? null);
+      setPages([]);
+      setActivePageSlug(null);
       onClose();
     },
     [
       setCurrentProject,
-      setCurrentCode,
+      commitCode,
       setPrompt,
       setSessionId,
       setPreset,
       setChatHistory,
+      setDesignSystem,
+      setQaReport,
+      setSitePlan,
+      setPages,
+      setActivePageSlug,
       onClose,
     ],
   );
@@ -302,6 +298,12 @@ export default function Topbar() {
     currentProject,
     setCurrentProject,
     currentCode,
+    qaReport,
+    setTemplatesOpen,
+    setDesignSystemOpen,
+    setQaPanelOpen,
+    setShareOpen,
+    setDeployOpen,
   } = useAppStore();
   const { t, locale, setLocale } = useT();
   const { projects, loading, remove } = useProjects();
@@ -534,8 +536,60 @@ export default function Topbar() {
           </button>
         </div>
 
-        {/* Right: language, GitHub */}
+        {/* Right: workspace tools, language, GitHub */}
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTemplatesOpen(true)}
+            title={t('topbar.templates')}
+            aria-label={t('topbar.templates')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <Squares2X2Icon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDesignSystemOpen(true)}
+            title={t('topbar.designSystem')}
+            aria-label={t('topbar.designSystem')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <SwatchIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setQaPanelOpen(true)}
+            title={t('topbar.qa')}
+            aria-label={qaReport ? `${t('topbar.qa')} ${qaReport.score}` : t('topbar.qa')}
+            className={`relative p-2 rounded-md hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring ${
+              qaReport && !qaReport.passed ? 'text-status-error' : 'text-surface-400'
+            }`}
+          >
+            <CheckBadgeIcon className="w-4 h-4" />
+            {qaReport && (
+              <span className="absolute -top-0.5 -right-0.5 font-mono text-[9px] leading-none px-1 py-0.5 rounded bg-surface-800 border border-line text-surface-300">
+                {qaReport.score}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShareOpen(true)}
+            title={t('topbar.share')}
+            aria-label={t('topbar.share')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <ShareIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeployOpen(true)}
+            title={t('topbar.deploy')}
+            aria-label={t('topbar.deploy')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <CloudArrowUpIcon className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => setLocale(locale === 'ru' ? 'en' : 'ru')}

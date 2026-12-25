@@ -17,7 +17,7 @@ Open-source AI design generator. Type a prompt, get a complete HTML/CSS/JS page,
 
 ## Contents
 
-[Screenshots](#screenshots) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Environment variables](#environment-variables) · [API overview](#api-overview) · [Testing](#testing-and-linting) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Contributing](#contributing) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
+[Screenshots](#screenshots) · [Quickstart](#quickstart) · [How it works](#how-it-works) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Project structure](#project-structure) · [Environment variables](#environment-variables) · [API overview](#api-overview) · [CLI](#cli) · [MCP server](#mcp-server) · [GitHub Action](#github-action) · [Eval harness](#eval-harness) · [Testing](#testing-and-linting) · [Troubleshooting](#troubleshooting) · [FAQ](#faq) · [Contributing](#contributing) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
 
 Design at the speed of thought. Purl turns a plain-text description into a working web page: a landing page, a dashboard, a signup form, a pricing page. The backend assembles a system prompt, streams the generation to the browser over Server-Sent Events, and the frontend renders the result in a sandboxed iframe. Keep refining it in a chat — projects autosave as you work, and every iteration is stored in a version history.
 
@@ -30,6 +30,11 @@ Flagship features:
 - **Prompt to page.** Describe what you want and get complete, self-contained HTML with inline CSS and JS. A page-type recipe (landing, dashboard, auth, pricing, ecommerce, editorial) gives the model a proven section architecture, while an explicit quality bar keeps typography, contrast and copy specific. Live preview, syntax-highlighted source, copy and download.
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
+- **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and optional visual-regression baselines) → optional auto-repair, with every stage streamed over SSE.
+- **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles.
+- **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style, regenerate a single section, and undo/redo code changes with a section-level semantic diff.
+- **Multi-format export, sharing and deploy.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, deploy all pages to Netlify or GitHub Pages, and import/export project archives.
+- **CLI, MCP server and GitHub Action.** Drive Purl from the `purl` CLI, expose generation/QA/design-system tools to coding agents over MCP, and run the same QA suite on HTML files in CI.
 - **Open in StackBlitz.** Send the current page to a throwaway StackBlitz project in a new tab — one click, no account and no backend round-trip. The self-contained HTML is posted straight from your browser, so the preview runs immediately.
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
@@ -138,7 +143,8 @@ You type a prompt. The backend wraps the prompt in a curated system prompt, opti
 ┌──────────────▼────────────────┐
 │      Backend (FastAPI)        │
 │ /api/generate · /api/iterate  │
-│ /api/projects · /api/usage    │
+│ /api/projects · /api/export   │
+│ /api/qa · /api/templates      │
 └───┬────────────────────┬──────┘
     │                    │
 ┌───▼────────┐  ┌────────▼─────────┐
@@ -172,25 +178,31 @@ purl/
 │   │   ├── database.py      # async SQLAlchemy engine + ORM models
 │   │   ├── models.py        # request/response schemas
 │   │   ├── prompts.py       # LLM system prompt
-│   │   ├── routers/         # generate, projects
-│   │   └── services/        # LLM client, prompt builder, cache, rate limiter,
-│   │                        #   mock_presets/ (handcrafted preset pages)
+│   │   ├── cli.py           # `purl` command-line interface
+│   │   ├── mcp_server.py    # stdio MCP server for coding agents
+│   │   ├── routers/         # generate, projects, export, qa, share, deploy, templates
+│   │   └── services/        # LLM client, pipeline, QA, design systems, exports,
+│   │                        #   sections, deploy, templates, mock_presets/
+│   ├── evals/               # benchmark briefs and eval harness
 │   ├── tests/               # pytest + pytest-asyncio
 │   ├── .env.example         # environment template
-│   └── pyproject.toml       # deps, ruff and pytest config
+│   └── pyproject.toml       # deps, `purl` script, ruff and pytest config
 ├── frontend/                # React SPA (Vite)
 │   ├── src/
-│   │   ├── components/      # topbar, preview, code, chat, sidebar, prompt
-│   │   ├── hooks/           # generation and project hooks
+│   │   ├── components/      # workspace, preview, code, chat, panels, dialogs
+│   │   ├── hooks/           # generation, project and deep-link hooks
 │   │   ├── i18n/            # ru/en translations
-│   │   ├── services/        # API client and SSE reader
+│   │   ├── services/        # API client, SSE reader and project loader
 │   │   ├── store/           # zustand state
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
 │   ├── e2e/                 # Playwright smoke, keyboard and axe a11y tests
+│   ├── qa/                  # browser QA and JSX validation scripts
 │   └── package.json
-├── .github/workflows/       # CI (lint + tests)
+├── docs/                    # screenshots and Design QA Action guide
+├── .github/actions/         # composite Design QA action
+├── .github/workflows/       # CI, Docker, release and Design QA workflows
 ├── LICENSE                  # MIT
 ├── docker-compose.yml       # one-command startup
 └── .pre-commit-config.yaml  # lint and format hooks
@@ -218,6 +230,23 @@ All variables are optional; defaults live in `backend/app/config.py`. Copy `back
 | `LLM_FALLBACK_MODEL` | *(empty)* | Optional fallback LLM as `provider:model`, e.g. `openrouter:openai/gpt-4o`, `ollama:llama3.2`, `custom:my-model` |
 | `LLM_FALLBACK_API_KEY` | *(empty)* | Explicit fallback key; when empty, the fallback provider's own `*_API_KEY` is used (`LLM_API_KEY` only when the fallback targets `LLM_PROVIDER`; Ollama needs none) |
 | `LLM_FALLBACK_BASE_URL` | *(empty)* | Fallback base URL; required for `custom` unless `LLM_BASE_URL` is set, optional override otherwise |
+| `STRUCTURED_PIPELINE` | `true` | Use the structured spec → design system → code → QA pipeline |
+| `QA_ENABLED` | `true` | Run automated design QA after generation |
+| `QA_USE_BROWSER` | `true` | Use Playwright + axe-core browser QA when available |
+| `QA_USE_VISION` | `false` | Optional vision-model critique of rendered screenshots |
+| `QA_AUTO_FIX` | `true` | Automatically repair QA findings with one extra model pass |
+| `QA_MAX_FIX_ROUNDS` | `1` | Maximum automatic repair rounds |
+| `QA_BROWSER_TIMEOUT_SECONDS` | `45` | Browser QA timeout |
+| `QA_BASELINE_DIR` | *(empty)* | Directory with `desktop.png`/`mobile.png` baselines for visual regression |
+| `QA_UPDATE_BASELINE` | `false` | Write current screenshots as baselines instead of comparing |
+| `VERIFY_EXPORT_BUILD` | `false` | Run `npm install && npm run build` for framework exports (also per-request `verify_build`) |
+| `MAX_CONTINUATIONS` | `2` | Continuation passes when a model response is truncated |
+| `MAX_UPLOAD_BYTES` | `2097152` | Maximum project archive upload size |
+| `STATIC_DIR` | *(auto)* | Directory with built frontend assets served at `/` (auto-detects repo/Docker layout) |
+| `SHARE_BASE_URL` | *(empty)* | Public base URL for share links (defaults to the request host) |
+| `NETLIFY_AUTH_TOKEN` | *(empty)* | Netlify token for one-click deploys |
+| `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_PAGES_BRANCH` | *(empty)*, *(empty)*, `gh-pages` | GitHub Pages deploy target |
+| `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` behind a reverse proxy |
 
 **Per-provider keys.** `LLM_API_KEY` stays the key for `LLM_PROVIDER`, so existing single-key installs keep working. To switch providers in the picker, set that provider's own `<PROVIDER>_API_KEY`; providers without a key are shown disabled. If you previously used `LLM_API_KEY` for a non-default provider, move it to the matching variable — Purl will not forward it to another provider. A fallback to a different provider also needs that provider's key or an explicit `LLM_FALLBACK_API_KEY`.
 
@@ -242,11 +271,35 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | GET | `/api/instance` | Public bootstrap: `{auth_required, authenticated, version}` |
 | GET | `/api/models` | List available LLM providers and their models |
 | POST | `/api/models/test` | Test the resolved provider connection (mock-aware) |
-| GET | `/api/presets` | List curated style presets: `id`, localized `name`/`description` and a 3-color `swatch` (prompt fragments are not exposed) |
-| POST | `/api/generate` | Generate a design; returns an SSE stream |
+| GET | `/api/usage` | Token usage for a session (`session_id` query) |
+| GET | `/api/presets` | List curated + custom style presets: `id`, localized `name`/`description` and a 3-color `swatch` (built-in fragments are not exposed) |
+| GET/POST | `/api/presets/custom` | List or create custom style presets |
+| DELETE | `/api/presets/custom/{slug}` | Delete a custom style preset |
+| POST | `/api/generate` | Generate a design; returns an SSE stream (plan, spec, design system, code, QA, repair) |
+| POST | `/api/generate-site` | Generate a multi-page site; SSE stream with page events |
 | POST | `/api/iterate` | Iterate on existing code via chat; SSE stream |
+| POST | `/api/sections/regenerate` | Regenerate one section of a page; SSE stream |
+| POST | `/api/patch` | Apply a deterministic text/style patch to a selected element |
+| POST | `/api/diff` | Compare two pages section by section (semantic diff) |
+| POST | `/api/qa` | Run automated design QA on HTML and return a report |
+| POST | `/api/design-system/extract` | Extract design tokens from HTML or a URL |
+| POST | `/api/import/url` | Import a public page as a starting point |
 | POST | `/api/enhance-prompt` | Rewrite a short brief into a richer, concrete spec; returns `{prompt}` |
 | POST | `/api/export-react` | Download the current page as a ready-to-run Vite + React project (`.zip`) |
+| POST | `/api/export` | Export as HTML, React, Vue, Svelte, Astro, Tailwind or Figma/DESIGN.md bundle |
+| GET | `/api/templates` | List starter templates; `GET /api/templates/{slug}` returns one with HTML; `POST /api/templates/{slug}/use` creates a project |
+| GET/PUT | `/api/projects/{id}/design-system` | Read or update a project's design system |
+| POST | `/api/projects/{id}/design-system/extract` | Extract tokens from HTML or a URL and save them on the project |
+| GET | `/api/projects/{id}/design-system/export` | Export design system as `design-md`, `tokens`, `tailwind`, `figma` or `shadcn` |
+| GET/POST/DELETE | `/api/projects/{id}/messages` | Persisted chat messages |
+| GET/POST | `/api/projects/{id}/pages` | List or create multi-page site pages; `PUT`/`DELETE /api/projects/{id}/pages/{page_id}` updates or removes one |
+| POST | `/api/projects/{id}/share` | Create a share link; public page at `/share/{token}` (site-wide links also serve `/share/{token}/{slug}`) |
+| GET | `/api/projects/{id}/shares` | List share links |
+| DELETE | `/api/share/{share_id}` | Revoke a share link |
+| POST | `/api/projects/{id}/deploy` | Deploy one page or all pages (`all_pages`) to Netlify or GitHub Pages |
+| GET | `/api/projects/{id}/deployments` | Deployment history |
+| GET | `/api/projects/{id}/export` | Download a project archive (`.zip`) |
+| POST | `/api/projects/import` | Import a project archive |
 | GET | `/api/projects` | List projects for a session — supports `q` (name/prompt search), `page`, `page_size`; returns `{items, total, page, page_size}` |
 | POST | `/api/projects` | Create a project |
 | GET | `/api/projects/{id}` | Get a project |
@@ -264,13 +317,83 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 `/api/generate` streams `data:` frames of JSON:
 
 ```
-analysis → design → code → complete
+analysis → design → plan → spec → design_system → code → qa → repair → complete
 ```
 
 - `analysis` and `design`: progress messages.
+- `plan`, `spec`, `design_system`: structured planning events.
 - `code`: chunks of the generated HTML as they arrive.
+- `qa`: automated QA report; `repair` marks an automatic fix pass.
+- `page`: multi-page site progress (`/api/generate-site`).
 - `complete`: the final full HTML document.
 - `error`: something went wrong.
+
+## CLI
+
+The backend package installs a `purl` command (`uv sync` in `backend/`). Local commands work without a server; HTTP commands talk to a running instance (`PURL_URL`, default `http://localhost:8000`, and optional `PURL_TOKEN`).
+
+```bash
+cd backend
+uv run purl generate "Landing page for a coffee roastery" --preset warm --out index.html
+uv run purl generate "Site for a design studio" --site --out-dir ./site
+uv run purl iterate index.html "Make the buttons larger" --out index.html
+uv run purl qa index.html --fail-on error --report qa.json
+uv run purl qa index.html --baseline ./qa-baselines --update-baseline
+uv run purl export index.html --format react --out react.zip --verify-build
+uv run purl diff old.html new.html --json
+uv run purl templates --json
+uv run purl share 12 --expires 24
+uv run purl deploy 12 --provider netlify --site-id <site-id> --all-pages
+```
+
+`purl qa` and `purl export` run locally without a server. `purl templates`, `share`, `deploy`, `enhance`, `models` and `presets` call the API. Run `purl <command> --help` for all options.
+
+## MCP server
+
+Purl ships a dependency-free stdio MCP server for coding agents such as Claude Code, Cursor or Antigravity:
+
+```json
+{
+  "mcpServers": {
+    "purl": {
+      "command": "uv",
+      "args": ["run", "--project", "/path/to/purl/backend", "python", "-m", "app.mcp_server"],
+      "env": {
+        "DATABASE_URL": "sqlite+aiosqlite:////path/to/purl/backend/purl.db"
+      }
+    }
+  }
+}
+```
+
+Tools: `list_templates`, `list_presets`, `generate_page`, `iterate_page`, `regenerate_section`, `patch_element`, `semantic_diff`, `run_qa`, `export_design_system`, `import_url`, `create_share_link` and `get_project`. The server uses the same SQLite database and provider settings as the backend; pass provider keys in the `env` block (or run from `backend/` so its `.env` is loaded).
+
+## GitHub Action
+
+The composite action in `.github/actions/design-qa` runs the same QA suite on HTML files in CI. See [docs/design-qa-action.md](docs/design-qa-action.md) for inputs and a full workflow example.
+
+```yaml
+- uses: lwakis/purl/.github/actions/design-qa@main
+  with:
+    path: site/
+    fail-on: error
+    browser: 'true'
+```
+
+## Eval harness
+
+`backend/evals/run_eval.py` runs a fixed set of briefs through the structured pipeline, scores every page with QA, and can compare against competitor HTML exports with a blind LLM judge.
+
+```bash
+uv run --project backend python backend/evals/run_eval.py --mock --limit 5
+uv run --project backend python backend/evals/run_eval.py --html-dir /tmp/purl-eval
+uv run --project backend python backend/evals/run_eval.py \
+  --compare-dir /path/to/stitch-exports --judge-model openai:gpt-4o
+```
+
+Outputs `eval-results.json` and `eval-report.md` (override with `--out` / `--report`); both are gitignored. Competitor files must be named `<brief-id>.html` (see `backend/evals/briefs.json`).
+
+`backend/evals/verify_exports.py` builds every framework export with a real `npm install && npm run build`; CI runs it in the `export-build` job.
 
 ## Testing and linting
 
@@ -292,6 +415,8 @@ npm run test:e2e        # end-to-end smoke, keyboard and WCAG A/AA scans
 pre-commit install             # once, to enable hooks
 pre-commit run --all-files     # run all hooks
 ```
+
+Browser QA (`frontend/qa/run-qa.mjs`) and JSX validation (`frontend/qa/validate-jsx.mjs`) need Node plus the frontend dependencies (`npm ci`). When the backend is installed outside the repository, point `PURL_QA_SCRIPT` / `PURL_JSX_VALIDATOR` at those scripts; otherwise browser QA and JSX validation are skipped gracefully. The slim Docker image has no Node/Playwright, so browser QA and JSX validation are skipped there; static QA still runs.
 
 ## Troubleshooting
 
@@ -330,7 +455,7 @@ Bug reports, feature ideas, and pull requests are welcome. Please read [CONTRIBU
 
 ## Roadmap
 
-The MVP is shipped: generation, streaming, preview, chat, projects with autosave and versions, and mock mode. Next up is export formats and additional open-source growth items. See [ROADMAP.md](ROADMAP.md) for the full plan. Release history lives in [CHANGELOG.md](CHANGELOG.md).
+The P0–P2 roadmap is shipped: structured generation with QA and auto-repair, multi-page sites, design systems, templates, custom presets, element inspector, multi-format exports, sharing, deployment, MCP server, CLI, GitHub Action and an eval harness. See [ROADMAP.md](ROADMAP.md) for the full plan. Release history lives in [CHANGELOG.md](CHANGELOG.md).
 
 ## Security
 

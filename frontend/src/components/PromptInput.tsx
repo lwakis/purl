@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SparklesIcon } from '@heroicons/react/24/outline';
+import {
+  SparklesIcon,
+  GlobeAltIcon,
+  Squares2X2Icon,
+  RectangleStackIcon,
+} from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { useGeneration } from '../hooks/useGeneration';
-import { enhancePrompt } from '../services/api';
+import { enhancePrompt, importUrl } from '../services/api';
 import GenerationProgress from './GenerationProgress';
 import ErrorAlert from './ErrorAlert';
 import PresetPicker from './PresetPicker';
@@ -12,13 +17,25 @@ import { useT } from '../i18n';
 const MAX_PROMPT_LENGTH = 2000;
 
 export default function PromptInput() {
-  const { prompt, setPrompt, generationError, setGenerationError, selectedModel } = useAppStore();
-  const { generate, isGenerating } = useGeneration();
+  const {
+    prompt,
+    setPrompt,
+    generationError,
+    setGenerationError,
+    selectedModel,
+    setDesignSystem,
+    setTemplatesOpen,
+  } = useAppStore();
+  const { generate, generateSite, isGenerating } = useGeneration();
   const { t } = useT();
 
   const [focused, setFocused] = useState(false);
   const [exampleIndex, setExampleIndex] = useState(0);
   const [isImproving, setIsImproving] = useState(false);
+  const [siteMode, setSiteMode] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(false);
+  const [url, setUrl] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Guards against a second click landing while a request is in flight, and
@@ -68,8 +85,33 @@ export default function PromptInput() {
 
   const handleGenerate = useCallback(() => {
     if (!prompt.trim() || isGenerating) return;
-    generate(prompt.trim());
-  }, [prompt, generate, isGenerating]);
+    if (siteMode) {
+      generateSite(prompt.trim());
+    } else {
+      generate(prompt.trim());
+    }
+  }, [prompt, generate, generateSite, isGenerating, siteMode]);
+
+  const handleImportUrl = useCallback(async () => {
+    const value = url.trim();
+    if (!value || importing || isGenerating) return;
+    if (typeof importUrl !== 'function') return;
+    setImporting(true);
+    try {
+      const result = await importUrl(value);
+      if (!mountedRef.current) return;
+      setPrompt(result.prompt);
+      setDesignSystem(result.design_system);
+      setUrlOpen(false);
+      toast.success(t('prompt.urlImported'));
+    } catch (err) {
+      if (mountedRef.current) {
+        toast.error(err instanceof Error ? err.message : t('prompt.urlImportFailed'));
+      }
+    } finally {
+      if (mountedRef.current) setImporting(false);
+    }
+  }, [url, importing, isGenerating, setPrompt, setDesignSystem, t]);
 
   const handleImprove = useCallback(async () => {
     const value = prompt.trim();
@@ -179,6 +221,63 @@ export default function PromptInput() {
           )}
         </button>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setTemplatesOpen(true)}
+          disabled={isGenerating}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-900 border border-line text-surface-300 hover:text-surface-100 hover:border-line-strong transition-colors focus-ring disabled:opacity-40"
+        >
+          <Squares2X2Icon className="w-3.5 h-3.5" />
+          {t('prompt.templates')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setUrlOpen((open) => !open)}
+          disabled={isGenerating}
+          aria-expanded={urlOpen}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-900 border border-line text-surface-300 hover:text-surface-100 hover:border-line-strong transition-colors focus-ring disabled:opacity-40"
+        >
+          <GlobeAltIcon className="w-3.5 h-3.5" />
+          {t('prompt.fromUrl')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setSiteMode((on) => !on)}
+          disabled={isGenerating}
+          aria-pressed={siteMode}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors focus-ring disabled:opacity-40 ${
+            siteMode
+              ? 'bg-primary-600/15 border-primary-500/50 text-primary-300'
+              : 'bg-surface-900 border-line text-surface-300 hover:text-surface-100 hover:border-line-strong'
+          }`}
+        >
+          <RectangleStackIcon className="w-3.5 h-3.5" />
+          {t('prompt.siteMode')}
+        </button>
+      </div>
+
+      {urlOpen && (
+        <div className="flex gap-2">
+          <input
+            type="url"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://example.com"
+            aria-label={t('prompt.urlPlaceholder')}
+            className="flex-1 min-w-0 rounded-lg bg-surface-900 border border-line px-3 py-2 text-sm text-surface-100 placeholder:text-surface-500 focus:border-primary-500/60 focus:ring-2 focus:ring-primary-500/30 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => void handleImportUrl()}
+            disabled={!url.trim() || importing || isGenerating}
+            className="px-3 py-2 rounded-lg text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+          >
+            {importing ? t('prompt.importing') : t('prompt.importUrl')}
+          </button>
+        </div>
+      )}
 
       <PresetPicker />
 

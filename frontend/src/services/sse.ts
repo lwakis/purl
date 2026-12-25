@@ -31,6 +31,12 @@ export interface GenerateSSEExtras {
   plan?: boolean;
   images?: string[];
   preset?: string | null;
+  project_id?: number | null;
+  design_system?: unknown;
+  auto_qa?: boolean | null;
+  use_browser?: boolean | null;
+  use_vision?: boolean | null;
+  structured?: boolean | null;
 }
 
 export interface IterateSSEExtras {
@@ -39,6 +45,21 @@ export interface IterateSSEExtras {
   images?: string[];
   selected_element?: string | null;
   preset?: string | null;
+  project_id?: number | null;
+  section_id?: string | null;
+  design_system?: unknown;
+  auto_qa?: boolean | null;
+  use_browser?: boolean | null;
+  structured?: boolean | null;
+}
+
+export interface SiteSSEExtras {
+  session_id?: string | null;
+  model?: string | null;
+  preset?: string | null;
+  project_id?: number | null;
+  design_system?: unknown;
+  auto_qa?: boolean | null;
 }
 
 const INACTIVITY_TIMEOUT_MS = 120_000;
@@ -239,6 +260,33 @@ export function connectIterateSSE(
       history: history.slice(-10),
       ...(extras ?? {}),
     },
+    options,
+  );
+}
+
+export function connectSiteSSE(
+  prompt: string,
+  options: SSEOptions,
+  extras?: SiteSSEExtras,
+): Promise<void> {
+  return connectSSE(`${BASE_URL}/api/generate-site`, { prompt, ...(extras ?? {}) }, options);
+}
+
+export function connectSectionSSE(
+  code: string,
+  sectionId: string,
+  instruction: string,
+  options: SSEOptions,
+  extras?: {
+    model?: string | null;
+    preset?: string | null;
+    design_system?: unknown;
+    session_id?: string | null;
+  },
+): Promise<void> {
+  return connectSSE(
+    `${BASE_URL}/api/sections/regenerate`,
+    { code, section_id: sectionId, instruction, ...(extras ?? {}) },
     options,
   );
 }

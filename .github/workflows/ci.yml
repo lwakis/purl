@@ -58,6 +58,7 @@ jobs:
       - run: npm ci
       - run: npx vitest run --coverage
       - run: npm run build
+      - run: npm run lint
       # Dependency audit: reports findings in the log, never blocks the merge.
       - name: npm audit (non-blocking)
         run: npm audit --audit-level=high
@@ -75,6 +76,23 @@ jobs:
           files: frontend/coverage/lcov.info
           flags: frontend
           fail_ci_if_error: false
+
+  export-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+          cache-suffix: export-build
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Install backend deps
+        run: uv sync --project backend
+      - name: Build every framework export
+        run: uv run --project backend python backend/evals/verify_exports.py
 
   e2e:
     runs-on: ubuntu-latest

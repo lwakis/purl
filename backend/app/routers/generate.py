@@ -1,29 +1,68 @@
-"""API endpoints for design generation and iteration via SSE streaming."""
+"""API endpoints for design generation, iteration, QA and design-system tools."""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from collections.abc import AsyncGenerator
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app.config import settings
-from app.models import GenerateRequest, IterateRequest, PresetListResponse
+from app.database import Project, ProjectPage, async_session_factory
+from app.models import (
+    CustomPresetCreate,
+    DesignSystemExtractRequest,
+    DiffRequest,
+    GenerateRequest,
+    ImportUrlRequest,
+    IterateRequest,
+    PatchRequest,
+    PresetListResponse,
+    QaRequest,
+    SectionRegenerateRequest,
+    SiteGenerateRequest,
+)
 from app.presets import presets_payload
 from app.services.cache_service import cache
+from app.services.custom_presets import (
+    create_custom_preset,
+    delete_custom_preset,
+    list_custom_presets,
+    load_custom_presets,
+)
+from app.services.design_system_service import (
+    UrlExtractionError,
+    design_system_prompt_block,
+    extract_from_html,
+    extract_from_url,
+)
 from app.services.llm_service import (
     _stream_llm,
     generate,
     iterate_stream,
     resolve_provider,
 )
+from app.services.pipeline_service import (
+    generate_site_stream,
+    generate_structured,
+    import_from_url,
+    iterate_structured,
+    regenerate_section_stream,
+)
+from app.services.prompt_service import build_system_prompt
 from app.services.provider_catalog import list_providers
+from app.services.qa_service import run_qa
 from app.services.rate_limiter import rate_limiter
+from app.services.section_service import patch_element, semantic_diff
 from app.services.token_usage import usage_store
+from app.utils import client_ip_from_request
+from app.versioning import cache_version
 
 logger = logging.getLogger(__name__)
 
@@ -61,8 +100,30 @@ async def api_models():
 
 @router.get('/presets', response_model=PresetListResponse)
 async def api_presets():
-    """List curated style presets (metadata only; fragments stay server-side)."""
+    """List curated + custom style presets (metadata only; fragments stay private)."""
+    await load_custom_presets()
     return {'presets': presets_payload()}
+
+
+@router.get('/presets/custom')
+async def api_custom_presets():
+    """List user-defined presets including their style fragments."""
+    return {'presets': await list_custom_presets()}
+
+
+@router.post('/presets/custom', status_code=201)
+async def api_create_custom_preset(req: CustomPresetCreate):
+    """Create a user-defined style preset."""
+    return await create_custom_preset(req.name, req.description, req.swatch, req.fragment)
+
+
+@router.delete('/presets/custom/{slug}', status_code=204)
+async def api_delete_custom_preset(slug: str):
+    """Delete a user-defined style preset."""
+    deleted = await delete_custom_preset(slug)
+    if not deleted:
+        raise HTTPException(status_code=404, detail='Preset not found')
+    return Response(status_code=204)
 
 
 @router.get('/usage')
@@ -80,8 +141,7 @@ async def api_usage(session_id: str):
 
 def _get_rate_limit_key(request: Request) -> tuple[str, int]:
     """Determine rate-limit bucket and limit for a request."""
-    client_ip = request.client.host if request.client else 'unknown'
-    return client_ip, settings.rate_limit_per_hour
+    return client_ip_from_request(request), settings.rate_limit_per_hour
 
 
 async def _stream_events(
@@ -178,6 +238,144 @@ async def api_models_test(req: ModelTestRequest, request: Request):
     return ModelTestResponse(ok=True, reason='ok', provider=provider.name, model=provider.model)
 
 
+# ── Project persistence helpers ──────────────────────────────────────────────
+
+
+def _safe_json(value: str | None) -> dict | None:
+    if not value:
+        return None
+    try:
+        parsed = json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+async def _load_project_design_system(project_id: int | None) -> dict | None:
+    if not project_id:
+        return None
+    try:
+        async with async_session_factory() as session:
+            project = await session.get(Project, project_id)
+            if project is not None and project.design_system:
+                return _safe_json(project.design_system)
+    except Exception as exc:  # noqa: BLE001 — DB failure must not break generation
+        logger.warning('Could not load project design system: %s', exc)
+    return None
+
+
+async def _persist_project_result(
+    project_id: int | None,
+    *,
+    html: str | None = None,
+    design_system: dict | None = None,
+    qa_report: dict | None = None,
+    site_plan: dict | None = None,
+    pages: list[dict] | None = None,
+) -> None:
+    """Persist generation artefacts onto the project (best-effort)."""
+    if not project_id:
+        return
+    try:
+        async with async_session_factory() as session:
+            project = await session.get(Project, project_id)
+            if project is None:
+                return
+            if html is not None:
+                project.current_code = html
+            if design_system is not None:
+                existing = _safe_json(project.design_system)
+                if not (existing and existing.get('locked')):
+                    project.design_system = json.dumps(design_system, ensure_ascii=False)
+            if qa_report is not None:
+                project.qa_report = json.dumps(qa_report, ensure_ascii=False)
+            if site_plan is not None:
+                project.site_plan = json.dumps(site_plan, ensure_ascii=False)
+            if pages:
+                rows = (
+                    (
+                        await session.execute(
+                            select(ProjectPage).where(ProjectPage.project_id == project_id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                by_slug = {row.slug: row for row in rows}
+                seen_slugs: set[str] = set()
+                for index, page in enumerate(pages):
+                    slug = str(page.get('slug') or f'page-{index + 1}')
+                    if slug in seen_slugs:
+                        continue
+                    seen_slugs.add(slug)
+                    row = by_slug.get(slug)
+                    if row is None:
+                        row = ProjectPage(
+                            project_id=project_id,
+                            slug=slug,
+                            title=str(page.get('title') or slug),
+                            html=str(page.get('html') or ''),
+                            order=index,
+                            is_home=index == 0,
+                        )
+                        session.add(row)
+                    else:
+                        row.title = str(page.get('title') or row.title)
+                        row.html = str(page.get('html') or row.html or '')
+                        row.order = index
+                        row.is_home = index == 0
+                if html is None and pages:
+                    project.current_code = str(pages[0].get('html') or project.current_code or '')
+            await session.commit()
+    except Exception as exc:  # noqa: BLE001 — persistence is best-effort
+        logger.warning('Could not persist project result: %s', exc)
+
+
+def _cache_version_for(design_system: dict | None, structured: bool) -> str:
+    version = cache_version()
+    if design_system:
+        digest = hashlib.sha256(
+            json.dumps(design_system, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()[:12]
+        version += f':ds-{digest}'
+    if not structured:
+        version += ':legacy'
+    return version
+
+
+async def _relay_events(
+    generator: AsyncGenerator[str],
+    request: Request,
+    collected: dict,
+) -> AsyncGenerator[bytes]:
+    """Relay SSE events, recording key payloads for persistence/caching."""
+    async for event in _stream_events(generator, request):
+        line = event if event.endswith('\n') else event + '\n'
+        yield line.encode()
+        if not event.startswith('data: '):
+            continue
+        try:
+            payload = json.loads(event[6:])
+        except (json.JSONDecodeError, IndexError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        event_type = payload.get('type')
+        if event_type == 'complete':
+            collected['html'] = payload.get('content', '')
+        elif event_type == 'design_system':
+            collected['design_system'] = _safe_json(payload.get('content'))
+        elif event_type == 'qa':
+            collected['qa'] = _safe_json(payload.get('content'))
+        elif event_type == 'site_plan':
+            collected['site_plan'] = _safe_json(payload.get('content'))
+        elif event_type == 'site_complete':
+            collected['site'] = _safe_json(payload.get('content'))
+
+
+# ── Generation endpoints ─────────────────────────────────────────────────────
+
+
 @router.post('/generate')
 async def api_generate(
     req: GenerateRequest,
@@ -185,18 +383,25 @@ async def api_generate(
 ):
     """Generate a new design from a text prompt.
 
-    Returns an SSE stream with events: analysis, design, code, complete.
+    Returns an SSE stream with events: analysis, design, spec, design_system,
+    code, qa, complete (plus plan/repair when applicable).
     """
     rate_key, limit = _get_rate_limit_key(request)
     result = rate_limiter.check(rate_key, limit)
     if not result.allowed:
         return _rate_limit_error(int(result.reset_time))
 
+    design_system = req.design_system or await _load_project_design_system(req.project_id)
+    structured = settings.structured_pipeline if req.structured is None else req.structured
+    version = _cache_version_for(design_system, structured)
+
     # Check cache — skipped entirely when images are present (data URLs are huge)
     if not req.images:
-        preset_key = req.preset or ''
-        cached_html = await cache.aget_cached(req.prompt, req.model, req.plan, preset_key)
+        cached_html = await cache.aget_cached(
+            req.prompt, req.model, req.plan, req.preset or '', version
+        )
         if cached_html is not None:
+            await _persist_project_result(req.project_id, html=cached_html)
 
             async def _cached() -> AsyncGenerator[bytes]:
                 yield f'data: {json.dumps({"type": "analysis", "content": "load_from_cache"}, ensure_ascii=False)}\n\n'.encode()
@@ -205,64 +410,113 @@ async def api_generate(
             return _build_sse_response(_cached())
 
     async def _generate_sse() -> AsyncGenerator[bytes]:
-        collected_html: str | None = None
-        async for event in _stream_events(
-            generate(
+        collected: dict = {}
+        if structured:
+            generator = generate_structured(
                 req.prompt,
                 model=req.model,
                 plan=req.plan,
                 images=req.images,
                 session_id=req.session_id,
                 preset=req.preset,
-            ),
-            request,
-        ):
-            line = event if event.endswith('\n') else event + '\n'
-            yield line.encode()
-
-            if event.startswith('data: '):
-                try:
-                    payload = json.loads(event[6:])
-                    if payload.get('type') == 'complete':
-                        collected_html = payload.get('content', '')
-                except (json.JSONDecodeError, IndexError):
-                    pass
-
-        if collected_html and not req.images:
-            await cache.aset_cache(
-                req.prompt, collected_html, req.model, req.plan, req.preset or ''
+                design_system=design_system,
+                auto_qa=req.auto_qa,
+                use_browser=req.use_browser,
+                use_vision=req.use_vision,
             )
+        else:
+            generator = generate(
+                req.prompt,
+                model=req.model,
+                plan=req.plan,
+                images=req.images,
+                session_id=req.session_id,
+                preset=req.preset,
+                system_extra=design_system_prompt_block(design_system),
+            )
+        async for chunk in _relay_events(generator, request, collected):
+            yield chunk
+
+        if collected.get('html') and not req.images:
+            await cache.aset_cache(
+                req.prompt,
+                collected['html'],
+                req.model,
+                req.plan,
+                req.preset or '',
+                version=version,
+            )
+        await _persist_project_result(
+            req.project_id,
+            html=collected.get('html'),
+            design_system=collected.get('design_system') or design_system,
+            qa_report=collected.get('qa'),
+        )
 
     return _build_sse_response(_generate_sse())
 
 
-@router.post('/iterate')
-async def api_iterate(
-    req: IterateRequest,
-    request: Request,
-):
-    """Iterate on an existing design.
-
-    Accepts the current code plus a text message describing the change,
-    and returns an SSE stream with the updated HTML.
-    """
-    from app.services.prompt_service import build_system_prompt
-
+@router.post('/generate-site')
+async def api_generate_site(req: SiteGenerateRequest, request: Request):
+    """Generate a multi-page website sharing one design system and navigation."""
     rate_key, limit = _get_rate_limit_key(request)
     result = rate_limiter.check(rate_key, limit)
     if not result.allowed:
         return _rate_limit_error(int(result.reset_time))
 
-    system_prompt = build_system_prompt(plan=req.plan, preset=req.preset)
+    design_system = req.design_system or await _load_project_design_system(req.project_id)
 
-    history_dicts: list[dict[str, str]] = [
-        {'role': m.role, 'content': m.content} for m in req.history
-    ]
+    async def _site_sse() -> AsyncGenerator[bytes]:
+        collected: dict = {}
+        generator = generate_site_stream(
+            req.prompt,
+            model=req.model,
+            preset=req.preset,
+            design_system=design_system,
+            session_id=req.session_id,
+            auto_qa=req.auto_qa,
+        )
+        async for chunk in _relay_events(generator, request, collected):
+            yield chunk
+        site = collected.get('site') or {}
+        pages = site.get('pages') if isinstance(site, dict) else None
+        await _persist_project_result(
+            req.project_id,
+            html=collected.get('html'),
+            design_system=collected.get('design_system') or design_system,
+            site_plan=collected.get('site_plan')
+            or (site.get('site_plan') if isinstance(site, dict) else None),
+            pages=pages if isinstance(pages, list) else None,
+        )
+
+    return _build_sse_response(_site_sse())
+
+
+async def _iterate_response(req: IterateRequest, request: Request) -> StreamingResponse:
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+
+    design_system = req.design_system or await _load_project_design_system(req.project_id)
+    structured = settings.structured_pipeline if req.structured is None else req.structured
+    history_dicts = [{'role': message.role, 'content': message.content} for message in req.history]
 
     async def _iterate_sse() -> AsyncGenerator[bytes]:
-        async for event in _stream_events(
-            iterate_stream(
-                system_prompt,
+        collected: dict = {}
+        if req.section_id:
+            generator = regenerate_section_stream(
+                req.current_code,
+                req.section_id,
+                req.message,
+                model=req.model,
+                preset=req.preset,
+                design_system=design_system,
+                session_id=req.session_id,
+            )
+        elif structured:
+            generator = iterate_structured(
+                build_system_prompt(plan=False, preset=req.preset),
                 history_dicts,
                 req.current_code,
                 req.message,
@@ -271,10 +525,130 @@ async def api_iterate(
                 images=req.images,
                 selected_element=req.selected_element,
                 session_id=req.session_id,
-            ),
-            request,
-        ):
-            line = event if event.endswith('\n') else event + '\n'
-            yield line.encode()
+                preset=req.preset,
+                design_system=design_system,
+                auto_qa=req.auto_qa,
+                use_browser=req.use_browser,
+            )
+        else:
+            generator = iterate_stream(
+                build_system_prompt(plan=req.plan, preset=req.preset),
+                history_dicts,
+                req.current_code,
+                req.message,
+                model=req.model,
+                plan=req.plan,
+                images=req.images,
+                selected_element=req.selected_element,
+                session_id=req.session_id,
+                system_extra=design_system_prompt_block(design_system),
+            )
+        async for chunk in _relay_events(generator, request, collected):
+            yield chunk
+        await _persist_project_result(
+            req.project_id,
+            html=collected.get('html'),
+            design_system=collected.get('design_system') or design_system,
+            qa_report=collected.get('qa'),
+        )
 
     return _build_sse_response(_iterate_sse())
+
+
+@router.post('/iterate')
+async def api_iterate(req: IterateRequest, request: Request):
+    """Iterate on an existing design (or regenerate a single section)."""
+    return await _iterate_response(req, request)
+
+
+@router.post('/sections/regenerate')
+async def api_regenerate_section(req: SectionRegenerateRequest, request: Request):
+    """Regenerate one section and splice it back into the page."""
+    iterate_req = IterateRequest(
+        session_id=req.session_id,
+        message=req.instruction,
+        current_code=req.code,
+        model=req.model,
+        preset=req.preset,
+        section_id=req.section_id,
+        design_system=req.design_system,
+    )
+    return await _iterate_response(iterate_req, request)
+
+
+@router.post('/patch')
+async def api_patch(req: PatchRequest, request: Request):
+    """Apply deterministic element edits (text, attributes, inline styles)."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    try:
+        patched = patch_element(req.code, req.selector, req.changes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {'code': patched}
+
+
+@router.post('/diff')
+async def api_diff(req: DiffRequest, request: Request):
+    """Compare two pages section by section (semantic diff)."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    return semantic_diff(req.old_code, req.new_code)
+
+
+@router.post('/qa')
+async def api_qa(req: QaRequest, request: Request):
+    """Run automated design QA on a page and return the report."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    report = await run_qa(
+        req.code,
+        design_system=req.design_system,
+        model=req.model,
+        use_browser=req.use_browser,
+        use_vision=req.use_vision,
+        screenshots=req.screenshots,
+    )
+    return report
+
+
+@router.post('/design-system/extract')
+async def api_extract_design_system(req: DesignSystemExtractRequest, request: Request):
+    """Extract a design system from a URL or an HTML document."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    if req.url:
+        try:
+            extracted = await extract_from_url(req.url)
+        except UrlExtractionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from None
+        return {'design_system': extracted['design_system'], 'meta': extracted['meta']}
+    if req.code:
+        return {
+            'design_system': extract_from_html(
+                req.code, name=req.name or 'Extracted', source='code'
+            ),
+            'meta': {},
+        }
+    raise HTTPException(status_code=422, detail='Provide url or code')
+
+
+@router.post('/import/url')
+async def api_import_url(req: ImportUrlRequest, request: Request):
+    """Fetch a URL and return a redesign brief plus its extracted design system."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    try:
+        return await import_from_url(req.url)
+    except UrlExtractionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Literal
 
@@ -46,8 +47,139 @@ class GenerateRequest(BaseModel):
     images: list[str] = Field(
         default_factory=list, description='Base64 data URLs for multimodal input'
     )
+    project_id: int | None = Field(None, description='Project to attach the result to')
+    design_system: dict | None = Field(None, description='Design-system tokens to apply')
+    auto_qa: bool | None = Field(None, description='Run automated QA after generation')
+    use_browser: bool | None = Field(None, description='Use headless browser QA checks')
+    use_vision: bool | None = Field(None, description='Use vision critique on the screenshot')
+    structured: bool | None = Field(None, description='Use the structured spec/QA pipeline')
 
     _check_images = field_validator('images')(validate_images)
+
+
+class SiteGenerateRequest(BaseModel):
+    prompt: str = Field(..., max_length=2000)
+    session_id: str | None = None
+    model: str | None = None
+    preset: str | None = Field(None, max_length=32)
+    project_id: int | None = None
+    design_system: dict | None = None
+    auto_qa: bool | None = None
+
+
+class SectionRegenerateRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    section_id: str = Field(..., min_length=1, max_length=80)
+    instruction: str = Field(..., min_length=1, max_length=2000)
+    model: str | None = None
+    preset: str | None = Field(None, max_length=32)
+    design_system: dict | None = None
+    session_id: str | None = None
+
+
+class PatchRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    selector: str = Field(..., min_length=1, max_length=300)
+    changes: dict = Field(default_factory=dict)
+
+
+class QaRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    design_system: dict | None = None
+    model: str | None = None
+    use_browser: bool | None = None
+    use_vision: bool | None = None
+    screenshots: bool = False
+
+
+class DesignSystemExtractRequest(BaseModel):
+    url: str | None = Field(None, max_length=2000)
+    code: str | None = Field(None, max_length=200_000)
+    name: str | None = Field(None, max_length=120)
+
+
+class DesignSystemUpdate(BaseModel):
+    design_system: dict
+
+
+class ImportUrlRequest(BaseModel):
+    url: str = Field(..., min_length=4, max_length=2000)
+
+
+class ExportRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    format: str = Field('react', max_length=32)
+    model: str | None = None
+    design_system: dict | None = None
+    project_id: int | None = None
+    verify_build: bool = False
+
+
+class DiffRequest(BaseModel):
+    old_code: str = Field('', max_length=200_000)
+    new_code: str = Field('', max_length=200_000)
+
+
+class ShareCreateRequest(BaseModel):
+    page_slug: str | None = Field(None, max_length=80)
+    expires_in_hours: int | None = Field(None, ge=1, le=24 * 365)
+
+
+class DeployRequest(BaseModel):
+    provider: Literal['netlify', 'github_pages'] = 'netlify'
+    page_slug: str | None = Field(None, max_length=80)
+    site_id: str | None = Field(None, max_length=120)
+    repo: str | None = Field(None, max_length=200)
+    all_pages: bool = False
+
+
+class TemplateUseRequest(BaseModel):
+    session_id: str | None = None
+    name: str | None = Field(None, max_length=120)
+
+
+class CustomPresetCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field('', max_length=300)
+    swatch: list[str] = Field(default_factory=list, max_length=3)
+    fragment: str = Field(..., min_length=10, max_length=4000)
+
+
+class ChatMessageCreate(BaseModel):
+    role: Literal['user', 'assistant']
+    content: str = Field(..., min_length=1, max_length=20_000)
+
+
+_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
+
+
+def validate_page_slug(value: str | None) -> str | None:
+    if value is None:
+        return value
+    cleaned = value.strip()
+    if not _SLUG_RE.fullmatch(cleaned):
+        raise ValueError('Slug must contain lowercase letters, digits and hyphens')
+    return cleaned
+
+
+class PageCreate(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=80)
+    title: str = Field('Page', max_length=255)
+    html: str = ''
+    order: int = 0
+    is_home: bool = False
+
+    _check_slug = field_validator('slug')(validate_page_slug)
+
+
+class PageUpdate(BaseModel):
+    slug: str | None = Field(None, min_length=1, max_length=80)
+    title: str | None = Field(None, max_length=255)
+    html: str | None = None
+    order: int | None = None
+    is_home: bool | None = None
+
+    _check_slug = field_validator('slug')(validate_page_slug)
 
 
 class EnhancePromptRequest(BaseModel):
@@ -77,6 +209,12 @@ class IterateRequest(BaseModel):
     selected_element: str | None = Field(
         None, description='Element the user clicked for iteration context'
     )
+    project_id: int | None = Field(None, description='Project the iteration belongs to')
+    section_id: str | None = Field(None, max_length=80, description='Regenerate only this section')
+    design_system: dict | None = Field(None, description='Design-system tokens to apply')
+    auto_qa: bool | None = Field(None, description='Run automated QA after iteration')
+    use_browser: bool | None = Field(None, description='Use headless browser QA checks')
+    structured: bool | None = Field(None, description='Use the structured pipeline')
 
     _check_images = field_validator('images')(validate_images)
 
@@ -117,6 +255,9 @@ class ProjectResponse(BaseModel):
     current_code: str | None = None
     session_id: str | None = None
     preset: str | None = None
+    design_system: dict | None = None
+    qa_report: dict | None = None
+    site_plan: dict | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -153,6 +294,9 @@ class ProjectCreate(BaseModel):
     current_code: str | None = None
     session_id: str | None = None
     preset: str | None = Field(None, max_length=32, description='Style preset id')
+    design_system: dict | None = None
+    qa_report: dict | None = None
+    site_plan: dict | None = None
 
 
 class ProjectUpdate(BaseModel):
@@ -160,6 +304,9 @@ class ProjectUpdate(BaseModel):
     prompt: str | None = None
     current_code: str | None = None
     preset: str | None = Field(None, max_length=32, description='Style preset id')
+    design_system: dict | None = None
+    qa_report: dict | None = None
+    site_plan: dict | None = None
 
 
 class ProjectVersionCreate(BaseModel):

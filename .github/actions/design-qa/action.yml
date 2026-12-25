@@ -1,0 +1,78 @@
+name: Purl Design QA
+description: Run automated design QA (static checks + Playwright/axe) on generated HTML files.
+inputs:
+  path:
+    description: HTML file or directory to check
+    required: true
+    default: .
+  fail-on:
+    description: Fail on "error", "warning" or "none"
+    required: false
+    default: error
+  report-dir:
+    description: Directory for JSON QA reports
+    required: false
+    default: qa-reports
+  browser:
+    description: Run headless Chromium checks (overflow, axe, tap targets, performance, links, fonts)
+    required: false
+    default: 'true'
+  baseline:
+    description: Directory with desktop.png/mobile.png baselines for visual regression
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v5
+    - name: Install backend dependencies
+      shell: bash
+      run: uv sync --project "${{ github.action_path }}/../../../backend"
+    - name: Install browser QA dependencies
+      if: inputs.browser == 'true'
+      shell: bash
+      run: |
+        ROOT="${{ github.action_path }}/../../.."
+        npm ci --prefix "$ROOT/frontend"
+        cd "$ROOT/frontend"
+        npx playwright install --with-deps chromium
+    - name: Run design QA
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        REPORT_DIR: ${{ inputs.report-dir }}
+        USE_BROWSER: ${{ inputs.browser }}
+        BASELINE: ${{ inputs.baseline }}
+      run: |
+        ROOT="${{ github.action_path }}/../../.."
+        mkdir -p "$REPORT_DIR"
+        mapfile -t FILES < <(find "$INPUT_PATH" -type f -name '*.html' | sort)
+        if [ "${#FILES[@]}" -eq 0 ]; then
+          echo "No HTML files found under $INPUT_PATH"
+          exit 0
+        fi
+        STATUS=0
+        for file in "${FILES[@]}"; do
+          name="$(echo "$file" | tr '/ ' '__')"
+          args=(qa "$file" --fail-on "$FAIL_ON" --report "$REPORT_DIR/${name}.json")
+          if [ "$USE_BROWSER" != "true" ]; then
+            args+=(--no-browser)
+          elif [ -n "$BASELINE" ]; then
+            args+=(--baseline "$BASELINE")
+          fi
+          uv run --project "$ROOT/backend" purl "${args[@]}" || STATUS=$?
+        done
+        exit "$STATUS"
+    - name: Upload QA reports
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: purl-qa-reports
+        path: ${{ inputs.report-dir }}
+        if-no-files-found: ignore

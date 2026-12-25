@@ -2,11 +2,21 @@ import type {
   InstanceInfo,
   Project,
   ProjectVersion,
+  ProjectPage,
   PresetInfo,
+  CustomPreset,
   ProviderInfo,
   ProviderTestResult,
   TokenUsage,
   PaginatedProjects,
+  DesignSystem,
+  QaReport,
+  TemplateInfo,
+  ShareLink,
+  Deployment,
+  ExportFormat,
+  ChatMessage,
+  SitePlan,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -17,11 +27,12 @@ export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   let response: Response;
+  const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       ...options,
       headers: {
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...instanceAuthHeaders(),
         ...(options?.headers as Record<string, string> | undefined),
       },
@@ -50,7 +61,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new Error(detail || t('errors.serverError', { status: response.status }));
   }
 
-  return response.json();
+  if (response.status === 204) return undefined as T;
+  const raw = await response.text();
+  if (!raw) return undefined as T;
+  return JSON.parse(raw) as T;
 }
 
 export async function getInstanceInfo(token?: string): Promise<InstanceInfo> {
@@ -80,6 +94,9 @@ export async function createProject(data: {
   current_code: string;
   session_id: string;
   preset?: string | null;
+  design_system?: DesignSystem | null;
+  qa_report?: QaReport | null;
+  site_plan?: SitePlan | null;
 }): Promise<Project> {
   return request<Project>('/api/projects', {
     method: 'POST',
@@ -221,4 +238,285 @@ export async function getUsage(sessionId: string): Promise<TokenUsage | null> {
     output: data.output ?? 0,
     total: data.total ?? (data.input ?? 0) + (data.output ?? 0),
   };
+}
+
+// ── Chat messages ────────────────────────────────────────────────────────────
+
+export async function getMessages(projectId: number): Promise<ChatMessage[]> {
+  return request<ChatMessage[]>(`/api/projects/${projectId}/messages`);
+}
+
+export async function createMessage(
+  projectId: number,
+  role: 'user' | 'assistant',
+  content: string,
+): Promise<ChatMessage> {
+  return request<ChatMessage>(`/api/projects/${projectId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ role, content }),
+  });
+}
+
+export async function clearMessages(projectId: number): Promise<void> {
+  await request<void>(`/api/projects/${projectId}/messages`, { method: 'DELETE' });
+}
+
+// ── Pages ────────────────────────────────────────────────────────────────────
+
+export async function getPages(projectId: number): Promise<ProjectPage[]> {
+  return request<ProjectPage[]>(`/api/projects/${projectId}/pages`);
+}
+
+export async function createPage(
+  projectId: number,
+  data: { slug: string; title: string; html?: string; order?: number; is_home?: boolean },
+): Promise<ProjectPage> {
+  return request<ProjectPage>(`/api/projects/${projectId}/pages`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updatePage(
+  projectId: number,
+  pageId: number,
+  data: Partial<Pick<ProjectPage, 'slug' | 'title' | 'html' | 'order' | 'is_home'>>,
+): Promise<ProjectPage> {
+  return request<ProjectPage>(`/api/projects/${projectId}/pages/${pageId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deletePage(projectId: number, pageId: number): Promise<void> {
+  await request<void>(`/api/projects/${projectId}/pages/${pageId}`, { method: 'DELETE' });
+}
+
+// ── Templates ────────────────────────────────────────────────────────────────
+
+export async function getTemplates(): Promise<TemplateInfo[]> {
+  const data = await request<{ templates: TemplateInfo[] }>('/api/templates');
+  return data.templates;
+}
+
+export async function getTemplate(slug: string): Promise<TemplateInfo> {
+  return request<TemplateInfo>(`/api/templates/${encodeURIComponent(slug)}`);
+}
+
+export async function useTemplate(
+  slug: string,
+  sessionId?: string | null,
+  name?: string,
+): Promise<Project> {
+  return request<Project>(`/api/templates/${encodeURIComponent(slug)}/use`, {
+    method: 'POST',
+    body: JSON.stringify({ session_id: sessionId ?? null, name: name ?? null }),
+  });
+}
+
+// ── Custom presets ───────────────────────────────────────────────────────────
+
+export async function getCustomPresets(): Promise<CustomPreset[]> {
+  const data = await request<{ presets: CustomPreset[] }>('/api/presets/custom');
+  return data.presets;
+}
+
+export async function createCustomPreset(data: {
+  name: string;
+  description: string;
+  swatch: string[];
+  fragment: string;
+}): Promise<CustomPreset> {
+  return request<CustomPreset>('/api/presets/custom', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteCustomPreset(slug: string): Promise<void> {
+  await request<void>(`/api/presets/custom/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+// ── Design system ────────────────────────────────────────────────────────────
+
+export async function getDesignSystem(projectId: number): Promise<DesignSystem | null> {
+  const data = await request<{ design_system: DesignSystem | null }>(
+    `/api/projects/${projectId}/design-system`,
+  );
+  return data.design_system;
+}
+
+export async function updateDesignSystem(
+  projectId: number,
+  designSystem: DesignSystem,
+): Promise<DesignSystem> {
+  const data = await request<{ design_system: DesignSystem }>(
+    `/api/projects/${projectId}/design-system`,
+    { method: 'PUT', body: JSON.stringify({ design_system: designSystem }) },
+  );
+  return data.design_system;
+}
+
+export async function extractDesignSystem(
+  projectId: number,
+  payload: { url?: string; code?: string; name?: string },
+): Promise<{ design_system: DesignSystem; meta: Record<string, unknown> }> {
+  return request<{ design_system: DesignSystem; meta: Record<string, unknown> }>(
+    `/api/projects/${projectId}/design-system/extract`,
+    { method: 'POST', body: JSON.stringify(payload) },
+  );
+}
+
+async function requestBlob(
+  path: string,
+  options?: RequestInit,
+): Promise<{ blob: Blob; response: Response }> {
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...instanceAuthHeaders(),
+        ...(options?.headers as Record<string, string> | undefined),
+      },
+    });
+  } catch {
+    throw new Error(t('errors.network'));
+  }
+  if (response.status === 401) {
+    notifyUnauthorized();
+    throw new Error(t('errors.unauthorized'));
+  }
+  if (!response.ok) {
+    const raw = await response.text().catch(() => '');
+    if (response.status === 429) throw new Error(t('errors.rateLimit'));
+    let detail = '';
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.detail === 'string') detail = parsed.detail;
+    } catch {
+      // ignore
+    }
+    throw new Error(detail || t('errors.serverError', { status: response.status }));
+  }
+  return { blob: await response.blob(), response };
+}
+
+export async function exportDesignSystem(projectId: number, format: string): Promise<Blob> {
+  const { blob } = await requestBlob(
+    `/api/projects/${projectId}/design-system/export?format=${encodeURIComponent(format)}`,
+  );
+  return blob;
+}
+
+// ── QA / patch ───────────────────────────────────────────────────────────────
+
+export async function runQa(
+  code: string,
+  options?: {
+    design_system?: DesignSystem | null;
+    model?: string | null;
+    use_browser?: boolean;
+    use_vision?: boolean;
+    screenshots?: boolean;
+  },
+): Promise<QaReport> {
+  return request<QaReport>('/api/qa', {
+    method: 'POST',
+    body: JSON.stringify({ code, ...(options ?? {}) }),
+  });
+}
+
+export async function patchElement(
+  code: string,
+  selector: string,
+  changes: Record<string, unknown>,
+): Promise<string> {
+  const data = await request<{ code: string }>('/api/patch', {
+    method: 'POST',
+    body: JSON.stringify({ code, selector, changes }),
+  });
+  return data.code;
+}
+
+// ── Exports / project archive ────────────────────────────────────────────────
+
+export async function exportProjectArchive(
+  code: string,
+  format: ExportFormat,
+  designSystem?: DesignSystem | null,
+  model?: string | null,
+): Promise<{ blob: Blob; verified: boolean }> {
+  const { blob, response } = await requestBlob('/api/export', {
+    method: 'POST',
+    body: JSON.stringify({
+      code,
+      format,
+      design_system: designSystem ?? null,
+      model: model ?? null,
+    }),
+  });
+  return { blob, verified: response.headers.get('X-Purl-Build-Verified') !== 'false' };
+}
+
+export async function exportProjectZip(projectId: number): Promise<Blob> {
+  const { blob } = await requestBlob(`/api/projects/${projectId}/export`);
+  return blob;
+}
+
+export async function importProjectZip(file: File, sessionId?: string | null): Promise<Project> {
+  const form = new FormData();
+  form.append('file', file);
+  const query = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : '';
+  return request<Project>(`/api/projects/import${query}`, { method: 'POST', body: form });
+}
+
+// ── Share / deploy / URL import ──────────────────────────────────────────────
+
+export async function createShare(
+  projectId: number,
+  options?: { page_slug?: string | null; expires_in_hours?: number | null },
+): Promise<ShareLink> {
+  return request<ShareLink>(`/api/projects/${projectId}/share`, {
+    method: 'POST',
+    body: JSON.stringify(options ?? {}),
+  });
+}
+
+export async function listShares(projectId: number): Promise<ShareLink[]> {
+  return request<ShareLink[]>(`/api/projects/${projectId}/shares`);
+}
+
+export async function deleteShare(shareId: number): Promise<void> {
+  await request<void>(`/api/share/${shareId}`, { method: 'DELETE' });
+}
+
+export async function deployProject(
+  projectId: number,
+  options: {
+    provider: 'netlify' | 'github_pages';
+    page_slug?: string | null;
+    site_id?: string | null;
+    repo?: string | null;
+    all_pages?: boolean;
+  },
+): Promise<{ url: string; provider: string; [key: string]: unknown }> {
+  return request<{ url: string; provider: string; [key: string]: unknown }>(
+    `/api/projects/${projectId}/deploy`,
+    { method: 'POST', body: JSON.stringify(options) },
+  );
+}
+
+export async function listDeployments(projectId: number): Promise<Deployment[]> {
+  return request<Deployment[]>(`/api/projects/${projectId}/deployments`);
+}
+
+export async function importUrl(url: string): Promise<{
+  url: string;
+  design_system: DesignSystem;
+  prompt: string;
+  meta: Record<string, unknown>;
+}> {
+  return request('/api/import/url', { method: 'POST', body: JSON.stringify({ url }) });
 }

@@ -159,11 +159,29 @@ PRESETS: tuple[Preset, ...] = (
 PRESET_BY_ID: dict[str, Preset] = {preset.id: preset for preset in PRESETS}
 
 
+def _custom_preset(preset_id: str | None) -> Preset | None:
+    """Return a user-defined preset from the in-memory cache, if loaded."""
+    if not preset_id:
+        return None
+    from app.services.custom_presets import get_cached_custom_preset
+
+    raw = get_cached_custom_preset(preset_id)
+    if raw is None:
+        return None
+    return Preset(
+        id=raw['id'],
+        name={'ru': raw['name'], 'en': raw['name']},
+        description={'ru': raw['description'], 'en': raw['description']},
+        swatch=tuple(raw['swatch']),
+        fragment=raw['fragment'],
+    )
+
+
 def get_preset(preset_id: str | None) -> Preset | None:
     """Return the preset for *preset_id*, or ``None`` for Auto/unknown ids."""
     if not preset_id:
         return None
-    return PRESET_BY_ID.get(preset_id)
+    return PRESET_BY_ID.get(preset_id) or _custom_preset(preset_id)
 
 
 def preset_fragment(preset_id: str | None) -> str:
@@ -174,7 +192,7 @@ def preset_fragment(preset_id: str | None) -> str:
 
 def presets_payload() -> list[dict]:
     """Return preset metadata only (never the internal fragment text)."""
-    return [
+    payload = [
         {
             'id': preset.id,
             'name': dict(preset.name),
@@ -183,3 +201,16 @@ def presets_payload() -> list[dict]:
         }
         for preset in PRESETS
     ]
+    from app.services.custom_presets import _cache
+
+    if _cache:
+        for raw in _cache.values():
+            payload.append(
+                {
+                    'id': raw['id'],
+                    'name': {'ru': raw['name'], 'en': raw['name']},
+                    'description': {'ru': raw['description'], 'en': raw['description']},
+                    'swatch': list(raw['swatch']),
+                }
+            )
+    return payload

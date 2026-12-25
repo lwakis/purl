@@ -43,6 +43,12 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
 
+# ── Eval / QA artifacts ───────────────────────────────────────────────────────
+eval-results.json
+eval-report.md
+qa-reports/
+purl-site/
+
 # ── Editors / OS ──────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db

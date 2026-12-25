@@ -11,6 +11,10 @@ vi.mock('../services/api', () => ({
   updateProject: vi.fn(),
   deleteProject: vi.fn(),
   createProject: vi.fn(),
+  getMessages: vi.fn(() => Promise.resolve([])),
+  getPages: vi.fn(() => Promise.resolve([])),
+  exportProjectZip: vi.fn(),
+  importProjectZip: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({

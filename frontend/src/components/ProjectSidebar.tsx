@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   PlusIcon,
   XMarkIcon,
@@ -9,11 +9,19 @@ import {
   MagnifyingGlassIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  ArrowDownTrayIcon,
+  ArrowUpTrayIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { useProjects } from '../hooks/useProjects';
-import { duplicateProject, getProjectVersions } from '../services/api';
+import {
+  duplicateProject,
+  exportProjectZip,
+  getProjectVersions,
+  importProjectZip,
+} from '../services/api';
+import { loadProjectIntoStore, resetProjectState } from '../services/projectLoader';
 import { useT } from '../i18n';
 import type { Project, ProjectVersion } from '../types';
 
@@ -23,11 +31,18 @@ export default function ProjectSidebar() {
     setSidebarOpen,
     currentProject,
     setCurrentProject,
-    setCurrentCode,
+    commitCode,
     setPrompt,
     setChatHistory,
     setSessionId,
     setPreset,
+    sessionId,
+    addProject,
+    setDesignSystem,
+    setQaReport,
+    setSitePlan,
+    setPages,
+    setActivePageSlug,
   } = useAppStore();
   const { projects, loading, remove, search, setSearch, page, setPage, totalPages, fetchProjects } =
     useProjects();
@@ -36,43 +51,62 @@ export default function ProjectSidebar() {
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+
   const handleNewProject = useCallback(() => {
-    setCurrentProject(null);
-    setCurrentCode('');
-    setPrompt('');
-    setChatHistory([]);
+    resetProjectState();
     setSessionId('');
-    setPreset(null);
     setSidebarOpen(false);
-  }, [
-    setCurrentProject,
-    setCurrentCode,
-    setPrompt,
-    setChatHistory,
-    setSessionId,
-    setPreset,
-    setSidebarOpen,
-  ]);
+  }, [setSessionId, setSidebarOpen]);
 
   const handleLoadProject = useCallback(
     (project: Project) => {
-      setCurrentProject(project);
-      setCurrentCode(project.current_code ?? '');
-      setPrompt(project.prompt ?? '');
-      setSessionId(project.session_id);
-      setPreset(project.preset ?? null);
-      setChatHistory([]);
+      void loadProjectIntoStore(project);
       setSidebarOpen(false);
     },
-    [
-      setCurrentProject,
-      setCurrentCode,
-      setPrompt,
-      setSessionId,
-      setPreset,
-      setChatHistory,
-      setSidebarOpen,
-    ],
+    [setSidebarOpen],
+  );
+
+  const handleExportProject = useCallback(
+    async (e: React.MouseEvent, project: Project) => {
+      e.stopPropagation();
+      if (typeof exportProjectZip !== 'function') return;
+      try {
+        const blob = await exportProjectZip(project.id);
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${project.name || 'project'}.zip`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+        toast.success(t('sidebar.exported'));
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t('sidebar.exportFailed'));
+      }
+    },
+    [t],
+  );
+
+  const handleImportFile = useCallback(
+    async (file: File | null) => {
+      if (!file || importing) return;
+      if (typeof importProjectZip !== 'function') return;
+      setImporting(true);
+      try {
+        const project = await importProjectZip(file, sessionId || undefined);
+        addProject(project);
+        await loadProjectIntoStore(project);
+        setSidebarOpen(false);
+        toast.success(t('sidebar.imported'));
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t('sidebar.importFailed'));
+      } finally {
+        setImporting(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
+    },
+    [importing, sessionId, addProject, setSidebarOpen, t],
   );
 
   const handleDelete = useCallback(
@@ -124,20 +158,30 @@ export default function ProjectSidebar() {
   const handleLoadVersion = useCallback(
     (project: Project, version: ProjectVersion) => {
       setCurrentProject(project);
-      setCurrentCode(version.code ?? '');
+      commitCode(version.code ?? '');
       setPrompt(project.prompt ?? '');
       setSessionId(project.session_id);
       setPreset(project.preset ?? null);
       setChatHistory([]);
+      setDesignSystem(project.design_system ?? null);
+      setQaReport(project.qa_report ?? null);
+      setSitePlan(project.site_plan ?? null);
+      setPages([]);
+      setActivePageSlug(null);
       setSidebarOpen(false);
     },
     [
       setCurrentProject,
-      setCurrentCode,
+      commitCode,
       setPrompt,
       setSessionId,
       setPreset,
       setChatHistory,
+      setDesignSystem,
+      setQaReport,
+      setSitePlan,
+      setPages,
+      setActivePageSlug,
       setSidebarOpen,
     ],
   );
@@ -178,6 +222,23 @@ export default function ProjectSidebar() {
                 <PlusIcon className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{t('sidebar.newProject')}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing}
+                title={t('sidebar.importProject')}
+                aria-label={t('sidebar.importProject')}
+                className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:bg-surface-700 transition-colors focus-ring disabled:opacity-40"
+              >
+                <ArrowUpTrayIcon className="w-4 h-4" />
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip,application/zip"
+                className="hidden"
+                onChange={(event) => void handleImportFile(event.target.files?.[0] ?? null)}
+              />
               <button
                 onClick={() => setSidebarOpen(false)}
                 className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:bg-surface-700 transition-colors focus-ring lg:hidden"
@@ -278,6 +339,14 @@ export default function ProjectSidebar() {
                         title={t('sidebar.duplicate')}
                       >
                         <DocumentDuplicateIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={(e) => void handleExportProject(e, project)}
+                        className="p-1.5 rounded-md border border-line text-surface-400 opacity-60 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-surface-100 hover:bg-surface-900/50 hover:border-line-strong transition-colors focus-ring"
+                        aria-label={t('sidebar.exportProject')}
+                        title={t('sidebar.exportProject')}
+                      >
+                        <ArrowDownTrayIcon className="w-3.5 h-3.5" />
                       </button>
                       <button
                         onClick={(e) => handleDelete(e, project.id)}

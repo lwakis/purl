@@ -41,6 +41,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
     currentCode,
     currentProject,
     setCurrentCode,
+    commitCode,
     setCurrentProject,
     setPrompt,
     setSessionId,
@@ -278,10 +279,10 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
   const handleRestoreVersion = useCallback(
     (version: ProjectVersion) => {
       if (version.code == null) return;
-      setCurrentCode(version.code);
+      commitCode(version.code);
       toast.success(t('chat.versionRestored'));
     },
-    [setCurrentCode, t],
+    [commitCode, t],
   );
 
   const handleCompareVersion = useCallback((version: ProjectVersion) => {
@@ -310,7 +311,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
           `${currentProject.name} — v${version.version_num}`,
         );
         setCurrentProject(project);
-        setCurrentCode(project.current_code ?? '');
+        setCurrentCode(project.current_code ?? '', { resetHistory: true });
         setPrompt(project.prompt ?? '');
         setSessionId(project.session_id);
         setPreset(project.preset ?? null);

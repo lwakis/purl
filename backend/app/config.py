@@ -48,6 +48,32 @@ class Settings(BaseSettings):
 
     # ── Rate limiting ─────────────────────────────────────────────────────
     rate_limit_per_hour: int = 100  # requests / hour per client IP
+    # Trust X-Forwarded-For / X-Real-IP when running behind a reverse proxy.
+    trust_proxy_headers: bool = False
+
+    # ── Generation pipeline ───────────────────────────────────────────────
+    # Continue a truncated model response (finish_reason=length) this many times.
+    max_continuations: int = 2
+    # Structured pipeline: plan/spec/tokens before code, QA after code.
+    structured_pipeline: bool = True
+    qa_enabled: bool = True
+    qa_use_browser: bool = True
+    qa_use_vision: bool = False
+    qa_auto_fix: bool = True
+    qa_max_fix_rounds: int = 1
+    qa_browser_timeout_seconds: int = 45
+    # Optional directory with desktop.png/mobile.png baselines for visual regression.
+    qa_baseline_dir: str = ''
+    qa_update_baseline: bool = False
+    # Run npm install && npm run build when exporting a framework project.
+    verify_export_build: bool = False
+
+    # ── Sharing / deployment ──────────────────────────────────────────────
+    share_base_url: str = ''
+    netlify_auth_token: str = ''
+    github_token: str = ''
+    github_repo: str = ''
+    github_pages_branch: str = 'gh-pages'
 
     # ── CORS ──────────────────────────────────────────────────────────────
     cors_origins: list[str] = [
@@ -59,6 +85,9 @@ class Settings(BaseSettings):
 
     # ── Limits ────────────────────────────────────────────────────────────
     max_prompt_length: int = 2000
+    max_upload_bytes: int = 2 * 1024 * 1024
+    # Optional directory with built frontend assets served at `/`.
+    static_dir: str = ''
 
     # ── Cache ─────────────────────────────────────────────────────────────
     cache_ttl_seconds: int = 86_400  # 24 hours

@@ -1,0 +1,19 @@
+name: Design QA
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '**.html'
+
+jobs:
+  design-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Run Purl Design QA
+        uses: ./.github/actions/design-qa
+        with:
+          path: .
+          fail-on: error
+          browser: 'true'

@@ -56,9 +56,10 @@ class TTLCache:
         model: str | None = None,
         plan: bool = False,
         preset: str = '',
+        version: str = '',
     ) -> str | None:
-        """Convenience: hash prompt+model+plan+preset and return cached HTML if any."""
-        key = hash_prompt(prompt, model or '', plan, preset)
+        """Convenience: hash prompt+model+plan+preset+version and return cached HTML."""
+        key = hash_prompt(prompt, model or '', plan, preset, version)
         return self.get(key)
 
     def set_cache(
@@ -69,9 +70,10 @@ class TTLCache:
         plan: bool = False,
         preset: str = '',
         ttl: int | None = None,
+        version: str = '',
     ) -> None:
-        """Convenience: hash prompt+model+plan+preset and cache the HTML."""
-        key = hash_prompt(prompt, model or '', plan, preset)
+        """Convenience: hash prompt+model+plan+preset+version and cache the HTML."""
+        key = hash_prompt(prompt, model or '', plan, preset, version)
         self.set(key, html, ttl)
 
     # ── Persistent (SQLite-backed) async layer ───────────────────────────────
@@ -157,9 +159,10 @@ class TTLCache:
         model: str | None = None,
         plan: bool = False,
         preset: str = '',
+        version: str = '',
     ) -> str | None:
-        """Async convenience: hash prompt+model+plan+preset and look up."""
-        key = hash_prompt(prompt, model or '', plan, preset)
+        """Async convenience: hash prompt+model+plan+preset+version and look up."""
+        key = hash_prompt(prompt, model or '', plan, preset, version)
         return await self.aget(key)
 
     async def aset_cache(
@@ -170,9 +173,10 @@ class TTLCache:
         plan: bool = False,
         preset: str = '',
         ttl: int | None = None,
+        version: str = '',
     ) -> None:
-        """Async convenience: hash prompt+model+plan+preset and persist HTML."""
-        key = hash_prompt(prompt, model or '', plan, preset)
+        """Async convenience: hash prompt+model+plan+preset+version and persist HTML."""
+        key = hash_prompt(prompt, model or '', plan, preset, version)
         await self.aset(key, html, ttl)
 
 

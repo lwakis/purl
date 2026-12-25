@@ -33,6 +33,7 @@ from sqlalchemy.engine import make_url  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.cache_service import cache  # noqa: E402
+from app.services.custom_presets import clear_cache as clear_custom_presets  # noqa: E402
 from app.services.rate_limiter import rate_limiter  # noqa: E402
 from app.services.token_usage import usage_store  # noqa: E402
 
@@ -71,6 +72,7 @@ def _clear_singletons():
     rate_limiter._buckets.clear()
     cache._data.clear()
     usage_store._by_session.clear()
+    clear_custom_presets()
     _clear_persistent_cache()
     yield
 

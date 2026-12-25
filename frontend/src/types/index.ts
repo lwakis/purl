@@ -5,6 +5,12 @@ export interface GenerateRequest {
   plan?: boolean;
   images?: string[];
   preset?: string | null;
+  project_id?: number | null;
+  design_system?: DesignSystem | null;
+  auto_qa?: boolean | null;
+  use_browser?: boolean | null;
+  use_vision?: boolean | null;
+  structured?: boolean | null;
 }
 
 export interface IterateRequest {
@@ -17,11 +23,19 @@ export interface IterateRequest {
   images?: string[];
   selected_element?: string | null;
   preset?: string | null;
+  project_id?: number | null;
+  section_id?: string | null;
+  design_system?: DesignSystem | null;
+  auto_qa?: boolean | null;
+  use_browser?: boolean | null;
+  structured?: boolean | null;
 }
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
+  id?: number;
+  created_at?: string;
 }
 
 // Code and prompt come from the API as nullable (str | None): a project can be
@@ -35,6 +49,9 @@ export interface Project {
   current_code: string | null;
   session_id: string;
   preset: string | null;
+  design_system?: DesignSystem | null;
+  qa_report?: QaReport | null;
+  site_plan?: SitePlan | null;
   created_at: string;
   updated_at: string;
 }
@@ -46,6 +63,15 @@ export interface PresetInfo {
   swatch: [string, string, string];
 }
 
+export interface CustomPreset {
+  id: string;
+  name: string;
+  description: string;
+  swatch: string[];
+  fragment: string;
+  custom: true;
+}
+
 export interface ProjectVersion {
   id: number;
   project_id: number;
@@ -55,7 +81,35 @@ export interface ProjectVersion {
   created_at: string;
 }
 
-export type SSEEventType = 'analysis' | 'design' | 'code' | 'complete' | 'error';
+export interface ProjectPage {
+  id: number;
+  project_id: number;
+  slug: string;
+  title: string;
+  html: string;
+  order: number;
+  is_home: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type SSEEventType =
+  | 'analysis'
+  | 'design'
+  | 'code'
+  | 'complete'
+  | 'error'
+  | 'plan'
+  | 'spec'
+  | 'design_system'
+  | 'qa'
+  | 'repair'
+  | 'truncated'
+  | 'section'
+  | 'site_plan'
+  | 'page_start'
+  | 'page_complete'
+  | 'site_complete';
 
 export interface SSEEvent {
   type: SSEEventType;
@@ -98,6 +152,10 @@ export interface SelectedElement {
   classes: string[];
   text: string;
   selector: string;
+  outerHTML?: string;
+  styles?: Record<string, string>;
+  rect?: { width: number; height: number };
+  sectionId?: string | null;
 }
 
 export interface TokenUsage {
@@ -118,3 +176,109 @@ export interface InstanceInfo {
   authenticated: boolean;
   version: string;
 }
+
+// ── Structured pipeline / QA / design system ─────────────────────────────────
+
+export interface SectionSpec {
+  id: string;
+  type: string;
+  title: string;
+  purpose: string;
+  content: string;
+}
+
+export interface PageSpec {
+  page_type: string;
+  title: string;
+  language: string;
+  brand: string;
+  audience: string;
+  goal: string;
+  layout: string;
+  sections: SectionSpec[];
+  interactions: string[];
+  imagery: string;
+}
+
+export interface DesignSystemTokens {
+  colors: Record<string, string>;
+  fonts: { display: string; body: string; google_fonts?: string[] };
+  spacing: string[];
+  radii: string[];
+  shadows: string[];
+  type_scale: Record<string, string>;
+}
+
+export interface DesignSystem {
+  name: string;
+  source: string;
+  locked: boolean;
+  tokens: DesignSystemTokens;
+  components: string[];
+  notes: string;
+}
+
+export interface QaIssue {
+  severity: 'error' | 'warning' | 'info';
+  category: string;
+  message: string;
+  selector?: string;
+}
+
+export interface QaReport {
+  score: number;
+  passed: boolean;
+  issues: QaIssue[];
+  checks?: Record<string, unknown>;
+  duration_ms?: number;
+}
+
+export interface SitePlanPage {
+  slug: string;
+  title: string;
+  purpose: string;
+  sections: string[];
+}
+
+export interface SitePlan {
+  brand: string;
+  language: string;
+  page_type?: string;
+  pages: SitePlanPage[];
+  nav: { label: string; slug: string }[];
+}
+
+export interface TemplateInfo {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  tags: string[];
+  preset: string | null;
+  prompt: string;
+  html?: string;
+}
+
+export interface ShareLink {
+  id: number;
+  token: string;
+  project_id: number;
+  page_id: number | null;
+  site?: boolean;
+  url: string;
+  path: string;
+  views: number;
+  expires_at: string | null;
+  created_at: string;
+}
+
+export interface Deployment {
+  id: number;
+  provider: string;
+  url: string | null;
+  status: string;
+  created_at: string;
+}
+
+export type ExportFormat = 'html' | 'react' | 'vue' | 'svelte' | 'astro' | 'tailwind' | 'figma';

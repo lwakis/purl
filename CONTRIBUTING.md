@@ -12,7 +12,7 @@ Before anything else, read the [README](README.md) for an overview, and the [Cod
 docker compose up --build
 ```
 
-Frontend lands on http://localhost:5173, backend on http://localhost:8000. This works without an LLM API key because the backend falls back to mock mode.
+Purl is served at http://localhost:8000 (FastAPI serves the built SPA and the API from one container). This works without an LLM API key because the backend falls back to mock mode.
 
 ### Option B: Local
 
@@ -39,8 +39,8 @@ The Vite dev server proxies `/api` to http://localhost:8000, so no extra configu
 
 All backend settings come from environment variables; see `backend/.env.example` and `backend/app/config.py`. The important one:
 
-- `LLM_API_KEY` empty (or unset) means **mock mode**: the backend generates a local HTML design with no external API calls. This is the default for local development and CI.
-- Set a real key and pick `LLM_PROVIDER` to hit a live model. Presets: `openai`, `openrouter`, `groq`, `deepseek`, `gemini`, `ollama` (no key needed), `anthropic`, or `custom` (any OpenAI-compatible endpoint via `LLM_BASE_URL`/`LLM_MODEL`).
+- Leave all provider keys empty (including `LLM_API_KEY`) for **mock mode**: the backend generates a local HTML design with no external API calls. This is the default for local development and CI.
+- Set a provider key (`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, or `CUSTOM_API_KEY`) and pick `LLM_PROVIDER` to hit a live model. Presets: `openai`, `openrouter`, `groq`, `deepseek`, `gemini`, `ollama` (no key needed), `anthropic`, or `custom` (any OpenAI-compatible endpoint via `LLM_BASE_URL`/`LLM_MODEL`).
 
 Never commit a real `.env` file. The repo's `.gitignore` already excludes it.
 
@@ -70,6 +70,7 @@ Before opening a PR, make sure all of the following pass:
 - [ ] Ruff is clean: `uv run ruff check .` and `uv run ruff format .`
 - [ ] Frontend tests pass: `npx vitest run` (from `frontend/`)
 - [ ] TypeScript strict build passes: `npm run build` (runs `tsc -b`)
+- [ ] Frontend lint/format passes: `npm run lint` (from `frontend/`)
 - [ ] Pre-commit hooks pass: `pre-commit run --all-files`
 - [ ] New behavior is covered by a test where practical
 - [ ] No secrets, keys, or `.env` files in the diff
@@ -89,10 +90,10 @@ If a checklist item doesn't apply, say so in the PR description rather than leav
 
 The [ROADMAP](ROADMAP.md) is the source of truth for what's planned. Good starting points:
 
-- **Near-term items**: project search, template favorites, React export.
-- **Open source growth**: self-hosted LLM support (Ollama), plugin/theme system, CodeSandbox/StackBlitz export, CLI.
-- **Quality**: the test suites are still thin. Adding tests for the routers, the rate limiter, and the cache is high-value and low-risk.
-- **Docs**: the docs are new. Typos, clarifications, and examples are always welcome.
+- **Possible items**: native Figma plugin, plugin/theme system, custom domains for shares.
+- **Quality**: extend backend unit suites, frontend Vitest suites, Playwright end-to-end and accessibility specs, and the eval briefs.
+- **Docs and translations**: README/README.ru parity, CLI/MCP examples, and Design QA Action guides are always welcome.
+- **Integrations**: new export targets, deploy providers, and MCP tools that stay within the self-hosted, no-account model.
 
 If you want to pick something up, say so in the issue thread so nobody else starts the same work.
 
@@ -112,7 +113,7 @@ If you want to pick something up, say so in the issue thread so nobody else star
 - TypeScript runs in strict mode (`strict: true`, `noUnusedLocals`, `noUnusedParameters`). The build fails on unused code.
 - Components live in `frontend/src/components/`, state in `frontend/src/store/`, API and SSE plumbing in `frontend/src/services/`.
 - Tailwind CSS for styling. Follow the existing dark, surface-based design tokens.
-- The preview iframe must stay sandboxed: `sandbox="allow-scripts"` and never `allow-same-origin`. This is a security boundary, not a style choice.
+- The preview iframe must stay sandboxed: `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` and never `allow-same-origin`. This is a security boundary, not a style choice.
 
 ## Getting help
 

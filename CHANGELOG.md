@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Structured generation pipeline: page spec, design plan, design-system resolution, automated QA and one automatic repair pass.
+- Automated design QA (static checks + Playwright/axe-core browser QA, optional vision critique) with a QA panel and "fix with AI".
+- Automatic continuation for truncated model responses.
+- Per-project design systems with token extraction from HTML/URL, DESIGN.md/tokens/Tailwind/Figma/shadcn exports and a design-system panel.
+- Element inspector with deterministic text/style patching and section regeneration.
+- Multi-format export (HTML, React, Vue, Svelte, Astro, Tailwind, Figma/DESIGN.md) and project archive import/export.
+- Multi-page site generation, pages bar, page overview, persisted chat messages and deep links.
+- Starter templates gallery, URL import and custom style presets (create/delete).
+- Share links with public pages, expiry and view counts; Netlify and GitHub Pages deployment.
+- MCP stdio server, `purl` CLI, GitHub Action for design QA and an eval harness with 50 briefs.
+- New frontend UI: templates gallery, QA panel, design-system panel, share/deploy dialogs, pages bar, element inspector, code editor with version save and export menu, command palette entries for the new actions.
+- QA depth: broken anchor links, failed fonts, performance budget (LCP/CLS/weight/requests/render-blocking) and visual-regression baselines (`QA_BASELINE_DIR`, `--baseline`, `--update-baseline`).
+- Real export build verification: `verify_build` on `/api/export`, `purl export --verify-build`, `backend/evals/verify_exports.py` and a CI `export-build` job that runs `npm install && npm run build` for React/Vue/Svelte/Astro/Tailwind.
+- Iteration precision: section-level semantic diff (`POST /api/diff`, `purl diff`, MCP `semantic_diff`, Compare modal Sections view) and undo/redo code history with keyboard shortcuts.
+- Design-system contract validation: locked tokens are enforced during QA and structured iterations get the same auto-repair loop as generation.
+- Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify (zip) and GitHub Pages (atomic Git Data API commit).
+- Plan/spec panel in the workspace after generation.
+
+### Fixed
+
+- Autosave now persists the design system, QA report and site plan, keeps the home page as the project's current code when editing other pages, and avoids redundant save loops.
+- API client handles empty/204 responses on delete operations; project/page deletion cleans up share links and deployments.
+- Export escaping for JSX text/attributes, custom CSS properties, Vue/Svelte/Astro templates and Tailwind config; section replacement preserves `data-purl-section` markers and unwraps nested documents.
+- Structured pipeline no longer duplicates plan events; deploy validation rejects invalid site ids/repos and quotes branch paths; CLI/MCP payload guards added.
+
+### Security
+
+- URL import and design-system extraction validate every redirect hop and the connected peer address (SSRF and DNS-rebinding protection) and cap response bodies.
+- Project archive import/export sanitizes page slugs and prevents path traversal; duplicate slugs return 409.
+- MCP share-link creation resolves page slugs and validates content and expiry.
+
 ## [0.10.0] - 2026-12-12
 
 ### Added

@@ -17,7 +17,7 @@
 
 ## Содержание
 
-[Скриншоты](#скриншоты) · [Быстрый старт](#быстрый-старт) · [Как это работает](#как-это-работает) · [Архитектура](#архитектура) · [Стек](#технологический-стек) · [Структура проекта](#структура-проекта) · [Переменные окружения](#переменные-окружения) · [Обзор API](#обзор-api) · [Тестирование](#тестирование-и-линтинг) · [Устранение неполадок](#устранение-неполадок) · [FAQ](#faq) · [Участие в разработке](#участие-в-разработке) · [Дорожная карта](#дорожная-карта) · [Безопасность](#безопасность) · [Лицензия](#лицензия)
+[Скриншоты](#скриншоты) · [Быстрый старт](#быстрый-старт) · [Как это работает](#как-это-работает) · [Архитектура](#архитектура) · [Стек](#технологический-стек) · [Структура проекта](#структура-проекта) · [Переменные окружения](#переменные-окружения) · [Обзор API](#обзор-api) · [CLI](#cli) · [MCP-сервер](#mcp-сервер) · [GitHub Action](#github-action) · [Eval-харнесс](#eval-харнесс) · [Тестирование](#тестирование-и-линтинг) · [Устранение неполадок](#устранение-неполадок) · [FAQ](#faq) · [Участие в разработке](#участие-в-разработке) · [Дорожная карта](#дорожная-карта) · [Безопасность](#безопасность) · [Лицензия](#лицензия)
 
 Дизайн со скоростью мысли. Purl превращает текстовое описание в работающую веб-страницу: лендинг, дашборд, форму регистрации, страницу с ценами. Бэкенд собирает системный промпт, стримит генерацию в браузер через Server-Sent Events, а фронтенд отображает результат в sandboxed iframe. Дорабатывайте результат в чате — проекты сохраняются автоматически, а каждая итерация попадает в историю версий.
 
@@ -30,6 +30,11 @@
 - **От промпта к странице.** Опишите, что нужно, и получите полноценный самодостаточный HTML со встроенными CSS и JS. Рецепт типа страницы (лендинг, дашборд, вход, цены, магазин, редакция) задаёт проверенную структуру секций, а явная планка качества держит типографику, контраст и тексты конкретными. Живой предпросмотр, подсветка синтаксиса в исходнике, копирование и скачивание.
 - **Итерации в чате.** «Сделай кнопки крупнее», «переключи на тёмную тему». Purl переписывает страницу, и предпросмотр обновляется.
 - **React-экспорт.** Превращает готовую страницу в готовый Vite + React-проект — скачивается zip с `App.jsx`, `main.jsx`, `package.json`, `index.html` и README; дальше достаточно `npm install && npm run dev`.
+- **Структурированный пайплайн с QA.** Генерация идёт по этапам план → спецификация → дизайн-система → код → автоматический QA (статические проверки плюс браузерные проверки Playwright/axe-core, битые ссылки/шрифты, performance-бюджет и опциональные baseline-скриншоты для визуальной регрессии) → опциональное автоисправление; каждый этап стримится через SSE.
+- **Многостраничные сайты и дизайн-системы.** Генерация небольшого многостраничного сайта, редактирование страниц по отдельности, извлечение токенов из HTML или публичного URL, фиксация дизайн-системы проекта и экспорт бандлов Tailwind/shadcn/Figma variables.
+- **Шаблоны, свои пресеты и инспектор элементов.** Стартовые шаблоны, собственные стилевые пресеты, клик по элементу предпросмотра для правки текста/стиля, перегенерация отдельной секции, undo/redo правок кода и семантический diff по секциям.
+- **Экспорт в разные форматы, шаринг и деплой.** Экспорт в HTML, React, Vue, Svelte, Astro, Tailwind или бандл Figma/DESIGN.md (с опциональной проверкой реальной сборкой `npm run build`); публичные ссылки на весь сайт или страницу, деплой всех страниц в Netlify или GitHub Pages и импорт/экспорт архивов проектов.
+- **CLI, MCP-сервер и GitHub Action.** Управление из `purl` CLI, инструменты генерации/QA/дизайн-систем для кодинг-агентов по MCP и тот же QA-набор для HTML-файлов в CI.
 - **Открыть в StackBlitz.** Отправляет текущую страницу в одноразовый проект StackBlitz в новой вкладке — один клик, без аккаунта и без запроса к бэкенду. Самодостаточный HTML отправляется прямо из браузера, и превью запускается сразу.
 - **Проекты с автосохранением.** Работа сохраняется автоматически, как чаты в ИИ-ассистентах — кнопки «Сохранить» нет. У проектов есть история версий: можно откатиться к снимку, продублировать проект или создать ветку от любой версии.
 - **Своя модель и вложения.** Выбор провайдера и модели из каталога (`GET /api/models`); каждый провайдер включается своим `*_API_KEY`. Проверка соединения прямо в выборе модели, план-режим («сначала план, потом код»), картинки-вложения до 8 шт / 5 МБ, итерация по выбранному элементу предпросмотра.
@@ -138,7 +143,8 @@ Dev-сервер Vite работает на порту 5173 и проксиру�
 ┌──────────────▼────────────────┐
 │      Backend (FastAPI)        │
 │ /api/generate · /api/iterate  │
-│ /api/projects · /api/usage    │
+│ /api/projects · /api/export   │
+│ /api/qa · /api/templates      │
 └───┬────────────────────┬──────┘
     │                    │
 ┌───▼────────┐  ┌────────▼─────────┐
@@ -172,25 +178,31 @@ purl/
 │   │   ├── database.py      # async SQLAlchemy engine + ORM models
 │   │   ├── models.py        # request/response schemas
 │   │   ├── prompts.py       # LLM system prompt
-│   │   ├── routers/         # generate, projects
-│   │   └── services/        # LLM client, prompt builder, cache, rate limiter,
-│   │                        #   mock_presets/ (готовые страницы пресетов)
+│   │   ├── cli.py           # CLI-команда `purl`
+│   │   ├── mcp_server.py    # stdio MCP-сервер для кодинг-агентов
+│   │   ├── routers/         # generate, projects, export, qa, share, deploy, templates
+│   │   └── services/        # LLM client, pipeline, QA, дизайн-системы, экспорт,
+│   │                        #   секции, деплой, шаблоны, mock_presets/
+│   ├── evals/               # брифы и eval-харнесс
 │   ├── tests/               # pytest + pytest-asyncio
 │   ├── .env.example         # environment template
-│   └── pyproject.toml       # deps, ruff and pytest config
+│   └── pyproject.toml       # deps, скрипт `purl`, ruff и pytest config
 ├── frontend/                # React SPA (Vite)
 │   ├── src/
-│   │   ├── components/      # topbar, preview, code, chat, sidebar, prompt
-│   │   ├── hooks/           # generation and project hooks
+│   │   ├── components/      # рабочее пространство, preview, код, чат, панели, диалоги
+│   │   ├── hooks/           # generation, project и deep-link хуки
 │   │   ├── i18n/            # переводы ru/en
-│   │   ├── services/        # API client and SSE reader
+│   │   ├── services/        # API client, SSE reader и загрузчик проектов
 │   │   ├── store/           # zustand state
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
 │   ├── e2e/                 # Playwright: smoke, клавиатура и axe-аудит
+│   ├── qa/                  # скрипты браузерного QA и проверки JSX
 │   └── package.json
-├── .github/workflows/       # CI (lint + tests)
+├── docs/                    # скриншоты и гайд по Design QA Action
+├── .github/actions/         # composite-экшен Design QA
+├── .github/workflows/       # CI, Docker, release и Design QA workflows
 ├── LICENSE                  # MIT
 ├── docker-compose.yml       # one-command startup
 └── .pre-commit-config.yaml  # lint and format hooks
@@ -218,6 +230,23 @@ purl/
 | `LLM_FALLBACK_MODEL` | *(пусто)* | Опциональный fallback-LLM в формате `provider:model`, например `openrouter:openai/gpt-4o`, `ollama:llama3.2`, `custom:my-model` |
 | `LLM_FALLBACK_API_KEY` | *(пусто)* | Явный ключ fallback; при пустом значении берётся собственный `*_API_KEY` провайдера fallback (`LLM_API_KEY` — только если fallback указывает на `LLM_PROVIDER`; для Ollama не нужен) |
 | `LLM_FALLBACK_BASE_URL` | *(пусто)* | Базовый URL fallback; обязателен для `custom`, если не задан `LLM_BASE_URL`, иначе опциональное переопределение |
+| `STRUCTURED_PIPELINE` | `true` | Использовать структурированный пайплайн спецификация → дизайн-система → код → QA |
+| `QA_ENABLED` | `true` | Запускать автоматический QA после генерации |
+| `QA_USE_BROWSER` | `true` | Использовать браузерный QA на Playwright + axe-core, когда доступен |
+| `QA_USE_VISION` | `false` | Опциональная критика скриншотов vision-моделью |
+| `QA_AUTO_FIX` | `true` | Автоматически исправлять замечания QA одним дополнительным проходом модели |
+| `QA_MAX_FIX_ROUNDS` | `1` | Максимум раундов автоисправления |
+| `QA_BROWSER_TIMEOUT_SECONDS` | `45` | Таймаут браузерного QA |
+| `QA_BASELINE_DIR` | *(пусто)* | Каталог с baseline-скриншотами `desktop.png`/`mobile.png` для визуальной регрессии |
+| `QA_UPDATE_BASELINE` | `false` | Записывать текущие скриншоты как baseline вместо сравнения |
+| `VERIFY_EXPORT_BUILD` | `false` | Запускать `npm install && npm run build` для экспортов фреймворков (также поле `verify_build` в запросе) |
+| `MAX_CONTINUATIONS` | `2` | Дополнительные проходы при обрыве ответа модели |
+| `MAX_UPLOAD_BYTES` | `2097152` | Максимальный размер загружаемого архива проекта |
+| `STATIC_DIR` | *(авто)* | Каталог с собранными ассетами фронтенда, отдаваемый на `/` (автоопределение в репозитории/Docker) |
+| `SHARE_BASE_URL` | *(пусто)* | Публичный базовый URL для share-ссылок (по умолчанию — хост запроса) |
+| `NETLIFY_AUTH_TOKEN` | *(пусто)* | Токен Netlify для деплоя в один клик |
+| `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_PAGES_BRANCH` | *(пусто)*, *(пусто)*, `gh-pages` | Цель деплоя GitHub Pages |
+| `TRUST_PROXY_HEADERS` | `false` | Доверять `X-Forwarded-For` / `X-Real-IP` за reverse proxy |
 
 **Ключи провайдеров.** `LLM_API_KEY` остаётся ключом для `LLM_PROVIDER`, поэтому существующие конфигурации с одним ключом продолжают работать. Чтобы переключать провайдеров в выборе модели, задайте каждому его собственный `<PROVIDER>_API_KEY`; провайдеры без ключа показываются отключёнными. Если раньше вы использовали `LLM_API_KEY` для провайдера, отличного от `LLM_PROVIDER`, перенесите ключ в соответствующую переменную — Purl не будет отправлять его другому провайдеру. Fallback на другого провайдера также требует его ключ или явный `LLM_FALLBACK_API_KEY`.
 
@@ -242,11 +271,35 @@ Env-переменные фронтенда читаются на этапе с�
 | GET | `/api/instance` | Публичный bootstrap: `{auth_required, authenticated, version}` |
 | GET | `/api/models` | Список доступных LLM-провайдеров и их моделей |
 | POST | `/api/models/test` | Проверить соединение с провайдером (учитывает mock-режим) |
-| GET | `/api/presets` | Список курируемых стилевых пресетов: `id`, локализованные `name`/`description` и `swatch` из 3 цветов (промпт-фрагменты не раскрываются) |
-| POST | `/api/generate` | Сгенерировать дизайн; возвращает SSE-стрим |
+| GET | `/api/usage` | Использование токенов за сессию (query `session_id`) |
+| GET | `/api/presets` | Список курируемых и пользовательских стилевых пресетов: `id`, локализованные `name`/`description` и `swatch` из 3 цветов (встроенные промпт-фрагменты не раскрываются) |
+| GET/POST | `/api/presets/custom` | Список или создание пользовательских стилевых пресетов |
+| DELETE | `/api/presets/custom/{slug}` | Удалить пользовательский стилевой пресет |
+| POST | `/api/generate` | Сгенерировать дизайн; возвращает SSE-стрим (план, спецификация, дизайн-система, код, QA, исправление) |
+| POST | `/api/generate-site` | Сгенерировать многостраничный сайт; SSE-стрим с событиями страниц |
 | POST | `/api/iterate` | Доработать существующий код через чат; SSE-стрим |
+| POST | `/api/sections/regenerate` | Перегенерировать одну секцию страницы; SSE-стрим |
+| POST | `/api/patch` | Детерминированно применить текстовый/стилевой патч к выбранному элементу |
+| POST | `/api/diff` | Сравнить две страницы по секциям (семантический diff) |
+| POST | `/api/qa` | Запустить автоматический QA для HTML и вернуть отчёт |
+| POST | `/api/design-system/extract` | Извлечь дизайн-токены из HTML или URL |
+| POST | `/api/import/url` | Импортировать публичную страницу как стартовую точку |
 | POST | `/api/enhance-prompt` | Переписать короткий бриф в более подробную и конкретную спецификацию; возвращает `{prompt}` |
 | POST | `/api/export-react` | Скачать текущую страницу как готовый Vite + React-проект (`.zip`) |
+| POST | `/api/export` | Экспорт в HTML, React, Vue, Svelte, Astro, Tailwind или бандл Figma/DESIGN.md |
+| GET | `/api/templates` | Список стартовых шаблонов; `GET /api/templates/{slug}` возвращает шаблон с HTML; `POST /api/templates/{slug}/use` создаёт проект |
+| GET/PUT | `/api/projects/{id}/design-system` | Получить или обновить дизайн-систему проекта |
+| POST | `/api/projects/{id}/design-system/extract` | Извлечь токены из HTML или URL и сохранить в проекте |
+| GET | `/api/projects/{id}/design-system/export` | Экспорт дизайн-системы в `design-md`, `tokens`, `tailwind`, `figma` или `shadcn` |
+| GET/POST/DELETE | `/api/projects/{id}/messages` | Сохранённые сообщения чата |
+| GET/POST | `/api/projects/{id}/pages` | Список или создание страниц многостраничного сайта; `PUT`/`DELETE /api/projects/{id}/pages/{page_id}` обновляет или удаляет страницу |
+| POST | `/api/projects/{id}/share` | Создать share-ссылку; публичная страница на `/share/{token}` (ссылка на сайт также отдаёт `/share/{token}/{slug}`) |
+| GET | `/api/projects/{id}/shares` | Список share-ссылок |
+| DELETE | `/api/share/{share_id}` | Отозвать share-ссылку |
+| POST | `/api/projects/{id}/deploy` | Деплой одной страницы или всех страниц (`all_pages`) в Netlify или GitHub Pages |
+| GET | `/api/projects/{id}/deployments` | История деплоев |
+| GET | `/api/projects/{id}/export` | Скачать архив проекта (`.zip`) |
+| POST | `/api/projects/import` | Импортировать архив проекта |
 | GET | `/api/projects` | Список проектов — поддерживает поиск по `q` (имя/промпт), пагинацию `page`/`page_size`; возвращает `{items, total, page, page_size}` |
 | POST | `/api/projects` | Создать проект |
 | GET | `/api/projects/{id}` | Получить проект |
@@ -264,13 +317,83 @@ Env-переменные фронтенда читаются на этапе с�
 `/api/generate` стримит `data:` фреймы JSON:
 
 ```
-analysis → design → code → complete
+analysis → design → plan → spec → design_system → code → qa → repair → complete
 ```
 
 - `analysis` и `design`: сообщения о прогрессе.
+- `plan`, `spec`, `design_system`: структурированные события планирования.
 - `code`: чанки сгенерированного HTML по мере поступления.
+- `qa`: отчёт автоматического QA; `repair` отмечает проход автоисправления.
+- `page`: прогресс многостраничного сайта (`/api/generate-site`).
 - `complete`: финальный полный HTML-документ.
 - `error`: что-то пошло не так.
+
+## CLI
+
+Пакет бэкенда устанавливает команду `purl` (`uv sync` в `backend/`). Локальные команды работают без сервера; HTTP-команды обращаются к запущенному инстансу (`PURL_URL`, по умолчанию `http://localhost:8000`, и опциональный `PURL_TOKEN`).
+
+```bash
+cd backend
+uv run purl generate "Landing page for a coffee roastery" --preset warm --out index.html
+uv run purl generate "Site for a design studio" --site --out-dir ./site
+uv run purl iterate index.html "Make the buttons larger" --out index.html
+uv run purl qa index.html --fail-on error --report qa.json
+uv run purl qa index.html --baseline ./qa-baselines --update-baseline
+uv run purl export index.html --format react --out react.zip --verify-build
+uv run purl diff old.html new.html --json
+uv run purl templates --json
+uv run purl share 12 --expires 24
+uv run purl deploy 12 --provider netlify --site-id <site-id> --all-pages
+```
+
+`purl qa` и `purl export` работают локально без сервера. `purl templates`, `share`, `deploy`, `enhance`, `models` и `presets` вызывают API. Все опции — в `purl <command> --help`.
+
+## MCP-сервер
+
+В Purl есть stdio MCP-сервер без дополнительных зависимостей для кодинг-агентов вроде Claude Code, Cursor или Antigravity:
+
+```json
+{
+  "mcpServers": {
+    "purl": {
+      "command": "uv",
+      "args": ["run", "--project", "/path/to/purl/backend", "python", "-m", "app.mcp_server"],
+      "env": {
+        "DATABASE_URL": "sqlite+aiosqlite:////path/to/purl/backend/purl.db"
+      }
+    }
+  }
+}
+```
+
+Инструменты: `list_templates`, `list_presets`, `generate_page`, `iterate_page`, `regenerate_section`, `patch_element`, `semantic_diff`, `run_qa`, `export_design_system`, `import_url`, `create_share_link` и `get_project`. Сервер использует ту же SQLite-базу и настройки провайдеров, что и бэкенд; передайте ключи провайдеров в блоке `env` (или запускайте из `backend/`, чтобы загрузился его `.env`).
+
+## GitHub Action
+
+Composite-экшен в `.github/actions/design-qa` запускает тот же QA-набор для HTML-файлов в CI. Входные параметры и полный пример workflow — в [docs/design-qa-action.md](docs/design-qa-action.md).
+
+```yaml
+- uses: lwakis/purl/.github/actions/design-qa@main
+  with:
+    path: site/
+    fail-on: error
+    browser: 'true'
+```
+
+## Eval-харнесс
+
+`backend/evals/run_eval.py` прогоняет фиксированный набор брифов через структурированный пайплайн, оценивает каждую страницу через QA и может сравнить с HTML-экспортами конкурентов с помощью слепого LLM-судьи.
+
+```bash
+uv run --project backend python backend/evals/run_eval.py --mock --limit 5
+uv run --project backend python backend/evals/run_eval.py --html-dir /tmp/purl-eval
+uv run --project backend python backend/evals/run_eval.py \
+  --compare-dir /path/to/stitch-exports --judge-model openai:gpt-4o
+```
+
+Результаты пишутся в `eval-results.json` и `eval-report.md` (переопределяются через `--out` / `--report`); оба файла в `.gitignore`. Файлы конкурентов должны называться `<brief-id>.html` (см. `backend/evals/briefs.json`).
+
+`backend/evals/verify_exports.py` собирает каждый экспорт фреймворка реальной командой `npm install && npm run build`; CI запускает его в job `export-build`.
 
 ## Тестирование и линтинг
 
@@ -292,6 +415,8 @@ npm run test:e2e        # end-to-end smoke, клавиатура и WCAG A/AA
 pre-commit install             # once, to enable hooks
 pre-commit run --all-files     # run all hooks
 ```
+
+Браузерному QA (`frontend/qa/run-qa.mjs`) и проверке JSX (`frontend/qa/validate-jsx.mjs`) нужны Node и зависимости фронтенда (`npm ci`). Если бэкенд установлен вне репозитория, укажите `PURL_QA_SCRIPT` / `PURL_JSX_VALIDATOR` на эти скрипты; иначе браузерный QA и проверка JSX аккуратно пропускаются. В slim Docker-образе нет Node/Playwright, поэтому браузерный QA и проверка JSX там пропускаются; статический QA продолжает работать.
 
 ## Устранение неполадок
 
@@ -330,7 +455,7 @@ pre-commit run --all-files     # run all hooks
 
 ## Дорожная карта
 
-MVP уже выпущен: генерация, стриминг, предпросмотр, чат, проекты с автосохранением и версиями и mock-режим. Дальше в планах экспортные форматы и развитие open-source составляющей. Полный план смотрите в [ROADMAP.md](ROADMAP.md). История релизов — в [CHANGELOG.md](CHANGELOG.md).
+Дорожная карта P0–P2 реализована: структурированная генерация с QA и автоисправлением, многостраничные сайты, дизайн-системы, шаблоны, пользовательские пресеты, инспектор элементов, экспорт в разные форматы, шаринг, деплой, MCP-сервер, CLI, GitHub Action и eval-харнесс. Полный план смотрите в [ROADMAP.md](ROADMAP.md). История релизов — в [CHANGELOG.md](CHANGELOG.md).
 
 ## Безопасность
 

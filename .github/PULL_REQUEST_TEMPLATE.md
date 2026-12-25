@@ -17,6 +17,7 @@ Closes #
 - [ ] Backend: `uv run ruff check .` is clean (in `backend/`)
 - [ ] Frontend: `npx vitest run` passes (in `frontend/`)
 - [ ] Frontend: `npm run build` succeeds (in `frontend/`)
+- [ ] Frontend: `npm run lint` passes (in `frontend/`)
 - [ ] I did not run tests locally (explain why)
 
 ## Checklist

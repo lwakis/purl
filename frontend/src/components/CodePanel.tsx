@@ -18,10 +18,16 @@ import {
   ChevronUpIcon,
   ChevronDownIcon,
   XMarkIcon,
+  PencilSquareIcon,
+  CheckIcon,
+  ArrowUturnLeftIcon,
+  ArrowUturnRightIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
-import { exportReactProject } from '../services/api';
+import { exportProjectArchive, exportReactProject, saveProjectVersion } from '../services/api';
+import type { ExportFormat } from '../types';
+import type { TranslationKey } from '../i18n';
 import { openInStackBlitz } from '../services/stackblitz';
 import { useT } from '../i18n';
 import { clampMatchIndex, findMatches, nextMatchIndex, prevMatchIndex } from '../utils/findMatches';
@@ -170,18 +176,164 @@ function slugifyProjectName(name: string): string {
   return slug || 'App';
 }
 
+const EXPORT_FORMATS: { value: ExportFormat; labelKey: TranslationKey }[] = [
+  { value: 'html', labelKey: 'code.formatHtml' },
+  { value: 'react', labelKey: 'code.formatReact' },
+  { value: 'vue', labelKey: 'code.formatVue' },
+  { value: 'svelte', labelKey: 'code.formatSvelte' },
+  { value: 'astro', labelKey: 'code.formatAstro' },
+  { value: 'tailwind', labelKey: 'code.formatTailwind' },
+  { value: 'figma', labelKey: 'code.formatFigma' },
+];
+
 export default function CodePanel() {
-  const { currentCode, currentProject, selectedModel } = useAppStore();
+  const {
+    currentCode,
+    currentProject,
+    selectedModel,
+    designSystem,
+    editMode,
+    setEditMode,
+    setCodeDirty,
+    setCurrentCode,
+    commitCode,
+    undoCode,
+    redoCode,
+    codeHistory,
+    codeHistoryIndex,
+    activePageSlug,
+    pages,
+    upsertPage,
+  } = useAppStore();
   const { t } = useT();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
+  const [draft, setDraft] = useState(currentCode);
+  const [savingVersion, setSavingVersion] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!editMode) setDraft(currentCode);
+  }, [currentCode, editMode]);
+
+  useEffect(() => {
+    return () => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if ((event.target as Element | null)?.closest('[data-export-menu]')) return;
+      setExportMenuOpen(false);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setExportMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen]);
+
+  const flushDraft = useCallback(
+    (value: string) => {
+      setCurrentCode(value, { history: false });
+      if (activePageSlug) {
+        const page = pages.find((item) => item.slug === activePageSlug);
+        if (page) upsertPage({ ...page, html: value });
+      }
+    },
+    [setCurrentCode, activePageSlug, pages, upsertPage],
+  );
+
+  const handleDraftChange = useCallback(
+    (value: string) => {
+      setDraft(value);
+      setCodeDirty(true);
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = setTimeout(() => flushDraft(value), 300);
+    },
+    [flushDraft, setCodeDirty],
+  );
+
+  const handleSaveVersion = useCallback(async () => {
+    if (!currentProject || savingVersion) return;
+    setSavingVersion(true);
+    try {
+      flushDraft(draft);
+      commitCode(draft);
+      await saveProjectVersion(currentProject.id, draft, t('code.manualEditMessage'));
+      setCodeDirty(false);
+      toast.success(t('code.versionSaved'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('code.saveFailed'));
+    } finally {
+      setSavingVersion(false);
+    }
+  }, [currentProject, savingVersion, draft, flushDraft, commitCode, setCodeDirty, t]);
+
+  const handleToggleEdit = useCallback(() => {
+    if (editMode) {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+      flushDraft(draft);
+      commitCode(draft);
+      setEditMode(false);
+    } else {
+      setDraft(currentCode);
+      setEditMode(true);
+    }
+  }, [editMode, draft, flushDraft, commitCode, currentCode, setEditMode]);
+
+  const handleUndo = useCallback(() => {
+    undoCode();
+    setDraft(useAppStore.getState().currentCode);
+  }, [undoCode]);
+
+  const handleRedo = useCallback(() => {
+    redoCode();
+    setDraft(useAppStore.getState().currentCode);
+  }, [redoCode]);
+
+  const handleExportFormat = useCallback(
+    async (format: ExportFormat) => {
+      if (!currentCode || exportingFormat) return;
+      setExportingFormat(format);
+      setExportMenuOpen(false);
+      try {
+        const { blob, verified } = await exportProjectArchive(
+          currentCode,
+          format,
+          designSystem,
+          selectedModel,
+        );
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${slugifyProjectName(currentProject?.name ?? '')}-${format}.zip`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success(verified ? t('code.exportDone') : t('code.exportDoneUnverified'));
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : t('code.reactError'));
+      } finally {
+        setExportingFormat(null);
+      }
+    },
+    [currentCode, exportingFormat, designSystem, selectedModel, currentProject, t],
+  );
 
   const matches = useMemo(() => findMatches(currentCode, query), [currentCode, query]);
   const total = matches.length;
@@ -343,6 +495,42 @@ export default function CodePanel() {
     };
   }, [currentCode, openFind]);
 
+  useEffect(() => {
+    if (!editMode) return;
+    const handleSave = (event: globalThis.KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void handleSaveVersion();
+      }
+    };
+    document.addEventListener('keydown', handleSave);
+    return () => document.removeEventListener('keydown', handleSave);
+  }, [editMode, handleSaveVersion]);
+
+  useEffect(() => {
+    const handleHistoryKey = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) handleRedo();
+        else handleUndo();
+      } else if (key === 'y') {
+        event.preventDefault();
+        handleRedo();
+      }
+    };
+    document.addEventListener('keydown', handleHistoryKey);
+    return () => document.removeEventListener('keydown', handleHistoryKey);
+  }, [handleUndo, handleRedo]);
+
   const goToNext = useCallback(() => {
     setActiveIndex((index) => nextMatchIndex(clampMatchIndex(index, total), total));
   }, [total]);
@@ -380,7 +568,30 @@ export default function CodePanel() {
   return (
     <div className="relative h-full animate-fade-in">
       <div className="absolute inset-0 bg-surface-900 border border-line rounded-xl overflow-hidden">
-        {currentCode ? (
+        {currentCode && editMode ? (
+          <textarea
+            data-testid="code-editor"
+            aria-label={t('code.editorAria')}
+            value={draft}
+            onChange={(event) => handleDraftChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Tab') {
+                event.preventDefault();
+                const target = event.currentTarget;
+                const start = target.selectionStart;
+                const end = target.selectionEnd;
+                const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
+                handleDraftChange(next);
+                requestAnimationFrame(() => {
+                  target.selectionStart = target.selectionEnd = start + 2;
+                });
+              }
+            }}
+            spellCheck={false}
+            autoComplete="off"
+            className="absolute inset-0 w-full h-full resize-none bg-surface-900 text-surface-200 font-mono text-[13px] leading-relaxed p-4 outline-none focus-ring"
+          />
+        ) : currentCode ? (
           <div
             ref={scrollRef}
             role="region"
@@ -475,6 +686,95 @@ export default function CodePanel() {
         )}
 
         <div className="absolute top-3 right-3 z-10 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleUndo}
+            disabled={codeHistoryIndex <= 0}
+            title={t('code.undoTitle')}
+            aria-label={t('code.undoTitle')}
+            className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
+          >
+            <ArrowUturnLeftIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleRedo}
+            disabled={codeHistoryIndex >= codeHistory.length - 1}
+            title={t('code.redoTitle')}
+            aria-label={t('code.redoTitle')}
+            className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
+          >
+            <ArrowUturnRightIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleEdit}
+            disabled={!currentCode}
+            aria-pressed={editMode}
+            title={editMode ? t('code.editDone') : t('code.editTitle')}
+            aria-label={editMode ? t('code.editDone') : t('code.editTitle')}
+            className={`w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border shadow-overlay transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98] ${
+              editMode
+                ? 'text-primary-400 border-primary-500/40'
+                : 'border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
+            }`}
+          >
+            {editMode ? (
+              <CheckIcon className="w-4 h-4" />
+            ) : (
+              <PencilSquareIcon className="w-4 h-4" />
+            )}
+          </button>
+          {editMode && (
+            <button
+              type="button"
+              onClick={() => void handleSaveVersion()}
+              disabled={!currentProject || savingVersion}
+              title={t('code.saveVersion')}
+              aria-label={t('code.saveVersion')}
+              className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
+            >
+              <ArrowDownTrayIcon className="w-4 h-4" />
+            </button>
+          )}
+          <div className="relative" data-export-menu>
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((open) => !open)}
+              disabled={!currentCode || exportingFormat !== null}
+              aria-expanded={exportMenuOpen}
+              title={t('code.exportMenu')}
+              aria-label={t('code.exportMenu')}
+              className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
+            >
+              {exportingFormat ? (
+                <span
+                  className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ArrowDownTrayIcon className="w-4 h-4" />
+              )}
+            </button>
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1 w-44 rounded-lg bg-surface-800 border border-line shadow-overlay py-1 z-30"
+              >
+                {EXPORT_FORMATS.map((format) => (
+                  <button
+                    key={format.value}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExportFormat(format.value)}
+                    className="w-full text-left px-3 py-1.5 text-xs text-surface-200 hover:bg-surface-700 hover:text-surface-100 focus-ring"
+                  >
+                    {t(format.labelKey)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             ref={toggleRef}
             type="button"

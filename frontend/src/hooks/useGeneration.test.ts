@@ -15,6 +15,8 @@ vi.mock('../services/sse', () => ({
 vi.mock('../services/api', () => ({
   saveProjectVersion: vi.fn(),
   getUsage: vi.fn(),
+  createMessage: vi.fn(() => Promise.resolve({ id: 1 })),
+  getPages: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('../services/session', () => ({

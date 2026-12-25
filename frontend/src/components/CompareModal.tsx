@@ -4,6 +4,7 @@ import { CodeBracketIcon, EyeIcon, XMarkIcon } from '@heroicons/react/24/outline
 import { useT } from '../i18n';
 import type { ProjectVersion } from '../types';
 import { diffLines, type LineDiffStatus } from '../utils/lineDiff';
+import { semanticDiff, type SectionDiffStatus } from '../utils/semanticDiff';
 
 // B may point at a stored snapshot or at the working copy on the stage.
 type CompareSource = 'current' | number;
@@ -44,6 +45,13 @@ const DIFF_SIGN: Record<LineDiffStatus, string> = {
   removed: '−',
 };
 
+const SECTION_DIFF_ROW: Record<SectionDiffStatus, string> = {
+  unchanged: 'text-surface-400',
+  changed: 'bg-primary-600/10 text-primary-200',
+  added: 'bg-primary-600/10 text-primary-300',
+  removed: 'bg-surface-800 text-surface-400',
+};
+
 const TOGGLE_ACTIVE = 'bg-primary-600/15 text-primary-300 border-primary-500/50';
 const TOGGLE_IDLE = 'text-surface-400 hover:text-surface-200 border-transparent';
 
@@ -76,6 +84,7 @@ export default function CompareModal({
     return versions.find((v) => v.id !== initialVersionId)?.id ?? versions[0]?.id ?? 'current';
   });
   const [mode, setMode] = useState<'preview' | 'code'>('preview');
+  const [diffMode, setDiffMode] = useState<'lines' | 'sections'>('lines');
 
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
 
@@ -94,8 +103,12 @@ export default function CompareModal({
 
   // Only the code mode needs a diff; preview mode never pays for it.
   const diff = useMemo(
-    () => (mode === 'code' ? diffLines(codeA, codeB) : null),
-    [mode, codeA, codeB],
+    () => (mode === 'code' && diffMode === 'lines' ? diffLines(codeA, codeB) : null),
+    [mode, diffMode, codeA, codeB],
+  );
+  const sectionDiff = useMemo(
+    () => (mode === 'code' && diffMode === 'sections' ? semanticDiff(codeA, codeB) : null),
+    [mode, diffMode, codeA, codeB],
   );
 
   const sourceCount = versions.length + (hasCurrent ? 1 : 0);
@@ -284,12 +297,50 @@ export default function CompareModal({
                     <div className="flex items-center gap-2 flex-wrap">
                       {snapshotActions(panels[0].source)}
                       {snapshotActions(panels[1].source)}
+                      <div className="flex items-center gap-0.5 bg-surface-800 border border-line rounded-md p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setDiffMode('lines')}
+                          aria-pressed={diffMode === 'lines'}
+                          className={`px-2 py-1 rounded text-[11px] transition-colors focus-ring ${
+                            diffMode === 'lines'
+                              ? 'bg-primary-600/15 text-primary-300'
+                              : 'text-surface-400 hover:text-surface-200'
+                          }`}
+                        >
+                          {t('compare.lines')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDiffMode('sections')}
+                          aria-pressed={diffMode === 'sections'}
+                          className={`px-2 py-1 rounded text-[11px] transition-colors focus-ring ${
+                            diffMode === 'sections'
+                              ? 'bg-primary-600/15 text-primary-300'
+                              : 'text-surface-400 hover:text-surface-200'
+                          }`}
+                        >
+                          {t('compare.sections')}
+                        </button>
+                      </div>
                       {diff && (
                         <span
                           data-testid="diff-stats"
                           className="exposure-label text-surface-400 flex-shrink-0"
                         >
                           {t('compare.diffStats', { added: diff.added, removed: diff.removed })}
+                        </span>
+                      )}
+                      {sectionDiff && (
+                        <span
+                          data-testid="section-diff-stats"
+                          className="exposure-label text-surface-400 flex-shrink-0"
+                        >
+                          {t('compare.sectionDiffStats', {
+                            changed: sectionDiff.summary.changed,
+                            added: sectionDiff.summary.added,
+                            removed: sectionDiff.summary.removed,
+                          })}
                         </span>
                       )}
                     </div>
@@ -312,6 +363,24 @@ export default function CompareModal({
                         <span className="whitespace-pre pr-3">{line.text || ' '}</span>
                       </div>
                     ))}
+                    {sectionDiff?.sections.map((section) => (
+                      <div
+                        key={section.id}
+                        data-testid="section-diff-row"
+                        className={`flex items-center gap-3 px-3 py-2 border-b border-line/60 text-xs ${SECTION_DIFF_ROW[section.status as SectionDiffStatus]}`}
+                      >
+                        <span className="exposure-label w-16 flex-shrink-0">
+                          {t(`compare.sectionStatus.${section.status}`)}
+                        </span>
+                        <span className="font-mono text-[11px] text-surface-400 flex-shrink-0">
+                          {section.id}
+                        </span>
+                        <span className="truncate text-surface-200">{section.title}</span>
+                      </div>
+                    ))}
+                    {sectionDiff && sectionDiff.sections.length === 0 && (
+                      <p className="p-4 text-xs text-surface-500">{t('compare.noSections')}</p>
+                    )}
                   </div>
                 </div>
               )}

@@ -24,6 +24,10 @@ vi.mock('./services/api', () => ({
   saveProjectVersion: vi.fn(),
   getInstanceInfo: vi.fn(),
   unlockInstance: vi.fn(),
+  getMessages: vi.fn(() => Promise.resolve([])),
+  getPages: vi.fn(() => Promise.resolve([])),
+  exportProjectZip: vi.fn(),
+  importProjectZip: vi.fn(),
 }));
 
 vi.mock('./services/sse', () => ({

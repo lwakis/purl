@@ -4,12 +4,18 @@ import type { StateStorage } from 'zustand/middleware';
 import type {
   ChatMessage,
   Project,
+  ProjectPage,
   PreviewSize,
   WorkspaceView,
   Locale,
   Attachment,
   SelectedElement,
   TokenUsage,
+  DesignSystem,
+  QaReport,
+  PageSpec,
+  SitePlan,
+  CustomPreset,
 } from '../types';
 
 interface AppState {
@@ -37,9 +43,31 @@ interface AppState {
   projectSearch: string;
   projectPage: number;
   projectTotal: number;
+  generationPlan: string;
+  generationSpec: PageSpec | null;
+  generationPage: { slug: string; title: string; index: number; total: number } | null;
+  designSystem: DesignSystem | null;
+  qaReport: QaReport | null;
+  sitePlan: SitePlan | null;
+  pages: ProjectPage[];
+  activePageSlug: string | null;
+  templatesOpen: boolean;
+  shareOpen: boolean;
+  deployOpen: boolean;
+  designSystemOpen: boolean;
+  qaPanelOpen: boolean;
+  editMode: boolean;
+  codeDirty: boolean;
+  codeHistory: string[];
+  codeHistoryIndex: number;
+  customPresets: CustomPreset[];
+  pendingMessages: ChatMessage[];
 
   setPrompt: (prompt: string) => void;
-  setCurrentCode: (code: string) => void;
+  setCurrentCode: (code: string, options?: { history?: boolean; resetHistory?: boolean }) => void;
+  commitCode: (code: string) => void;
+  undoCode: () => void;
+  redoCode: () => void;
   setChatHistory: (history: ChatMessage[]) => void;
   addChatMessage: (message: ChatMessage) => void;
   setGenerating: (isGenerating: boolean) => void;
@@ -67,6 +95,29 @@ interface AppState {
   setProjectSearch: (search: string) => void;
   setProjectPage: (page: number) => void;
   setProjectTotal: (total: number) => void;
+  setGenerationPlan: (plan: string) => void;
+  appendGenerationPlan: (chunk: string) => void;
+  setGenerationSpec: (spec: PageSpec | null) => void;
+  setGenerationPage: (
+    page: { slug: string; title: string; index: number; total: number } | null,
+  ) => void;
+  setDesignSystem: (designSystem: DesignSystem | null) => void;
+  setQaReport: (report: QaReport | null) => void;
+  setSitePlan: (plan: SitePlan | null) => void;
+  setPages: (pages: ProjectPage[]) => void;
+  upsertPage: (page: ProjectPage) => void;
+  setActivePageSlug: (slug: string | null) => void;
+  setTemplatesOpen: (open: boolean) => void;
+  setShareOpen: (open: boolean) => void;
+  setDeployOpen: (open: boolean) => void;
+  setDesignSystemOpen: (open: boolean) => void;
+  setQaPanelOpen: (open: boolean) => void;
+  setEditMode: (on: boolean) => void;
+  setCodeDirty: (dirty: boolean) => void;
+  setCustomPresets: (presets: CustomPreset[]) => void;
+  setPendingMessages: (messages: ChatMessage[]) => void;
+  addPendingMessage: (message: ChatMessage) => void;
+  clearPendingMessages: () => void;
   reset: () => void;
 }
 
@@ -100,6 +151,25 @@ const initialState = {
   projectSearch: '',
   projectPage: 1,
   projectTotal: 0,
+  generationPlan: '',
+  generationSpec: null as PageSpec | null,
+  generationPage: null as { slug: string; title: string; index: number; total: number } | null,
+  designSystem: null as DesignSystem | null,
+  qaReport: null as QaReport | null,
+  sitePlan: null as SitePlan | null,
+  pages: [] as ProjectPage[],
+  activePageSlug: null as string | null,
+  templatesOpen: false,
+  shareOpen: false,
+  deployOpen: false,
+  designSystemOpen: false,
+  qaPanelOpen: false,
+  editMode: false,
+  codeDirty: false,
+  codeHistory: [] as string[],
+  codeHistoryIndex: -1,
+  customPresets: [] as CustomPreset[],
+  pendingMessages: [] as ChatMessage[],
 };
 
 // Resolve localStorage lazily on every call. In the test environment the
@@ -137,7 +207,69 @@ export const useAppStore = create<AppState>()(
       ...initialState,
 
       setPrompt: (prompt) => set({ prompt }),
-      setCurrentCode: (currentCode) => set({ currentCode }),
+      setCurrentCode: (currentCode, options) =>
+        set((state) => {
+          if (options?.resetHistory) {
+            return { currentCode, codeHistory: [currentCode], codeHistoryIndex: 0 };
+          }
+          if (options?.history) {
+            const history = state.codeHistory.slice(0, state.codeHistoryIndex + 1);
+            if (history[history.length - 1] !== currentCode) history.push(currentCode);
+            return {
+              currentCode,
+              codeHistory: history,
+              codeHistoryIndex: history.length - 1,
+            };
+          }
+          return { currentCode };
+        }),
+      commitCode: (code) =>
+        set((state) => {
+          if (code === state.currentCode && state.codeHistory[state.codeHistoryIndex] === code) {
+            return state;
+          }
+          const history = state.codeHistory.slice(0, state.codeHistoryIndex + 1);
+          if (history.length === 1 && history[0] === '' && code !== '') {
+            history[0] = code;
+          } else if (history[history.length - 1] !== code) {
+            history.push(code);
+          }
+          const pages = state.activePageSlug
+            ? state.pages.map((page) =>
+                page.slug === state.activePageSlug ? { ...page, html: code } : page,
+              )
+            : state.pages;
+          return {
+            currentCode: code,
+            codeHistory: history,
+            codeHistoryIndex: history.length - 1,
+            pages,
+          };
+        }),
+      undoCode: () =>
+        set((state) => {
+          if (state.codeHistoryIndex <= 0) return state;
+          const index = state.codeHistoryIndex - 1;
+          const code = state.codeHistory[index];
+          const pages = state.activePageSlug
+            ? state.pages.map((page) =>
+                page.slug === state.activePageSlug ? { ...page, html: code } : page,
+              )
+            : state.pages;
+          return { currentCode: code, codeHistoryIndex: index, pages, codeDirty: true };
+        }),
+      redoCode: () =>
+        set((state) => {
+          if (state.codeHistoryIndex >= state.codeHistory.length - 1) return state;
+          const index = state.codeHistoryIndex + 1;
+          const code = state.codeHistory[index];
+          const pages = state.activePageSlug
+            ? state.pages.map((page) =>
+                page.slug === state.activePageSlug ? { ...page, html: code } : page,
+              )
+            : state.pages;
+          return { currentCode: code, codeHistoryIndex: index, pages, codeDirty: true };
+        }),
       setChatHistory: (chatHistory) => set({ chatHistory }),
       addChatMessage: (message) =>
         set((state) => ({ chatHistory: [...state.chatHistory, message] })),
@@ -173,6 +305,42 @@ export const useAppStore = create<AppState>()(
       setProjectSearch: (projectSearch) => set({ projectSearch }),
       setProjectPage: (projectPage) => set({ projectPage }),
       setProjectTotal: (projectTotal) => set({ projectTotal }),
+      setGenerationPlan: (generationPlan) => set({ generationPlan }),
+      appendGenerationPlan: (chunk) =>
+        set((state) => ({ generationPlan: state.generationPlan + chunk })),
+      setGenerationSpec: (generationSpec) => set({ generationSpec }),
+      setGenerationPage: (generationPage) => set({ generationPage }),
+      setDesignSystem: (designSystem) => set({ designSystem }),
+      setQaReport: (qaReport) => set({ qaReport }),
+      setSitePlan: (sitePlan) => set({ sitePlan }),
+      setPages: (pages) => set({ pages }),
+      upsertPage: (page) =>
+        set((state) => {
+          const existing = state.pages.findIndex((item) => item.slug === page.slug);
+          if (existing === -1) return { pages: [...state.pages, page] };
+          const next = [...state.pages];
+          const current = next[existing];
+          next[existing] = {
+            ...current,
+            ...page,
+            id: page.id || current.id,
+            project_id: page.project_id || current.project_id,
+          };
+          return { pages: next };
+        }),
+      setActivePageSlug: (activePageSlug) => set({ activePageSlug }),
+      setTemplatesOpen: (templatesOpen) => set({ templatesOpen }),
+      setShareOpen: (shareOpen) => set({ shareOpen }),
+      setDeployOpen: (deployOpen) => set({ deployOpen }),
+      setDesignSystemOpen: (designSystemOpen) => set({ designSystemOpen }),
+      setQaPanelOpen: (qaPanelOpen) => set({ qaPanelOpen }),
+      setEditMode: (editMode) => set({ editMode }),
+      setCodeDirty: (codeDirty) => set({ codeDirty }),
+      setCustomPresets: (customPresets) => set({ customPresets }),
+      setPendingMessages: (pendingMessages) => set({ pendingMessages }),
+      addPendingMessage: (message) =>
+        set((state) => ({ pendingMessages: [...state.pendingMessages, message] })),
+      clearPendingMessages: () => set({ pendingMessages: [] }),
       reset: () => set(initialState),
     }),
     {

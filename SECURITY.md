@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Purl is in pre-release. There are no stable releases yet, so only the latest commit on the default branch is supported. Security fixes land on the default branch and ship with the next release.
+Purl is pre-1.0. Security fixes land on the default branch and ship with the next release; the latest tagged release and the default branch are supported.
 
 ## Reporting a vulnerability
 
@@ -26,7 +26,7 @@ You should receive an acknowledgment within a few days. We will keep you informe
 
 Purl renders LLM-generated HTML and JavaScript in the browser. We treat code-execution issues seriously, because a malicious or buggy generation could otherwise run in a user's session.
 
-The preview iframe is sandboxed with `sandbox="allow-scripts"` and **without** `allow-same-origin`. That keeps generated code in a unique, opaque origin with no access to the parent page, its cookies, or its storage. Any change that weakens this isolation is a security regression and will be rejected in review.
+The preview iframe is sandboxed with `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"` and **without** `allow-same-origin`. That keeps generated code in a unique, opaque origin with no access to the parent page, its cookies, or its storage. Any change that weakens this isolation is a security regression and will be rejected in review.
 
 ## Instance access and transport
 
@@ -40,13 +40,18 @@ By default an instance is open: anyone who can reach it can use it. Set `INSTANC
 
 | Area | Current posture |
 |---|---|
-| Generated code | Rendered in an iframe with `sandbox="allow-scripts"` only. No `allow-same-origin`, no `allow-top-navigation`, no `allow-forms`. |
+| Generated code | Rendered in an iframe with `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"`. No `allow-same-origin`, no `allow-top-navigation`, no `allow-forms`. |
 | Rate limiting | In-memory sliding window: `RATE_LIMIT_PER_HOUR` (default 100 requests/hour) per client IP. Note: in-memory means limits reset on restart and apply per process. |
 | Accounts | None. The app is anonymous-only and self-hosted; projects are scoped by a client-generated browser session id, which is not a security boundary. |
 | Secrets | Never commit `.env` files or API keys. The repo's `.gitignore` excludes `.env`; all API keys are read from the environment only. Each provider key is scoped to that provider, and `LLM_API_KEY` is only sent to the provider selected by `LLM_PROVIDER`. |
 | CORS | Restricted to the origins in `CORS_ORIGINS` (default `["http://localhost:5173","http://localhost:5174","http://127.0.0.1:5173","http://127.0.0.1:5174"]`). |
 | Cache | In-memory TTL cache keyed by a SHA-256 hash of prompt + model + plan + preset. No user data is stored in cache keys. |
 | LLM provider | Each provider-specific API key is passed only to that provider's endpoint over HTTPS; `LLM_API_KEY` is never forwarded to a different provider. The system prompt instructs the model not to generate malicious JavaScript. |
+| URL import / token extraction | Only `http(s)` URLs are accepted. Every DNS answer and redirect hop is validated to be a public global address, the connected peer address is re-checked to mitigate DNS rebinding, redirects are capped, and response bodies are size-limited. |
+| Uploads and archives | Project archive imports are size-limited; page slugs are validated and sanitized, duplicate slugs are rejected, and export/import paths are confined to the archive root (no zip slip). |
+| Share links | `/share/{token}` pages are intentionally public and bypass `INSTANCE_TOKEN`; tokens are random and links can be revoked or given an expiry. Do not share pages containing secrets. |
+| Deployments | Netlify and GitHub tokens are read from environment settings only, never stored in the database or returned by the API. |
+| MCP / CLI | The stdio MCP server and `purl` CLI run with the local user's privileges and share the configured database; protect local access and pass tokens through environment variables. |
 
 ## Reporting expectations
 
