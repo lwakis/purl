@@ -35,6 +35,11 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.structuredData.description',
     category: 'plugins.catalog.structuredData.category',
   },
+  'local-business': {
+    name: 'plugins.catalog.localBusiness.name',
+    description: 'plugins.catalog.localBusiness.description',
+    category: 'plugins.catalog.localBusiness.category',
+  },
   'a11y-pro': {
     name: 'plugins.catalog.a11yPro.name',
     description: 'plugins.catalog.a11yPro.description',

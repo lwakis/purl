@@ -603,6 +603,11 @@ export const ru = {
           'Добавляет JSON-LD WebPage, Article, Product и FAQPage для расширенной выдачи.',
         category: 'SEO',
       },
+      localBusiness: {
+        name: 'Локальный бизнес',
+        description: 'JSON-LD LocalBusiness и шаблоны для кафе и сферы услуг.',
+        category: 'Локальный бизнес',
+      },
       a11yPro: {
         name: 'Доступность Pro',
         description: 'Добавляет skip-link, видимый фокус, ориентиры и исправляет alt.',

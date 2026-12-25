@@ -199,6 +199,7 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
     assert {
         'seo-social',
         'structured-data',
+        'local-business',
         'a11y-pro',
         'performance',
         'rtl-ready',
@@ -355,6 +356,34 @@ def test_structured_data_plugin_extracts_article_product_and_faq():
     assert '"priceCurrency": "USD"' in out
     assert '"name": "Is it waterproof?"' in out
     assert apply_plugins_to_html(out, plugins, prompt='Product page for Widget') == out
+
+
+def test_local_business_plugin_adds_schema_and_templates(client):
+    _disable_all_plugins(client)
+    try:
+        enabled = client.post('/api/plugins/local-business/enable')
+        assert enabled.status_code == 200
+        assert len(enabled.json()['template_slugs']) == 2
+        templates = client.get('/api/templates').json()['templates']
+        assert any(item['name'] == 'Cafe / restaurant' for item in templates)
+        assert any(item['name'] == 'Service business' for item in templates)
+
+        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'local-business')
+        plugins = [{'slug': 'local-business', 'name': 'Local Business', 'manifest': manifest}]
+        html = (
+            '<!DOCTYPE html><html lang="en"><head><title>Cafe</title></head><body>'
+            '<h1>Cafe</h1><address>12 Market Street</address>'
+            '<a href="tel:+15550101234">Call</a>'
+            '<p data-purl-section="hours">Mon-Fri 7-18</p></body></html>'
+        )
+        out = apply_plugins_to_html(html, plugins, prompt='Cafe page')
+        assert 'data-schema-type="LocalBusiness"' in out
+        assert '"telephone": "+15550101234"' in out
+        assert '"streetAddress": "12 Market Street"' in out
+        assert '"openingHours": "Mon-Fri 7-18"' in out
+        assert apply_plugins_to_html(out, plugins, prompt='Cafe page') == out
+    finally:
+        _disable_all_plugins(client)
 
 
 def test_legal_and_content_plugin_templates(client):

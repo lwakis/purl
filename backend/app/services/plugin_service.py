@@ -38,7 +38,7 @@ _PRICE_RE = re.compile(
     re.IGNORECASE,
 )
 _RTL_LANGS = {'ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb'}
-_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent', 'schema'}
+_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent', 'schema', 'localbusiness'}
 
 
 class PluginError(Exception):
@@ -269,6 +269,59 @@ def _content_templates() -> list[dict[str, Any]]:
     ]
 
 
+def _local_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Cafe / restaurant',
+            'description': 'Local venue page with menu highlights, hours, address and phone.',
+            'category': 'local',
+            'tags': ['local', 'cafe', 'restaurant'],
+            'prompt': 'Cafe or restaurant page with menu highlights, opening hours, address and phone',
+            'html': _template_html(
+                'Cafe — Northstar Coffee',
+                '<header data-purl-section="header"><strong>Northstar Coffee</strong>'
+                '<nav aria-label="Main"><a href="#menu">Menu</a><a href="#visit">Visit</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Slow coffee, baked daily</h1>'
+                '<p>Small-batch roasts and fresh pastries in the old town.</p>'
+                '<a class="btn" href="tel:+15550101234">Call to reserve</a></section>'
+                '<section id="menu" data-purl-section="menu"><h2>Menu highlights</h2>'
+                '<div class="grid"><div class="card"><h3>Filter coffee</h3><p>$4 · Single origin</p></div>'
+                '<div class="card"><h3>Flat white</h3><p>$4.50 · House blend</p></div>'
+                '<div class="card"><h3>Almond croissant</h3><p>$4 · Baked this morning</p></div></div></section>'
+                '<section id="visit" data-purl-section="location"><h2>Visit us</h2>'
+                '<address>12 Market Street, Portland, OR 97205</address>'
+                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
+                '<p data-purl-section="hours">Mon–Fri 7:00–18:00 · Sat–Sun 8:00–17:00</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar Coffee</p></footer>',
+            ),
+        },
+        {
+            'name': 'Service business',
+            'description': 'Local service page with offer, service area, hours and phone CTA.',
+            'category': 'local',
+            'tags': ['local', 'services', 'booking'],
+            'prompt': 'Local service business page with services, service area, hours and phone CTA',
+            'html': _template_html(
+                'Service business — Northstar Studio',
+                '<header data-purl-section="header"><strong>Northstar Studio</strong>'
+                '<nav aria-label="Main"><a href="#services">Services</a><a href="#contact">Contact</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Friendly help for your home</h1>'
+                '<p>Trusted local team, transparent pricing and same-week appointments.</p>'
+                '<a class="btn" href="tel:+15550101234">Call for a quote</a></section>'
+                '<section id="services" data-purl-section="services"><h2>What we do</h2>'
+                '<div class="grid"><div class="card"><h3>Repairs</h3><p>Fast fixes with a clear estimate.</p></div>'
+                '<div class="card"><h3>Installations</h3><p>Done right the first time.</p></div>'
+                '<div class="card"><h3>Maintenance</h3><p>Keep everything running smoothly.</p></div></div></section>'
+                '<section id="contact" data-purl-section="location"><h2>Contact</h2>'
+                '<address>48 Oak Avenue, Portland, OR 97209</address>'
+                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
+                '<p data-purl-section="hours">Mon–Sat 8:00–18:00</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar Studio</p></footer>',
+            ),
+        },
+    ]
+
+
 def _legal_templates() -> list[dict[str, Any]]:
     return [
         {
@@ -346,6 +399,19 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'so structured data can be extracted.'
         ),
         'postprocess': ['schema'],
+    },
+    {
+        'id': 'local-business',
+        'name': 'Local Business',
+        'version': '1.0.0',
+        'description': 'Adds LocalBusiness JSON-LD plus cafe and service-business templates.',
+        'category': 'local',
+        'prompt': (
+            'For local businesses include the business name, address, phone (tel: link), opening '
+            'hours, service area and a clear contact or booking CTA.'
+        ),
+        'postprocess': ['localbusiness'],
+        'templates': _local_templates(),
     },
     {
         'id': 'a11y-pro',
@@ -1040,6 +1106,50 @@ def _apply_schema(soup: BeautifulSoup, head: Any, slug: str, lang: str) -> None:
         )
 
 
+def _apply_localbusiness(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    title = _page_title(soup)
+    description = _page_description(soup, title)
+    phone = ''
+    tel = soup.find('a', href=re.compile(r'^tel:', re.IGNORECASE))
+    if tel is not None:
+        phone = str(tel.get('href') or '')[4:].strip()
+    if not phone:
+        match = re.search(r'\+?\d[\d\s().-]{7,}\d', soup.get_text(' ', strip=True))
+        if match:
+            phone = match.group(0).strip()
+    address = ''
+    address_tag = soup.find('address')
+    if address_tag is not None:
+        address = address_tag.get_text(' ', strip=True)
+    if not address:
+        scope = soup.find(
+            attrs={'data-purl-section': re.compile('location|address|contact', re.IGNORECASE)}
+        )
+        if scope is not None:
+            text = scope.get_text(' ', strip=True)
+            if re.search(r'\d+\s+\w+', text):
+                address = text[:200]
+    hours = ''
+    hours_tag = soup.find(attrs={'data-purl-section': re.compile('hours|opening', re.IGNORECASE)})
+    if hours_tag is not None:
+        hours = hours_tag.get_text(' ', strip=True)[:200]
+    if not (phone or address or hours):
+        return
+    data: dict[str, Any] = {
+        '@context': 'https://schema.org',
+        '@type': 'LocalBusiness',
+        'name': title,
+        'description': description,
+    }
+    if phone:
+        data['telephone'] = phone
+    if address:
+        data['address'] = {'@type': 'PostalAddress', 'streetAddress': address}
+    if hours:
+        data['openingHours'] = hours
+    _add_jsonld(soup, head, slug, 'LocalBusiness', data)
+
+
 def _apply_a11y(
     soup: BeautifulSoup, html_tag: Any, head: Any, body: Any, lang: str, slug: str
 ) -> None:
@@ -1223,6 +1333,8 @@ def apply_plugins_to_html(
                 _apply_consent(soup, head, body, page_lang, slug)
             elif step == 'schema':
                 _apply_schema(soup, head, slug, page_lang)
+            elif step == 'localbusiness':
+                _apply_localbusiness(soup, head, slug)
         _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
         _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
     output = str(soup)

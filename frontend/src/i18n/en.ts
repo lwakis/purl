@@ -598,6 +598,11 @@ export const en: RuDictionary = {
         description: 'Adds WebPage, Article, Product and FAQPage JSON-LD for rich search results.',
         category: 'SEO',
       },
+      localBusiness: {
+        name: 'Local Business',
+        description: 'LocalBusiness JSON-LD plus cafe and service-business templates.',
+        category: 'Local business',
+      },
       a11yPro: {
         name: 'Accessibility Pro',
         description: 'Adds a skip link, visible focus, landmarks and alt fixes.',
