@@ -608,6 +608,16 @@ export const ru = {
         description: 'JSON-LD LocalBusiness и шаблоны для кафе и сферы услуг.',
         category: 'Локальный бизнес',
       },
+      netlifyForms: {
+        name: 'Netlify Forms',
+        description: 'Делает формы рабочими на Netlify и добавляет шаблоны контактов и записи.',
+        category: 'Формы',
+      },
+      pwa: {
+        name: 'PWA и мобильные',
+        description: 'Добавляет web app manifest, theme-color и мобильные meta-теги.',
+        category: 'Мобильные',
+      },
       a11yPro: {
         name: 'Доступность Pro',
         description: 'Добавляет skip-link, видимый фокус, ориентиры и исправляет alt.',

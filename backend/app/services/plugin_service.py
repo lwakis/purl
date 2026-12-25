@@ -38,7 +38,17 @@ _PRICE_RE = re.compile(
     re.IGNORECASE,
 )
 _RTL_LANGS = {'ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb'}
-_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent', 'schema', 'localbusiness'}
+_POSTPROCESS = {
+    'seo',
+    'a11y',
+    'performance',
+    'rtl',
+    'consent',
+    'schema',
+    'localbusiness',
+    'netlifyforms',
+    'pwa',
+}
 
 
 class PluginError(Exception):
@@ -269,6 +279,58 @@ def _content_templates() -> list[dict[str, Any]]:
     ]
 
 
+def _contact_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Contact page',
+            'description': 'Contact page with an accessible form, address, phone and hours.',
+            'category': 'contact',
+            'tags': ['contact', 'form', 'local'],
+            'prompt': 'Contact page with an accessible form, address, phone and opening hours',
+            'html': _template_html(
+                'Contact — Northstar',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Talk to us</h1>'
+                '<p>Questions, quotes or feedback — we usually reply within one business day.</p></section>'
+                '<section id="contact" data-purl-section="contact"><h2>Send a message</h2>'
+                '<form name="contact" data-purl-section="form">'
+                '<label for="name">Name</label><input id="name" name="name" type="text" required>'
+                '<label for="email">Email</label><input id="email" name="email" type="email" required>'
+                '<label for="message">Message</label><textarea id="message" name="message" rows="5" required></textarea>'
+                '<button class="btn" type="submit">Send message</button></form>'
+                '<address>12 Market Street, Portland, OR 97205</address>'
+                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
+                '<p data-purl-section="hours">Mon–Fri 9:00–18:00</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
+            ),
+        },
+        {
+            'name': 'Booking request',
+            'description': 'Appointment request page with date, service and contact fields.',
+            'category': 'contact',
+            'tags': ['booking', 'form', 'services'],
+            'prompt': 'Booking request page with date, service and contact fields',
+            'html': _template_html(
+                'Book a visit — Northstar',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#booking">Book</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Book a visit</h1>'
+                '<p>Choose a service and a preferred date. We will confirm by email.</p></section>'
+                '<section id="booking" data-purl-section="booking"><h2>Request an appointment</h2>'
+                '<form name="booking" data-purl-section="form">'
+                '<label for="name">Name</label><input id="name" name="name" type="text" required>'
+                '<label for="email">Email</label><input id="email" name="email" type="email" required>'
+                '<label for="service">Service</label><select id="service" name="service">'
+                '<option>Consultation</option><option>Installation</option><option>Repair</option></select>'
+                '<label for="date">Preferred date</label><input id="date" name="date" type="date">'
+                '<button class="btn" type="submit">Request booking</button></form></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
+            ),
+        },
+    ]
+
+
 def _local_templates() -> list[dict[str, Any]]:
     return [
         {
@@ -412,6 +474,31 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
         ),
         'postprocess': ['localbusiness'],
         'templates': _local_templates(),
+    },
+    {
+        'id': 'netlify-forms',
+        'name': 'Netlify Forms',
+        'version': '1.0.0',
+        'description': 'Makes forms submittable on Netlify and adds contact/booking templates.',
+        'category': 'forms',
+        'prompt': (
+            'Use semantic forms with labels, name attributes and a submit button; Netlify Forms '
+            'captures submissions on deploy.'
+        ),
+        'postprocess': ['netlifyforms'],
+        'templates': _contact_templates(),
+    },
+    {
+        'id': 'pwa',
+        'name': 'PWA & Mobile',
+        'version': '1.0.0',
+        'description': 'Adds a web app manifest, theme color and mobile meta tags.',
+        'category': 'mobile',
+        'prompt': (
+            'Keep mobile navigation simple, touch targets at least 44px and content readable '
+            'at 320px.'
+        ),
+        'postprocess': ['pwa'],
     },
     {
         'id': 'a11y-pro',
@@ -1106,6 +1193,68 @@ def _apply_schema(soup: BeautifulSoup, head: Any, slug: str, lang: str) -> None:
         )
 
 
+def _ensure_head_link(
+    soup: BeautifulSoup, head: Any, rel: str, href: str, slug: str, **attrs: str
+) -> None:
+    if soup.find('link', attrs={'rel': rel}) is not None:
+        return
+    link = soup.new_tag('link')
+    link['rel'] = rel
+    link['href'] = href
+    link['data-purl-plugin'] = slug
+    for key, value in attrs.items():
+        link[key] = value
+    head.append(link)
+
+
+def _ensure_head_meta(soup: BeautifulSoup, head: Any, name: str, content: str, slug: str) -> None:
+    if soup.find('meta', attrs={'name': name}) is not None:
+        return
+    meta = soup.new_tag('meta')
+    meta['name'] = name
+    meta['content'] = content
+    meta['data-purl-plugin'] = slug
+    head.append(meta)
+
+
+def _apply_pwa(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    _ensure_head_link(soup, head, 'manifest', 'manifest.webmanifest', slug)
+    _ensure_head_link(
+        soup, head, 'apple-touch-icon', 'apple-touch-icon.svg', slug, type='image/svg+xml'
+    )
+    _ensure_head_meta(soup, head, 'theme-color', '#111111', slug)
+    _ensure_head_meta(soup, head, 'mobile-web-app-capable', 'yes', slug)
+    _ensure_head_meta(soup, head, 'apple-mobile-web-app-capable', 'yes', slug)
+    _ensure_head_meta(soup, head, 'apple-mobile-web-app-status-bar-style', 'default', slug)
+
+
+def _apply_netlifyforms(soup: BeautifulSoup, slug: str) -> None:
+    for index, form in enumerate(soup.find_all('form')):
+        if not form.get('data-netlify'):
+            form['data-netlify'] = 'true'
+        if not form.get('method'):
+            form['method'] = 'POST'
+        name = str(form.get('name') or form.get('id') or f'form-{index + 1}').strip()
+        form['name'] = name
+        if not form.get('netlify-honeypot'):
+            form['netlify-honeypot'] = 'bot-field'
+        if form.find('input', attrs={'name': 'form-name'}) is None:
+            hidden = soup.new_tag('input')
+            hidden['type'] = 'hidden'
+            hidden['name'] = 'form-name'
+            hidden['value'] = name
+            hidden['data-purl-plugin'] = slug
+            form.insert(0, hidden)
+        if form.find(attrs={'name': 'bot-field'}) is None:
+            honeypot = BeautifulSoup(
+                f'<p hidden data-purl-plugin="{slug}"><label>Leave this field empty: '
+                '<input name="bot-field"></label></p>',
+                'html.parser',
+            )
+            for child in list(honeypot.contents):
+                form.append(child)
+
+
 def _apply_localbusiness(soup: BeautifulSoup, head: Any, slug: str) -> None:
     title = _page_title(soup)
     description = _page_description(soup, title)
@@ -1335,6 +1484,10 @@ def apply_plugins_to_html(
                 _apply_schema(soup, head, slug, page_lang)
             elif step == 'localbusiness':
                 _apply_localbusiness(soup, head, slug)
+            elif step == 'netlifyforms':
+                _apply_netlifyforms(soup, slug)
+            elif step == 'pwa':
+                _apply_pwa(soup, head, slug)
         _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
         _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
     output = str(soup)

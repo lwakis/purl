@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html as html_lib
+import json
 import re
 from xml.sax.saxutils import escape as xml_escape
 
@@ -78,6 +79,22 @@ def generate_favicon_svg(title: str, design_system: dict | None = None) -> str:
     initial = (title.strip()[:1] or 'P').upper()
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        f'<rect width="64" height="64" rx="14" fill="{xml_escape(background)}"/>'
+        f'<text x="32" y="43" text-anchor="middle" font-family="system-ui,sans-serif" '
+        f'font-size="34" font-weight="700" fill="{xml_escape(foreground)}">'
+        f'{xml_escape(initial)}</text></svg>'
+    )
+
+
+def generate_icon_svg(title: str, design_system: dict | None = None, size: int = 512) -> str:
+    ds = normalize_design_system(design_system)
+    colors = ds['tokens']['colors']
+    background = colors.get('primary', '#D8492F')
+    foreground = colors.get('background', '#F7F5F0')
+    initial = (title.strip()[:1] or 'P').upper()
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" '
+        'viewBox="0 0 64 64">'
         f'<rect width="64" height="64" rx="14" fill="{xml_escape(background)}"/>'
         f'<text x="32" y="43" text-anchor="middle" font-family="system-ui,sans-serif" '
         f'font-size="34" font-weight="700" fill="{xml_escape(foreground)}">'
@@ -232,6 +249,36 @@ def build_site_files(
     files['404.html'] = generate_404_html(title, ds)
     files['favicon.svg'] = generate_favicon_svg(title, ds)
     files['og-image.svg'] = generate_og_svg(title, ds, brand=ds.get('name') or title)
+    files['icon-192.svg'] = generate_icon_svg(title, ds, 192)
+    files['icon-512.svg'] = generate_icon_svg(title, ds, 512)
+    files['apple-touch-icon.svg'] = generate_icon_svg(title, ds, 180)
+    colors = ds['tokens']['colors']
+    files['manifest.webmanifest'] = json.dumps(
+        {
+            'name': title,
+            'short_name': title[:12],
+            'start_url': './',
+            'display': 'standalone',
+            'background_color': colors.get('background', '#F7F5F0'),
+            'theme_color': colors.get('primary', '#D8492F'),
+            'icons': [
+                {
+                    'src': 'icon-192.svg',
+                    'sizes': '192x192',
+                    'type': 'image/svg+xml',
+                    'purpose': 'any',
+                },
+                {
+                    'src': 'icon-512.svg',
+                    'sizes': '512x512',
+                    'type': 'image/svg+xml',
+                    'purpose': 'any maskable',
+                },
+            ],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
     sitemap_urls = ''.join(f'<url><loc>{xml_escape(url)}</loc></url>' for url in page_urls)
     files['sitemap.xml'] = (
         '<?xml version="1.0" encoding="UTF-8"?>'

@@ -603,6 +603,16 @@ export const en: RuDictionary = {
         description: 'LocalBusiness JSON-LD plus cafe and service-business templates.',
         category: 'Local business',
       },
+      netlifyForms: {
+        name: 'Netlify Forms',
+        description: 'Makes forms submittable on Netlify and adds contact/booking templates.',
+        category: 'Forms',
+      },
+      pwa: {
+        name: 'PWA & Mobile',
+        description: 'Adds a web app manifest, theme color and mobile meta tags.',
+        category: 'Mobile',
+      },
       a11yPro: {
         name: 'Accessibility Pro',
         description: 'Adds a skip link, visible focus, landmarks and alt fixes.',

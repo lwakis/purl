@@ -200,6 +200,8 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
         'seo-social',
         'structured-data',
         'local-business',
+        'netlify-forms',
+        'pwa',
         'a11y-pro',
         'performance',
         'rtl-ready',
@@ -382,6 +384,65 @@ def test_local_business_plugin_adds_schema_and_templates(client):
         assert '"streetAddress": "12 Market Street"' in out
         assert '"openingHours": "Mon-Fri 7-18"' in out
         assert apply_plugins_to_html(out, plugins, prompt='Cafe page') == out
+    finally:
+        _disable_all_plugins(client)
+
+
+def test_netlify_forms_plugin_adds_form_attributes(client):
+    _disable_all_plugins(client)
+    try:
+        enabled = client.post('/api/plugins/netlify-forms/enable')
+        assert enabled.status_code == 200
+        assert len(enabled.json()['template_slugs']) == 2
+        templates = client.get('/api/templates').json()['templates']
+        assert any(item['name'] == 'Contact page' for item in templates)
+        assert any(item['name'] == 'Booking request' for item in templates)
+
+        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'netlify-forms')
+        plugins = [{'slug': 'netlify-forms', 'name': 'Netlify Forms', 'manifest': manifest}]
+        html = (
+            '<!DOCTYPE html><html lang="en"><head><title>Contact</title></head><body>'
+            '<form id="contact"><label for="email">Email</label>'
+            '<input id="email" name="email" type="email">'
+            '<button type="submit">Send</button></form></body></html>'
+        )
+        out = apply_plugins_to_html(html, plugins, prompt='Contact page')
+        assert 'data-netlify="true"' in out
+        assert 'name="form-name"' in out
+        assert 'value="contact"' in out
+        assert 'netlify-honeypot="bot-field"' in out
+        assert 'name="bot-field"' in out
+        assert apply_plugins_to_html(out, plugins, prompt='Contact page') == out
+    finally:
+        _disable_all_plugins(client)
+
+
+def test_pwa_plugin_and_site_manifest(client, create_project):
+    _disable_all_plugins(client)
+    try:
+        enabled = client.post('/api/plugins/pwa/enable')
+        assert enabled.status_code == 200
+        assert enabled.json()['template_slugs'] == []
+
+        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'pwa')
+        plugins = [{'slug': 'pwa', 'name': 'PWA & Mobile', 'manifest': manifest}]
+        out = apply_plugins_to_html(_HTML, plugins, prompt='Landing page')
+        assert 'rel="manifest"' in out
+        assert 'href="manifest.webmanifest"' in out
+        assert 'name="theme-color"' in out
+        assert 'rel="apple-touch-icon"' in out
+        assert 'name="mobile-web-app-capable"' in out
+        assert apply_plugins_to_html(out, plugins, prompt='Landing page') == out
+
+        project = create_project(current_code=_HTML)
+        files = client.get(f'/api/projects/{project["id"]}/site-files').json()['files']
+        assert 'manifest.webmanifest' in files
+        assert 'icon-192.svg' in files
+        assert 'icon-512.svg' in files
+        assert 'apple-touch-icon.svg' in files
+        assert '"name": "Test Project"' in files['manifest.webmanifest']
+        assert 'icon-512.svg' in files['manifest.webmanifest']
+        assert '<svg' in files['icon-192.svg']
     finally:
         _disable_all_plugins(client)
 

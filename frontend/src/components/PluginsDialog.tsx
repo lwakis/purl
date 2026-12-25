@@ -40,6 +40,16 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.localBusiness.description',
     category: 'plugins.catalog.localBusiness.category',
   },
+  'netlify-forms': {
+    name: 'plugins.catalog.netlifyForms.name',
+    description: 'plugins.catalog.netlifyForms.description',
+    category: 'plugins.catalog.netlifyForms.category',
+  },
+  pwa: {
+    name: 'plugins.catalog.pwa.name',
+    description: 'plugins.catalog.pwa.description',
+    category: 'plugins.catalog.pwa.category',
+  },
   'a11y-pro': {
     name: 'plugins.catalog.a11yPro.name',
     description: 'plugins.catalog.a11yPro.description',

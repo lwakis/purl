@@ -94,7 +94,7 @@ What's in the repo right now:
 - [x] Quality gate before export/deploy — configurable error/weight/LCP/CLS/request budgets, force override and deterministic QA auto-fix
 - [x] Site structure editor — page order, home page, slug rename with link rewriting, redirects, generated sitemap/robots/404/favicon/OG image and site archive
 - [x] Figma plugin — sync design-system tokens into Figma Variables and Paint Styles (`figma-plugin/`)
-- [x] Plugin and theme system — built-in connectable plugins for SEO, structured data, local business, accessibility, performance, RTL, legal/consent, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
+- [x] Plugin and theme system — built-in connectable plugins for SEO, structured data, local business, forms, PWA/mobile, accessibility, performance, RTL, legal/consent, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
 - [x] Custom domains for shares — add a domain, verify ownership via DNS TXT and use it in public share links
 - [x] First-run onboarding card and responsive mobile topbar
 - [x] Custom templates from projects; deployment rollback and version preview links
