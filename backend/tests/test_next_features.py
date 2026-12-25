@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from app.services.mock_provider import _mock_generate_html
+from app.services.plugin_service import BUILTIN_PLUGINS, apply_plugins_to_html
 from app.services.qa_service import run_qa
+from tests.helpers import extract_complete_html
 
 _HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -182,6 +184,152 @@ def test_plugin_install_and_uninstall(client):
         item['slug'] == plugin['template_slugs'][0]
         for item in client.get('/api/templates').json()['templates']
     )
+
+
+def _disable_all_plugins(client) -> None:
+    for item in client.get('/api/plugins').json().get('catalog', []):
+        if item.get('enabled'):
+            client.post(f'/api/plugins/{item["slug"]}/disable')
+
+
+def test_builtin_plugin_catalog_toggle_and_generation(client):
+    _disable_all_plugins(client)
+    catalog = client.get('/api/plugins').json()['catalog']
+    ids = {item['slug'] for item in catalog}
+    assert {
+        'seo-social',
+        'a11y-pro',
+        'performance',
+        'rtl-ready',
+        'legal-consent',
+        'conversion-cta',
+        'ecommerce-kit',
+        'content-studio',
+    } <= ids
+    assert all(item['builtin'] for item in catalog)
+
+    try:
+        enabled = client.post('/api/plugins/seo-social/enable')
+        assert enabled.status_code == 200
+        assert enabled.json()['enabled'] is True
+        assert client.delete('/api/plugins/seo-social').status_code == 400
+
+        resp = client.post(
+            '/api/generate',
+            json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-seo'},
+        )
+        html = extract_complete_html(resp.text)
+        assert 'property="og:title"' in html
+        assert 'application/ld+json' in html
+        assert 'data-purl-plugin="seo-social"' in html
+
+        a11y = client.post('/api/plugins/a11y-pro/enable')
+        assert a11y.status_code == 200
+        resp = client.post(
+            '/api/generate',
+            json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-a11y'},
+        )
+        html = extract_complete_html(resp.text)
+        assert 'purl-skip-link' in html
+        assert 'id="main-content"' in html
+    finally:
+        _disable_all_plugins(client)
+
+    resp = client.post(
+        '/api/generate',
+        json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-off'},
+    )
+    html = extract_complete_html(resp.text)
+    assert 'property="og:title"' not in html
+    assert 'purl-skip-link' not in html
+
+
+def test_builtin_plugin_assets_and_custom_manifest(client, create_project):
+    _disable_all_plugins(client)
+    try:
+        enabled = client.post('/api/plugins/conversion-cta/enable')
+        assert enabled.status_code == 200
+        plugin = enabled.json()
+        assert len(plugin['preset_slugs']) == 2
+        assert len(plugin['template_slugs']) == 2
+        presets = client.get('/api/presets/custom').json()['presets']
+        assert any(item['name'] == 'Direct response' for item in presets)
+        templates = client.get('/api/templates').json()['templates']
+        assert any(item['name'] == 'Lead magnet landing' for item in templates)
+
+        disabled = client.post('/api/plugins/conversion-cta/disable')
+        assert disabled.status_code == 200
+        assert disabled.json()['enabled'] is False
+        assert disabled.json()['preset_slugs'] == []
+        assert not any(
+            item['name'] == 'Direct response'
+            for item in client.get('/api/presets/custom').json()['presets']
+        )
+        assert not any(
+            item['name'] == 'Lead magnet landing'
+            for item in client.get('/api/templates').json()['templates']
+        )
+
+        reserved = client.post(
+            '/api/plugins/install',
+            json={'manifest': {'id': 'seo-social', 'name': 'Duplicate', 'prompt': 'x'}},
+        )
+        assert reserved.status_code == 409
+
+        custom = {
+            'id': 'custom-head',
+            'name': 'Custom head',
+            'version': '1.2.0',
+            'description': 'Adds a head meta and body snippet',
+            'prompt': 'Keep the page calm.',
+            'head': '<meta name="x-custom" content="1">',
+            'body': '<div data-custom-snippet="1">Hello</div>',
+        }
+        installed = client.post('/api/plugins/install', json={'manifest': custom})
+        assert installed.status_code == 201
+        assert installed.json()['enabled'] is True
+
+        project = create_project(current_code=_HTML)
+        applied = client.post(f'/api/projects/{project["id"]}/plugins/apply')
+        assert applied.status_code == 200
+        body = applied.json()
+        assert 'custom-head' in body['applied']
+        assert 'name="x-custom"' in body['current_code']
+        assert 'data-custom-snippet="1"' in body['current_code']
+
+        assert client.delete('/api/plugins/custom-head').status_code == 204
+    finally:
+        _disable_all_plugins(client)
+        client.delete('/api/plugins/custom-head')
+
+
+@pytest.mark.asyncio
+async def test_builtin_plugin_transforms_are_idempotent():
+    plugins = [
+        {'slug': item['id'], 'name': item['name'], 'manifest': item} for item in BUILTIN_PLUGINS
+    ]
+    html = _HTML.replace(
+        '<footer data-purl-section="footer"><p>Footer</p></footer>',
+        '<footer data-purl-section="footer"><p>Footer</p></footer>'
+        '<img src="hero.png"><iframe src="https://example.com"></iframe>'
+        '<a href="https://example.com" target="_blank">External</a>',
+    )
+    once = apply_plugins_to_html(html, plugins, prompt='Landing page for a coffee shop')
+    assert 'property="og:title"' in once
+    assert 'application/ld+json' in once
+    assert 'purl-skip-link' in once
+    assert 'id="main-content"' in once
+    assert 'loading="lazy"' in once
+    assert 'decoding="async"' in once
+    assert 'dir="ltr"' in once
+    assert 'purl-consent' in once
+    assert 'rel="noopener noreferrer"' in once
+    assert apply_plugins_to_html(once, plugins, prompt='Landing page for a coffee shop') == once
+
+    rtl = [{'slug': 'rtl-ready', 'name': 'RTL', 'manifest': BUILTIN_PLUGINS[3]}]
+    arabic = apply_plugins_to_html(_HTML, rtl, prompt='صفحة هبوط لمقهى')
+    assert 'dir="rtl"' in arabic
+    assert 'lang="ar"' in arabic
 
 
 def test_custom_domain_verification_and_share_link(client, create_project, monkeypatch):

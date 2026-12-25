@@ -610,6 +610,7 @@ async def _generate_code(
     system_extra: str = '',
     user_extra: str = '',
     plan_text: str = '',
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Stream code + complete events for a fresh generation (no status events)."""
     from app.services.mock_provider import (
@@ -618,10 +619,14 @@ async def _generate_code(
         detect_lang,
         status_texts,
     )
+    from app.services.plugin_service import apply_plugins_to_html, plugin_prompt_block
     from app.services.prompt_service import build_generate_prompt, build_system_prompt
     from app.services.token_usage import usage_store
 
     system = build_system_prompt(plan=plan, preset=preset, prompt=prompt)
+    plugin_block = plugin_prompt_block(plugins)
+    if plugin_block:
+        system += '\n\n' + plugin_block
     if system_extra:
         system += '\n\n' + system_extra
     user_msg = build_generate_prompt(prompt)
@@ -649,7 +654,9 @@ async def _generate_code(
             yield sse
 
     usage_store.add(session_id, usage.snapshot())
-    yield _sse_event('complete', finalize_html(full_html))
+    final_html = finalize_html(full_html)
+    final_html = apply_plugins_to_html(final_html, plugins, prompt=prompt)
+    yield _sse_event('complete', final_html)
 
 
 async def generate(
@@ -664,6 +671,7 @@ async def generate(
     system_extra: str = '',
     user_extra: str = '',
     skip_status: bool = False,
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Generate a design as an SSE event stream.
 
@@ -725,6 +733,7 @@ async def generate(
         system_extra=system_extra,
         user_extra=user_extra,
         plan_text=plan_text if (plan and provider.ready) else '',
+        plugins=plugins,
     ):
         yield sse
     usage_store.add(session_id, usage.snapshot())
@@ -744,6 +753,7 @@ async def _iterate_code(
     system_extra: str = '',
     user_extra: str = '',
     plan_text: str = '',
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Stream code + complete events for an iteration (no status events)."""
     from app.services.mock_provider import (
@@ -752,10 +762,14 @@ async def _iterate_code(
         plan_comment,
         status_texts,
     )
+    from app.services.plugin_service import apply_plugins_to_html, plugin_prompt_block
     from app.services.prompt_service import build_iterate_prompt
     from app.services.token_usage import usage_store
 
     system = system_prompt + ('\n\n' + system_extra if system_extra else '')
+    plugin_block = plugin_prompt_block(plugins)
+    if plugin_block:
+        system += '\n\n' + plugin_block
     iterate_msg = build_iterate_prompt(history, current_code, user_message, selected_element)
     if plan_text:
         iterate_msg += f'\n\nDESIGN PLAN TO FOLLOW:\n{plan_text}'
@@ -788,7 +802,9 @@ async def _iterate_code(
             yield sse
 
     usage_store.add(session_id, usage.snapshot())
-    yield _sse_event('complete', finalize_html(full_html))
+    final_html = finalize_html(full_html)
+    final_html = apply_plugins_to_html(final_html, plugins, prompt=user_message)
+    yield _sse_event('complete', final_html)
 
 
 async def iterate_stream(
@@ -805,6 +821,7 @@ async def iterate_stream(
     system_extra: str = '',
     user_extra: str = '',
     skip_status: bool = False,
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Iterate on existing design, yielding SSE events.
 
@@ -860,6 +877,7 @@ async def iterate_stream(
         system_extra=system_extra,
         user_extra=user_extra,
         plan_text=plan_text if (plan and provider.ready) else '',
+        plugins=plugins,
     ):
         yield sse
     usage_store.add(session_id, usage.snapshot())

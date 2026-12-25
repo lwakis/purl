@@ -1,0 +1,952 @@
+"""Built-in and user-installed plugin bundles.
+
+A plugin is a JSON manifest that can contribute any combination of:
+
+* extra system-prompt guidance (`prompt`),
+* custom style presets and starter templates,
+* raw `head` / `body` snippets,
+* deterministic HTML post-processing (`postprocess`).
+
+Built-in plugins are seeded as disabled rows so users can connect only the
+ones they need. Custom plugins are installed from a manifest and can be
+enabled, disabled or removed.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Sequence
+from typing import Any
+
+from bs4 import BeautifulSoup, Comment
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import Plugin, async_session_factory
+from app.services.custom_presets import (
+    create_custom_preset,
+    delete_custom_preset,
+)
+from app.services.templates_service import create_custom_template, delete_custom_template
+
+_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
+_RTL_CHAR_RE = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]')
+_RTL_LANGS = {'ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb'}
+_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent'}
+
+
+class PluginError(Exception):
+    """Domain error carrying an HTTP status for the router layer."""
+
+    def __init__(self, message: str, status_code: int = 400) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+def _template_html(title: str, body: str) -> str:
+    return (
+        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<title>{title}</title>'
+        '<style>'
+        ':root{--ink:#1c1917;--muted:#57534e;--paper:#faf7f2;--accent:#c2410c;--line:#e7e0d6}'
+        '*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;'
+        'color:var(--ink);background:var(--paper);line-height:1.6}'
+        'a{color:inherit}header,main,footer{max-width:1080px;margin:0 auto;padding:24px}'
+        'header{display:flex;align-items:center;justify-content:space-between;gap:16px}'
+        'nav{display:flex;gap:16px;flex-wrap:wrap}'
+        'h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.05;margin:0 0 16px}'
+        'h2{font-size:1.5rem;margin:0 0 12px}p{color:var(--muted);margin:0 0 16px}'
+        '.btn{display:inline-block;padding:12px 18px;border-radius:8px;background:var(--accent);'
+        'color:#fff;text-decoration:none;font-weight:600;border:0;cursor:pointer}'
+        '.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}'
+        '.card{border:1px solid var(--line);border-radius:12px;padding:20px;background:#fff}'
+        'section{padding:48px 0;border-top:1px solid var(--line)}'
+        'input,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit}'
+        'footer{color:var(--muted);font-size:.9rem}'
+        '</style></head><body>'
+        f'{body}'
+        '</body></html>'
+    )
+
+
+def _conversion_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Lead magnet landing',
+            'description': 'Single-offer landing with a short form, benefits and proof.',
+            'category': 'landing',
+            'tags': ['landing', 'lead', 'conversion'],
+            'prompt': 'Lead magnet landing page with a short form, benefits and proof',
+            'html': _template_html(
+                'Free guide — Lead magnet',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#form">Get the guide</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Get the 7-day launch checklist</h1>'
+                '<p>A practical checklist for shipping a landing page that converts.</p>'
+                '<form id="form" data-purl-section="form"><label for="email">Work email</label>'
+                '<input id="email" type="email" placeholder="you@company.com" required>'
+                '<button class="btn" type="submit">Send me the checklist</button></form></section>'
+                '<section data-purl-section="benefits"><h2>What is inside</h2>'
+                '<div class="grid"><div class="card"><h3>Positioning</h3><p>Clarify the promise in one sentence.</p></div>'
+                '<div class="card"><h3>Proof</h3><p>Place evidence next to every call to action.</p></div>'
+                '<div class="card"><h3>Launch</h3><p>Ship, measure and iterate in a week.</p></div></div></section>'
+                '<section data-purl-section="proof"><h2>Trusted by 1,200+ founders</h2>'
+                '<p>“We shipped our new page in two days and doubled signups.” — Maya, founder</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar. No spam, unsubscribe anytime.</p></footer>',
+            ),
+        },
+        {
+            'name': 'Webinar registration',
+            'description': 'Event registration page with agenda, speaker and signup form.',
+            'category': 'landing',
+            'tags': ['landing', 'webinar', 'event'],
+            'prompt': 'Webinar registration page with agenda, speaker and signup form',
+            'html': _template_html(
+                'Webinar — Registration',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#register">Register</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Designing pages that convert</h1>'
+                '<p>Live session · Thursday 18:00 CET · 45 minutes + Q&amp;A</p>'
+                '<a class="btn" href="#register">Save my seat</a></section>'
+                '<section data-purl-section="agenda"><h2>Agenda</h2>'
+                '<div class="grid"><div class="card"><h3>01 · Message</h3><p>Find the one promise worth leading with.</p></div>'
+                '<div class="card"><h3>02 · Structure</h3><p>Order sections around the decision journey.</p></div>'
+                '<div class="card"><h3>03 · Proof</h3><p>Place evidence where doubt appears.</p></div></div></section>'
+                '<section id="register" data-purl-section="form"><h2>Register free</h2>'
+                '<form><label for="email">Email</label><input id="email" type="email" required>'
+                '<button class="btn" type="submit">Register</button></form></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar. We respect your inbox.</p></footer>',
+            ),
+        },
+    ]
+
+
+def _ecommerce_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Storefront home',
+            'description': 'Shop home with hero, product grid and trust bar.',
+            'category': 'ecommerce',
+            'tags': ['ecommerce', 'shop', 'storefront'],
+            'prompt': 'Storefront home page for a small online shop with product grid and trust bar',
+            'html': _template_html(
+                'Storefront — Home',
+                '<header data-purl-section="header"><strong>Atelier</strong>'
+                '<nav aria-label="Main"><a href="#shop">Shop</a><a href="#story">Story</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Objects for slower mornings</h1>'
+                '<p>Small-batch ceramics and textiles made to be used every day.</p>'
+                '<a class="btn" href="#shop">Browse the collection</a></section>'
+                '<section id="shop" data-purl-section="products"><h2>Featured</h2>'
+                '<div class="grid"><article class="card"><h3>Stoneware mug</h3><p>$38 · In stock</p></article>'
+                '<article class="card"><h3>Linen apron</h3><p>$64 · In stock</p></article>'
+                '<article class="card"><h3>Pour-over set</h3><p>$92 · Low stock</p></article></div></section>'
+                '<section data-purl-section="trust"><h2>Free shipping over $80</h2>'
+                '<p>30-day returns · Secure checkout · Ships in 2 business days</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Atelier. Questions? hello@atelier.example</p></footer>',
+            ),
+        },
+        {
+            'name': 'Product launch',
+            'description': 'Single-product launch page with buy box, details and reviews.',
+            'category': 'ecommerce',
+            'tags': ['ecommerce', 'product', 'launch'],
+            'prompt': 'Product launch page with buy box, features and reviews',
+            'html': _template_html(
+                'Product launch',
+                '<header data-purl-section="header"><strong>Atelier</strong>'
+                '<nav aria-label="Main"><a href="#buy">Buy</a><a href="#reviews">Reviews</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>The everyday carry tumbler</h1>'
+                '<p>Keeps drinks hot for 8 hours. Dishwasher safe. Built to last.</p>'
+                '<a class="btn" href="#buy">Buy now — $42</a></section>'
+                '<section id="buy" data-purl-section="buybox"><h2>Choose a finish</h2>'
+                '<div class="grid"><div class="card"><h3>Matte clay</h3><p>$42 · Free shipping</p></div>'
+                '<div class="card"><h3>Deep ink</h3><p>$42 · Free shipping</p></div></div></section>'
+                '<section data-purl-section="features"><h2>Why people keep it</h2>'
+                '<div class="grid"><div class="card"><h3>Leak-proof lid</h3><p>Tested on commutes and trails.</p></div>'
+                '<div class="card"><h3>Easy care</h3><p>Rinse or run through the dishwasher.</p></div></div></section>'
+                '<section id="reviews" data-purl-section="reviews"><h2>Reviews</h2>'
+                '<p>“The only bottle I have not lost or replaced in a year.” — Alex</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Atelier. 30-day returns.</p></footer>',
+            ),
+        },
+    ]
+
+
+def _content_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Case study',
+            'description': 'Customer story with challenge, solution, results and quote.',
+            'category': 'editorial',
+            'tags': ['content', 'case-study', 'editorial'],
+            'prompt': 'Customer case study page with challenge, solution, results and quote',
+            'html': _template_html(
+                'Case study — Northstar',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#results">Results</a></nav></header>'
+                '<main><article><section data-purl-section="hero"><h1>How Lumen cut onboarding time by 42%</h1>'
+                '<p>Published March 2026 · 6 min read</p></section>'
+                '<section data-purl-section="challenge"><h2>Challenge</h2>'
+                '<p>New customers took nine days to reach their first meaningful result.</p></section>'
+                '<section data-purl-section="solution"><h2>Solution</h2>'
+                '<p>We rebuilt the first-run flow around one guided setup path.</p></section>'
+                '<section id="results" data-purl-section="results"><h2>Results</h2>'
+                '<div class="grid"><div class="card"><h3>42%</h3><p>Faster onboarding</p></div>'
+                '<div class="card"><h3>+18%</h3><p>Activation rate</p></div></div></section>'
+                '<section data-purl-section="quote"><blockquote>“The new flow finally explains the value in the first minute.”</blockquote>'
+                '<p>— Jordan Lee, Head of Product</p></section></article></main>'
+                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
+            ),
+        },
+        {
+            'name': 'Documentation page',
+            'description': 'Docs layout with sidebar navigation and readable content.',
+            'category': 'docs',
+            'tags': ['content', 'docs', 'reference'],
+            'prompt': 'Documentation page with sidebar navigation and code example',
+            'html': _template_html(
+                'Docs — Getting started',
+                '<header data-purl-section="header"><strong>Northstar Docs</strong>'
+                '<nav aria-label="Main"><a href="#start">Getting started</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Getting started</h1>'
+                '<p>Install the package and render your first page in under five minutes.</p></section>'
+                '<section data-purl-section="install"><h2>Install</h2>'
+                '<pre><code>npm install @northstar/ui</code></pre></section>'
+                '<section data-purl-section="usage"><h2>Use it</h2>'
+                '<p>Import the component, pass your content and publish.</p>'
+                '<pre><code>import { Page } from "@northstar/ui";</code></pre></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar Docs</p></footer>',
+            ),
+        },
+    ]
+
+
+BUILTIN_PLUGINS: list[dict[str, Any]] = [
+    {
+        'id': 'seo-social',
+        'name': 'SEO & Social',
+        'version': '1.0.0',
+        'description': 'Adds meta description, Open Graph, Twitter cards and WebSite JSON-LD.',
+        'category': 'seo',
+        'prompt': (
+            'Include a concise meta description, Open Graph and Twitter card tags, and a '
+            'WebSite JSON-LD block. Use one clear H1 and semantic headings.'
+        ),
+        'postprocess': ['seo'],
+    },
+    {
+        'id': 'a11y-pro',
+        'name': 'Accessibility Pro',
+        'version': '1.0.0',
+        'description': 'Adds a skip link, focus styles, landmarks and alt/label fixes.',
+        'category': 'accessibility',
+        'prompt': (
+            'Meet WCAG 2.2 AA: landmarks, a skip link, visible focus states, labelled '
+            'controls, descriptive alt text and reduced-motion support.'
+        ),
+        'postprocess': ['a11y'],
+    },
+    {
+        'id': 'performance',
+        'name': 'Performance',
+        'version': '1.0.0',
+        'description': 'Lazy-loads images and iframes and adds async decoding.',
+        'category': 'performance',
+        'prompt': (
+            'Keep the page lightweight: avoid heavy libraries, use one or two font families, '
+            'lazy-load below-the-fold media and reserve space for images to avoid layout shift.'
+        ),
+        'postprocess': ['performance'],
+    },
+    {
+        'id': 'rtl-ready',
+        'name': 'RTL & Localization',
+        'version': '1.0.0',
+        'description': 'Sets document direction and language for RTL locales and logical CSS.',
+        'category': 'localization',
+        'prompt': (
+            'Use logical CSS properties (margin-inline, padding-inline, inset-inline), avoid '
+            'direction-specific floats and keep layouts mirrorable for RTL languages.'
+        ),
+        'postprocess': ['rtl'],
+    },
+    {
+        'id': 'legal-consent',
+        'name': 'Legal & Consent',
+        'version': '1.0.0',
+        'description': 'Adds a cookie consent banner and safe external link attributes.',
+        'category': 'legal',
+        'prompt': (
+            'Include an accessible cookie consent notice and make external links safe with '
+            'rel="noopener noreferrer".'
+        ),
+        'postprocess': ['consent'],
+    },
+    {
+        'id': 'conversion-cta',
+        'name': 'Conversion & CTA',
+        'version': '1.0.0',
+        'description': 'Conversion-focused copy guidance plus landing presets and templates.',
+        'category': 'conversion',
+        'prompt': (
+            'Structure the page around one primary action: benefit-led headline, proof near '
+            'each CTA, risk reversal and a clear closing call to action.'
+        ),
+        'presets': [
+            {
+                'name': 'Direct response',
+                'description': 'Benefit-led headline, repeated CTA and concrete proof',
+                'swatch': ['#FFF8F0', '#1A1A1A', '#E4572E'],
+                'fragment': (
+                    'Use a direct-response landing structure: benefit-led headline, one primary '
+                    'CTA repeated at key scroll points, concrete proof (numbers, testimonials), '
+                    'risk reversal and a closing CTA. Keep copy specific and action-oriented.'
+                ),
+            },
+            {
+                'name': 'Trust first',
+                'description': 'Calm, proof-heavy layout for considered purchases',
+                'swatch': ['#F5F7FA', '#0F172A', '#0E7490'],
+                'fragment': (
+                    'Lead with trust: credentials, client logos, transparent pricing, guarantees '
+                    'and testimonials near every CTA. Use calm spacing, clear labels and a '
+                    'restrained palette.'
+                ),
+            },
+        ],
+        'templates': _conversion_templates(),
+    },
+    {
+        'id': 'ecommerce-kit',
+        'name': 'E-commerce Kit',
+        'version': '1.0.0',
+        'description': 'Product and storefront presets and templates for online shops.',
+        'category': 'commerce',
+        'prompt': (
+            'For commerce pages include product cards with price and availability, clear '
+            'shipping and returns information, and trust signals near the buy action.'
+        ),
+        'presets': [
+            {
+                'name': 'Boutique warm',
+                'description': 'Tactile, warm shop aesthetic with serif display type',
+                'swatch': ['#FBF6EF', '#2B2118', '#B4532A'],
+                'fragment': (
+                    'Use a warm boutique shop aesthetic: tactile product photography, generous '
+                    'whitespace, serif display headings, muted earthy palette and clear '
+                    'price/availability hierarchy.'
+                ),
+            },
+            {
+                'name': 'Shop minimal',
+                'description': 'Crisp product grid and fast-scanning typography',
+                'swatch': ['#FFFFFF', '#111111', '#2563EB'],
+                'fragment': (
+                    'Use a minimal storefront: crisp product grid, strong price and variant '
+                    'hierarchy, sticky add-to-cart, clear shipping/returns notes and '
+                    'fast-scanning typography.'
+                ),
+            },
+        ],
+        'templates': _ecommerce_templates(),
+    },
+    {
+        'id': 'content-studio',
+        'name': 'Content Studio',
+        'version': '1.0.0',
+        'description': 'Editorial presets and templates for blogs, docs and case studies.',
+        'category': 'content',
+        'prompt': (
+            'For content pages prioritize readability: 60-75ch measure, clear hierarchy, '
+            'byline/date metadata, pull quotes and related links.'
+        ),
+        'presets': [
+            {
+                'name': 'Editorial serif',
+                'description': 'Serif display and body pairing with a readable measure',
+                'swatch': ['#F7F3EA', '#1C1917', '#9A3412'],
+                'fragment': (
+                    'Use an editorial reading layout: serif display and body pairing, 65-75ch '
+                    'measure, a lead paragraph, pull quotes, byline/date metadata and generous '
+                    'line-height.'
+                ),
+            },
+            {
+                'name': 'Newsletter clean',
+                'description': 'Single-column newsletter with scannable sections',
+                'swatch': ['#FFFFFF', '#0F172A', '#DC2626'],
+                'fragment': (
+                    'Use a clean newsletter layout: single column, strong subject-line headline, '
+                    'short scannable sections, inline links, clear subscribe CTA and minimal chrome.'
+                ),
+            },
+        ],
+        'templates': _content_templates(),
+    },
+]
+
+_BUILTIN_BY_ID = {item['id']: item for item in BUILTIN_PLUGINS}
+
+
+def _loads_dict(value: str | None) -> dict:
+    if not value:
+        return {}
+    try:
+        parsed = json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _loads_list(value: str | None) -> list[str]:
+    if not value:
+        return []
+    try:
+        parsed = json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    return [str(item) for item in parsed] if isinstance(parsed, list) else []
+
+
+def _slugify(value: str) -> str:
+    slug = re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')[:64]
+    return slug or 'plugin'
+
+
+def _row_to_dict(row: Plugin) -> dict:
+    manifest = _loads_dict(row.manifest)
+    return {
+        'id': row.id,
+        'slug': row.slug,
+        'name': row.name,
+        'version': row.version,
+        'description': row.description or '',
+        'manifest': manifest,
+        'preset_slugs': _loads_list(row.preset_slugs),
+        'template_slugs': _loads_list(row.template_slugs),
+        'enabled': bool(row.enabled),
+        'builtin': bool(row.builtin),
+        'category': str(manifest.get('category') or ('builtin' if row.builtin else 'custom')),
+        'created_at': row.created_at,
+    }
+
+
+def _validate_manifest(raw: dict) -> dict:
+    if not isinstance(raw, dict):
+        raise PluginError('Plugin manifest must be a JSON object', 422)
+    name = str(raw.get('name') or '').strip()
+    if not name:
+        raise PluginError('Plugin manifest needs a name', 422)
+    slug = str(raw.get('id') or raw.get('slug') or _slugify(name)).strip().lower()
+    if not _SLUG_RE.fullmatch(slug):
+        raise PluginError('Plugin id must contain lowercase letters, digits and hyphens', 422)
+    if slug in _BUILTIN_BY_ID:
+        raise PluginError('Plugin id is reserved by a built-in plugin', 409)
+    presets = raw.get('presets') or []
+    templates = raw.get('templates') or []
+    if not isinstance(presets, list) or not isinstance(templates, list):
+        raise PluginError('presets and templates must be arrays', 422)
+    if len(presets) > 20 or len(templates) > 20:
+        raise PluginError('A plugin can add at most 20 items per type', 422)
+    prompt = str(raw.get('prompt') or '').strip()
+    head = str(raw.get('head') or '').strip()
+    body = str(raw.get('body') or '').strip()
+    if len(prompt) > 2000:
+        raise PluginError('Plugin prompt must be at most 2000 characters', 422)
+    if len(head) > 4000:
+        raise PluginError('Plugin head snippet must be at most 4000 characters', 422)
+    if len(body) > 8000:
+        raise PluginError('Plugin body snippet must be at most 8000 characters', 422)
+    postprocess_raw = raw.get('postprocess') or []
+    if isinstance(postprocess_raw, str):
+        postprocess = [postprocess_raw]
+    elif isinstance(postprocess_raw, list):
+        postprocess = [str(item) for item in postprocess_raw]
+    else:
+        raise PluginError('postprocess must be a string or an array', 422)
+    for item in postprocess:
+        if item not in _POSTPROCESS:
+            raise PluginError(f'Unknown postprocess step: {item}', 422)
+    if not presets and not templates and not prompt and not head and not body:
+        raise PluginError('Plugin adds no presets, templates, prompt or snippets', 422)
+    for item in presets:
+        if not isinstance(item, dict) or not str(item.get('name') or '').strip():
+            raise PluginError('Each preset needs a name', 422)
+        if len(str(item.get('fragment') or '').strip()) < 10:
+            raise PluginError('Each preset needs a style fragment', 422)
+    for item in templates:
+        if not isinstance(item, dict) or not str(item.get('name') or '').strip():
+            raise PluginError('Each template needs a name', 422)
+        if len(str(item.get('html') or '').strip()) < 20:
+            raise PluginError('Each template needs HTML content', 422)
+    return {
+        'id': slug,
+        'name': name[:160],
+        'version': str(raw.get('version') or '1.0.0')[:40],
+        'description': str(raw.get('description') or '')[:500],
+        'category': str(raw.get('category') or 'custom')[:40],
+        'prompt': prompt,
+        'head': head,
+        'body': body,
+        'postprocess': postprocess,
+        'presets': presets,
+        'templates': templates,
+    }
+
+
+async def _create_assets(manifest: dict) -> tuple[list[str], list[str]]:
+    preset_slugs: list[str] = []
+    for item in manifest.get('presets') or []:
+        created = await create_custom_preset(
+            str(item['name']),
+            str(item.get('description') or ''),
+            [str(color) for color in (item.get('swatch') or [])][:3],
+            str(item['fragment']),
+        )
+        preset_slugs.append(created['id'])
+    template_slugs: list[str] = []
+    for item in manifest.get('templates') or []:
+        created = await create_custom_template(
+            name=str(item['name']),
+            description=str(item.get('description') or ''),
+            category=str(item.get('category') or 'landing'),
+            tags=[str(tag) for tag in (item.get('tags') or [])][:10],
+            preset=item.get('preset'),
+            prompt=str(item.get('prompt') or ''),
+            html=str(item['html']),
+        )
+        template_slugs.append(created['slug'])
+    return preset_slugs, template_slugs
+
+
+async def _delete_assets(row: Plugin) -> None:
+    for slug in _loads_list(row.preset_slugs):
+        await delete_custom_preset(slug)
+    for slug in _loads_list(row.template_slugs):
+        await delete_custom_template(slug)
+    row.preset_slugs = '[]'
+    row.template_slugs = '[]'
+
+
+async def seed_builtin_plugins() -> None:
+    """Ensure every built-in plugin has a row (disabled by default)."""
+    try:
+        async with async_session_factory() as session:
+            rows = (await session.execute(select(Plugin))).scalars().all()
+            by_slug = {row.slug: row for row in rows}
+            changed = False
+            for manifest in BUILTIN_PLUGINS:
+                slug = manifest['id']
+                row = by_slug.get(slug)
+                if row is None:
+                    session.add(
+                        Plugin(
+                            slug=slug,
+                            name=manifest['name'],
+                            version=manifest['version'],
+                            description=manifest['description'],
+                            manifest=json.dumps(manifest, ensure_ascii=False),
+                            preset_slugs='[]',
+                            template_slugs='[]',
+                            enabled=False,
+                            builtin=True,
+                        )
+                    )
+                    changed = True
+                elif row.builtin:
+                    row.name = manifest['name']
+                    row.version = manifest['version']
+                    row.description = manifest['description']
+                    row.manifest = json.dumps(manifest, ensure_ascii=False)
+                    changed = True
+            if changed:
+                await session.commit()
+    except Exception:  # noqa: BLE001 — seeding must never block startup
+        return
+
+
+async def list_plugins(db: AsyncSession) -> dict:
+    rows = (await db.execute(select(Plugin).order_by(Plugin.id))).scalars().all()
+    custom = [_row_to_dict(row) for row in rows if not row.builtin]
+    order = {item['id']: index for index, item in enumerate(BUILTIN_PLUGINS)}
+    catalog = sorted(
+        (_row_to_dict(row) for row in rows if row.builtin),
+        key=lambda item: order.get(item['slug'], 999),
+    )
+    return {
+        'plugins': custom,
+        'catalog': catalog,
+        'active': [item['slug'] for item in custom + catalog if item['enabled']],
+    }
+
+
+async def install_plugin(db: AsyncSession, raw: dict) -> dict:
+    manifest = _validate_manifest(raw)
+    existing = (
+        await db.execute(select(Plugin).where(Plugin.slug == manifest['id']))
+    ).scalar_one_or_none()
+    if existing is not None and existing.builtin:
+        raise PluginError('Plugin id is reserved by a built-in plugin', 409)
+    if existing is not None:
+        await _delete_assets(existing)
+    preset_slugs, template_slugs = await _create_assets(manifest)
+    if existing is not None:
+        existing.name = manifest['name']
+        existing.version = manifest['version']
+        existing.description = manifest['description']
+        existing.manifest = json.dumps(manifest, ensure_ascii=False)
+        existing.preset_slugs = json.dumps(preset_slugs)
+        existing.template_slugs = json.dumps(template_slugs)
+        existing.enabled = True
+        existing.builtin = False
+        await db.flush()
+        await db.refresh(existing)
+        return _row_to_dict(existing)
+    row = Plugin(
+        slug=manifest['id'],
+        name=manifest['name'],
+        version=manifest['version'],
+        description=manifest['description'],
+        manifest=json.dumps(manifest, ensure_ascii=False),
+        preset_slugs=json.dumps(preset_slugs),
+        template_slugs=json.dumps(template_slugs),
+        enabled=True,
+        builtin=False,
+    )
+    db.add(row)
+    await db.flush()
+    await db.refresh(row)
+    return _row_to_dict(row)
+
+
+async def uninstall_plugin(db: AsyncSession, slug: str) -> None:
+    row = (await db.execute(select(Plugin).where(Plugin.slug == slug))).scalar_one_or_none()
+    if row is None:
+        raise PluginError('Plugin not found', 404)
+    if row.builtin:
+        raise PluginError('Built-in plugins can only be disabled', 400)
+    await _delete_assets(row)
+    await db.delete(row)
+    await db.flush()
+
+
+async def set_plugin_enabled(db: AsyncSession, slug: str, enabled: bool) -> dict:
+    row = (await db.execute(select(Plugin).where(Plugin.slug == slug))).scalar_one_or_none()
+    if row is None:
+        raise PluginError('Plugin not found', 404)
+    if enabled and not row.enabled:
+        manifest = _loads_dict(row.manifest)
+        if not _loads_list(row.preset_slugs) and not _loads_list(row.template_slugs):
+            preset_slugs, template_slugs = await _create_assets(manifest)
+            row.preset_slugs = json.dumps(preset_slugs)
+            row.template_slugs = json.dumps(template_slugs)
+        row.enabled = True
+    elif not enabled and row.enabled:
+        await _delete_assets(row)
+        row.enabled = False
+    await db.flush()
+    await db.refresh(row)
+    return _row_to_dict(row)
+
+
+async def get_enabled_plugins() -> list[dict]:
+    """Return enabled plugins with their parsed manifests (best-effort)."""
+    try:
+        async with async_session_factory() as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(Plugin).where(Plugin.enabled.is_(True)).order_by(Plugin.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            return [
+                {
+                    'slug': row.slug,
+                    'name': row.name,
+                    'builtin': bool(row.builtin),
+                    'manifest': _loads_dict(row.manifest),
+                }
+                for row in rows
+            ]
+    except Exception:  # noqa: BLE001 — DB failure must not break generation
+        return []
+
+
+def plugin_prompt_block(plugins: Sequence[dict] | None) -> str:
+    if not plugins:
+        return ''
+    lines = ['ACTIVE PLUGINS — apply these extra requirements without breaking the base contract:']
+    total = 0
+    for plugin in plugins:
+        manifest = plugin.get('manifest') or {}
+        prompt = str(manifest.get('prompt') or '').strip()
+        if not prompt:
+            continue
+        name = str(plugin.get('name') or manifest.get('name') or plugin.get('slug') or 'Plugin')
+        line = f'- {name}: {prompt}'
+        if total + len(line) > 6000:
+            break
+        lines.append(line)
+        total += len(line)
+    return '\n'.join(lines) if len(lines) > 1 else ''
+
+
+def _resolve_lang(html_tag: Any, prompt: str, lang: str | None) -> str:
+    explicit = (lang or html_tag.get('lang') or '').strip().lower()
+    if _RTL_CHAR_RE.search(prompt or ''):
+        return 'ar'
+    if explicit:
+        return explicit.split('-')[0]
+    from app.services.mock_provider import detect_lang
+
+    return detect_lang(prompt or '') or 'en'
+
+
+def _ensure_meta(
+    soup: BeautifulSoup, head: Any, attr: str, key: str, content: str, slug: str
+) -> None:
+    tag = soup.find('meta', attrs={attr: key})
+    if tag is None:
+        tag = soup.new_tag('meta')
+        tag[attr] = key
+        tag['content'] = content
+        tag['data-purl-plugin'] = slug
+        head.append(tag)
+    elif not tag.get('content'):
+        tag['content'] = content
+
+
+def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    title = ''
+    if soup.title is not None:
+        title = soup.title.get_text(' ', strip=True)
+    if not title:
+        h1 = soup.find('h1')
+        title = h1.get_text(' ', strip=True) if h1 else 'Page'
+    description = ''
+    existing = soup.find('meta', attrs={'name': 'description'})
+    if existing is not None:
+        description = str(existing.get('content') or '').strip()
+    if not description:
+        paragraph = soup.find('p')
+        description = paragraph.get_text(' ', strip=True) if paragraph else title
+    description = re.sub(r'\s+', ' ', description).strip()[:160]
+    _ensure_meta(soup, head, 'name', 'description', description, slug)
+    _ensure_meta(soup, head, 'property', 'og:title', title, slug)
+    _ensure_meta(soup, head, 'property', 'og:description', description, slug)
+    _ensure_meta(soup, head, 'property', 'og:type', 'website', slug)
+    _ensure_meta(soup, head, 'property', 'og:site_name', title, slug)
+    _ensure_meta(soup, head, 'name', 'twitter:card', 'summary_large_image', slug)
+    _ensure_meta(soup, head, 'name', 'twitter:title', title, slug)
+    _ensure_meta(soup, head, 'name', 'twitter:description', description, slug)
+    if soup.find('script', attrs={'type': 'application/ld+json', 'data-purl-plugin': slug}) is None:
+        script = soup.new_tag('script')
+        script['type'] = 'application/ld+json'
+        script['data-purl-plugin'] = slug
+        script.string = json.dumps(
+            {
+                '@context': 'https://schema.org',
+                '@type': 'WebSite',
+                'name': title,
+                'description': description,
+            },
+            ensure_ascii=False,
+        )
+        head.append(script)
+
+
+def _apply_a11y(
+    soup: BeautifulSoup, html_tag: Any, head: Any, body: Any, lang: str, slug: str
+) -> None:
+    existing = str(html_tag.get('lang') or '').strip().lower()
+    if not existing or (lang in _RTL_LANGS and existing.split('-')[0] not in _RTL_LANGS):
+        html_tag['lang'] = lang
+    main = soup.find('main')
+    if main is None:
+        main = soup.find(['section', 'article'])
+        if main is not None:
+            if not main.get('role'):
+                main['role'] = 'main'
+        else:
+            main = body
+            if not main.get('role'):
+                main['role'] = 'main'
+    if not main.get('id'):
+        main['id'] = 'main-content'
+    if soup.find('a', class_='purl-skip-link') is None:
+        skip = soup.new_tag('a', href='#main-content')
+        skip['class'] = 'purl-skip-link'
+        skip['data-purl-plugin'] = slug
+        skip.string = 'Перейти к содержимому' if lang == 'ru' else 'Skip to content'
+        body.insert(0, skip)
+    if soup.find('style', attrs={'data-purl-plugin': slug}) is None:
+        style = soup.new_tag('style')
+        style['data-purl-plugin'] = slug
+        style.string = (
+            '.purl-skip-link{position:absolute;left:-9999px;top:0;z-index:1000;'
+            'padding:8px 12px;background:#111;color:#fff;border-radius:0 0 6px 0}'
+            '.purl-skip-link:focus{left:0}'
+            ':focus-visible{outline:2px solid currentColor;outline-offset:2px}'
+        )
+        head.append(style)
+    nav_label = 'Основная навигация' if lang == 'ru' else 'Main navigation'
+    for nav in soup.find_all('nav'):
+        if not nav.get('aria-label') and not nav.get('aria-labelledby'):
+            nav['aria-label'] = nav_label
+    for img in soup.find_all('img'):
+        if not img.has_attr('alt'):
+            img['alt'] = ''
+
+
+def _apply_performance(soup: BeautifulSoup) -> None:
+    images = soup.find_all('img')
+    for index, img in enumerate(images):
+        if not img.get('decoding'):
+            img['decoding'] = 'async'
+        if not img.get('loading'):
+            in_hero = bool(
+                img.find_parent('header')
+                or img.find_parent(class_=re.compile('hero', re.IGNORECASE))
+            )
+            if index == 0 and in_hero:
+                img['loading'] = 'eager'
+                img['fetchpriority'] = 'high'
+            else:
+                img['loading'] = 'lazy'
+    for iframe in soup.find_all('iframe'):
+        if not iframe.get('loading'):
+            iframe['loading'] = 'lazy'
+
+
+def _apply_rtl(html_tag: Any, lang: str) -> None:
+    existing = str(html_tag.get('lang') or '').strip().lower()
+    if not existing or (lang in _RTL_LANGS and existing.split('-')[0] not in _RTL_LANGS):
+        html_tag['lang'] = lang
+    if not str(html_tag.get('dir') or '').strip():
+        html_tag['dir'] = 'rtl' if lang in _RTL_LANGS else 'ltr'
+
+
+def _apply_consent(soup: BeautifulSoup, head: Any, body: Any, lang: str, slug: str) -> None:
+    if soup.find(attrs={'data-purl-plugin': slug, 'class': 'purl-consent'}) is None:
+        text = (
+            'Мы используем cookie, чтобы улучшить работу сайта.'
+            if lang == 'ru'
+            else 'We use cookies to improve your experience.'
+        )
+        button = 'Принять' if lang == 'ru' else 'Accept'
+        label = 'Уведомление о cookie' if lang == 'ru' else 'Cookie consent'
+        banner = BeautifulSoup(
+            f'<div class="purl-consent" role="region" aria-label="{label}" '
+            f'data-purl-plugin="{slug}"><span>{text}</span>'
+            f'<button type="button">{button}</button></div>',
+            'html.parser',
+        )
+        for child in list(banner.contents):
+            body.append(child)
+    if soup.find('style', attrs={'data-purl-plugin': slug}) is None:
+        style = soup.new_tag('style')
+        style['data-purl-plugin'] = slug
+        style.string = (
+            '.purl-consent{position:fixed;left:16px;right:16px;bottom:16px;z-index:999;'
+            'display:flex;align-items:center;justify-content:space-between;gap:16px;'
+            'padding:14px 18px;border-radius:10px;background:#111;color:#fff;'
+            'font:14px/1.5 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.25)}'
+            '.purl-consent button{border:0;border-radius:6px;padding:8px 14px;'
+            'background:#fff;color:#111;font:inherit;font-weight:600;cursor:pointer}'
+        )
+        head.append(style)
+    if soup.find('script', attrs={'data-purl-plugin': slug}) is None:
+        script = soup.new_tag('script')
+        script['data-purl-plugin'] = slug
+        script.string = (
+            '(function(){try{if(localStorage.getItem("purl-consent")==="accepted"){'
+            'var b=document.querySelector(".purl-consent");if(b)b.remove();return;}}catch(e){}'
+            'var btn=document.querySelector(".purl-consent button");if(!btn)return;'
+            'btn.addEventListener("click",function(){try{localStorage.setItem("purl-consent","accepted");}'
+            'catch(e){}var b=btn.closest(".purl-consent");if(b)b.remove();});})();'
+        )
+        body.append(script)
+    for anchor in soup.find_all('a', attrs={'target': '_blank'}):
+        raw_rel = anchor.get('rel') or []
+        if isinstance(raw_rel, (list, tuple)):
+            rel = [str(item) for item in raw_rel]
+        else:
+            rel = str(raw_rel).split()
+        lowered = {item.lower() for item in rel}
+        for value in ('noopener', 'noreferrer'):
+            if value not in lowered:
+                rel.append(value)
+        anchor['rel'] = ' '.join(item for item in rel if item)
+
+
+def _inject_snippet(
+    soup: BeautifulSoup, parent: Any, snippet: str, slug: str, position: str
+) -> None:
+    if not snippet or not snippet.strip():
+        return
+    marker = f'purl-plugin:{slug}:{position}'
+    if soup.find(string=lambda value: isinstance(value, Comment) and marker in value):
+        return
+    fragment = BeautifulSoup(snippet, 'html.parser')
+    parent.append(Comment(f' {marker} '))
+    for child in list(fragment.contents):
+        parent.append(child)
+
+
+def apply_plugins_to_html(
+    html: str,
+    plugins: Sequence[dict] | None,
+    *,
+    prompt: str = '',
+    lang: str | None = None,
+) -> str:
+    """Apply enabled plugins to a full HTML document (idempotent)."""
+    if not html or not plugins:
+        return html
+    soup = BeautifulSoup(html, 'html.parser')
+    html_tag = soup.find('html')
+    if html_tag is None:
+        return html
+    head = soup.head
+    if head is None:
+        head = soup.new_tag('head')
+        html_tag.insert(0, head)
+    body = soup.body
+    if body is None:
+        body = soup.new_tag('body')
+        html_tag.append(body)
+    page_lang = _resolve_lang(html_tag, prompt, lang)
+    for plugin in plugins:
+        manifest = plugin.get('manifest') or {}
+        slug = str(plugin.get('slug') or manifest.get('id') or 'plugin')
+        steps = manifest.get('postprocess') or []
+        if isinstance(steps, str):
+            steps = [steps]
+        for step in steps:
+            if step == 'seo':
+                _apply_seo(soup, head, slug)
+            elif step == 'a11y':
+                _apply_a11y(soup, html_tag, head, body, page_lang, slug)
+            elif step == 'performance':
+                _apply_performance(soup)
+            elif step == 'rtl':
+                _apply_rtl(html_tag, page_lang)
+            elif step == 'consent':
+                _apply_consent(soup, head, body, page_lang, slug)
+        _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
+        _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
+    output = str(soup)
+    if re.match(r'\s*<!doctype html', html, re.IGNORECASE):
+        if re.match(r'\s*<!doctype html', output, re.IGNORECASE):
+            output = re.sub(
+                r'^\s*<!doctype html>\s*', '<!DOCTYPE html>\n', output, count=1, flags=re.IGNORECASE
+            )
+        else:
+            output = '<!DOCTYPE html>\n' + output
+    return output

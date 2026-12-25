@@ -92,6 +92,7 @@ def migrate_schema(sync_conn: Connection) -> None:
             'branch': 'VARCHAR(120)',
             'version_id': 'INTEGER',
         },
+        'plugins': {'enabled': 'BOOLEAN DEFAULT 1', 'builtin': 'BOOLEAN DEFAULT 0'},
     }
     for table, columns in additions.items():
         if table not in tables:
@@ -288,6 +289,8 @@ class Plugin(Base):
     manifest = Column(Text, nullable=False)
     preset_slugs = Column(Text, nullable=True)
     template_slugs = Column(Text, nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    builtin = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 

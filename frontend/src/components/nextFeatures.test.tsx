@@ -19,6 +19,9 @@ vi.mock('../services/api', () => ({
   transferSection: vi.fn(),
   transferSectionToPage: vi.fn(),
   updateProject: vi.fn(),
+  applyPluginsToProject: vi.fn(),
+  disablePlugin: vi.fn(),
+  enablePlugin: vi.fn(),
   getExamplePlugin: vi.fn(),
   installPlugin: vi.fn(),
   listPlugins: vi.fn(),
@@ -39,7 +42,10 @@ vi.mock('react-hot-toast', () => {
 
 import {
   addDomain,
+  applyPluginsToProject,
   createShare,
+  disablePlugin,
+  enablePlugin,
   getExamplePlugin,
   getProjectVersions,
   getQualityGate,
@@ -114,9 +120,27 @@ const plugin: PluginInfo = {
   name: 'Example pack',
   version: '1.0.0',
   description: 'Sample',
-  manifest: {},
+  manifest: { presets: [{}], templates: [{}] },
   preset_slugs: ['custom-example'],
   template_slugs: ['custom-example-template'],
+  enabled: true,
+  builtin: false,
+  category: 'custom',
+  created_at: '2024-01-01T00:00:00Z',
+};
+
+const builtinPlugin: PluginInfo = {
+  id: 2,
+  slug: 'seo-social',
+  name: 'SEO & Social',
+  version: '1.0.0',
+  description: 'SEO',
+  manifest: { presets: [], templates: [] },
+  preset_slugs: [],
+  template_slugs: [],
+  enabled: false,
+  builtin: true,
+  category: 'seo',
   created_at: '2024-01-01T00:00:00Z',
 };
 
@@ -253,7 +277,7 @@ describe('next feature pass', () => {
   });
 
   it('PluginsDialog switches themes and installs a plugin', async () => {
-    vi.mocked(listPlugins).mockResolvedValue([]);
+    vi.mocked(listPlugins).mockResolvedValue({ plugins: [], catalog: [], active: [] });
     vi.mocked(getExamplePlugin).mockResolvedValue({
       id: 'example-pack',
       name: 'Example pack',
@@ -265,6 +289,8 @@ describe('next feature pass', () => {
     const user = userEvent.setup();
 
     render(<PluginsDialog />);
+    await user.click(screen.getByRole('button', { name: 'Daylight' }));
+    expect(useAppStore.getState().theme).toBe('daylight');
     await user.click(screen.getByRole('button', { name: 'Graphite' }));
     expect(useAppStore.getState().theme).toBe('graphite');
 
@@ -277,6 +303,49 @@ describe('next feature pass', () => {
     await user.click(screen.getByRole('button', { name: 'Установить' }));
     await waitFor(() => expect(installPlugin).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Example pack')).toBeInTheDocument();
+  });
+
+  it('PluginsDialog connects a built-in plugin and applies it to the project', async () => {
+    vi.mocked(listPlugins).mockResolvedValue({
+      plugins: [],
+      catalog: [builtinPlugin],
+      active: [],
+    });
+    vi.mocked(enablePlugin).mockResolvedValue({ ...builtinPlugin, enabled: true });
+    vi.mocked(disablePlugin).mockResolvedValue({ ...builtinPlugin, enabled: false });
+    const appliedHtml =
+      '<!DOCTYPE html><html><head><meta property="og:title" content="x"></head><body></body></html>';
+    vi.mocked(applyPluginsToProject).mockResolvedValue({
+      pages: [
+        {
+          id: 1,
+          project_id: 7,
+          slug: 'home',
+          title: 'Home',
+          html: appliedHtml,
+          order: 0,
+          is_home: true,
+        },
+      ],
+      applied: ['seo-social'],
+      current_code: appliedHtml,
+    });
+    useAppStore.setState({
+      pluginsOpen: true,
+      currentProject: project,
+      activePageSlug: 'home',
+      pages: [],
+    });
+    const user = userEvent.setup();
+
+    render(<PluginsDialog />);
+    expect(await screen.findByText('SEO и соцсети')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Подключить' }));
+    await waitFor(() => expect(enablePlugin).toHaveBeenCalledWith('seo-social'));
+    expect(await screen.findByRole('button', { name: 'Отключить' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Применить к проекту' }));
+    await waitFor(() => expect(applyPluginsToProject).toHaveBeenCalledWith(7));
+    expect(useAppStore.getState().currentCode).toContain('og:title');
   });
 
   it('OnboardingCard fills a sample prompt and dismisses', async () => {

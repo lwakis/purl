@@ -81,6 +81,82 @@
   --color-paper-wash: 235 225 207;
 }
 
+[data-theme='midnight'] {
+  --color-primary-300: 255 179 165;
+  --color-primary-400: 255 138 117;
+  --color-primary-500: 240 106 82;
+  --color-primary-600: 216 73 47;
+  --color-primary-700: 176 58 38;
+  --color-primary-800: 138 46 31;
+  --color-primary-900: 107 36 26;
+  --color-surface-50: 244 247 255;
+  --color-surface-100: 232 238 250;
+  --color-surface-200: 203 214 235;
+  --color-surface-300: 176 190 218;
+  --color-surface-400: 142 158 190;
+  --color-surface-500: 124 140 172;
+  --color-surface-600: 78 92 122;
+  --color-surface-700: 32 42 64;
+  --color-surface-800: 20 28 46;
+  --color-surface-900: 13 19 34;
+  --color-surface-950: 7 11 22;
+  --color-line-rgb: 226 234 255;
+  --color-paper: 244 247 255;
+  --color-paper-ink: 12 18 32;
+  --color-paper-wash: 228 235 248;
+}
+
+[data-theme='daylight'] {
+  color-scheme: light;
+  --color-primary-300: 154 47 31;
+  --color-primary-400: 178 58 38;
+  --color-primary-500: 200 67 43;
+  --color-primary-600: 184 56 34;
+  --color-primary-700: 154 47 31;
+  --color-primary-800: 124 37 24;
+  --color-primary-900: 94 27 18;
+  --color-surface-50: 20 17 14;
+  --color-surface-100: 36 31 26;
+  --color-surface-200: 58 52 45;
+  --color-surface-300: 74 67 58;
+  --color-surface-400: 90 82 72;
+  --color-surface-500: 107 98 87;
+  --color-surface-600: 160 148 132;
+  --color-surface-700: 229 221 208;
+  --color-surface-800: 239 233 221;
+  --color-surface-900: 255 253 248;
+  --color-surface-950: 244 240 232;
+  --color-line-rgb: 20 18 15;
+  --color-paper: 255 255 255;
+  --color-paper-ink: 20 17 14;
+  --color-paper-wash: 245 241 233;
+}
+
+[data-theme='contrast'] {
+  --color-primary-300: 255 214 102;
+  --color-primary-400: 255 196 61;
+  --color-primary-500: 255 176 0;
+  --color-primary-600: 180 83 9;
+  --color-primary-700: 146 64 14;
+  --color-primary-800: 120 53 15;
+  --color-primary-900: 94 42 12;
+  --color-surface-50: 255 255 255;
+  --color-surface-100: 255 255 255;
+  --color-surface-200: 245 245 245;
+  --color-surface-300: 229 229 229;
+  --color-surface-400: 212 212 212;
+  --color-surface-500: 163 163 163;
+  --color-surface-600: 82 82 82;
+  --color-surface-700: 38 38 38;
+  --color-surface-800: 20 20 20;
+  --color-surface-900: 10 10 10;
+  --color-surface-950: 0 0 0;
+  --color-line-rgb: 255 255 255;
+  --color-paper: 255 255 255;
+  --color-paper-ink: 0 0 0;
+  --color-paper-wash: 245 245 245;
+}
+
 @layer base {
   * {
     scrollbar-width: thin;
@@ -97,12 +173,12 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: rgba(241, 237, 230, 0.14);
+    background-color: rgb(var(--color-line-rgb) / 0.18);
     border-radius: 3px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(241, 237, 230, 0.24);
+    background-color: rgb(var(--color-line-rgb) / 0.28);
   }
 
   html {

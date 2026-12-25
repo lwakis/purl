@@ -25,6 +25,8 @@ import type {
   QaBaselineInfo,
   CustomDomain,
   PluginInfo,
+  PluginList,
+  PluginApplyResult,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -696,9 +698,8 @@ export async function importProjectZip(file: File, sessionId?: string | null): P
 
 // ── Plugins / custom domains ─────────────────────────────────────────────────
 
-export async function listPlugins(): Promise<PluginInfo[]> {
-  const data = await request<{ plugins: PluginInfo[] }>('/api/plugins');
-  return data.plugins;
+export async function listPlugins(): Promise<PluginList> {
+  return request<PluginList>('/api/plugins');
 }
 
 export async function installPlugin(manifest: Record<string, unknown>): Promise<PluginInfo> {
@@ -708,8 +709,26 @@ export async function installPlugin(manifest: Record<string, unknown>): Promise<
   });
 }
 
+export async function enablePlugin(slug: string): Promise<PluginInfo> {
+  return request<PluginInfo>(`/api/plugins/${encodeURIComponent(slug)}/enable`, {
+    method: 'POST',
+  });
+}
+
+export async function disablePlugin(slug: string): Promise<PluginInfo> {
+  return request<PluginInfo>(`/api/plugins/${encodeURIComponent(slug)}/disable`, {
+    method: 'POST',
+  });
+}
+
 export async function uninstallPlugin(slug: string): Promise<void> {
   await request<void>(`/api/plugins/${encodeURIComponent(slug)}`, { method: 'DELETE' });
+}
+
+export async function applyPluginsToProject(projectId: number): Promise<PluginApplyResult> {
+  return request<PluginApplyResult>(`/api/projects/${projectId}/plugins/apply`, {
+    method: 'POST',
+  });
 }
 
 export async function getExamplePlugin(): Promise<Record<string, unknown>> {

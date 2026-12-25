@@ -29,6 +29,7 @@ import {
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
+import { THEME_IDS } from '../theme';
 import { useGeneration } from '../hooks/useGeneration';
 import { openInStackBlitz } from '../services/stackblitz';
 import { useT } from '../i18n';
@@ -266,7 +267,7 @@ export default function CommandPalette() {
       run: () => setLocale(locale === 'ru' ? 'en' : 'ru'),
     });
 
-    for (const themeId of ['darkroom', 'graphite', 'amber'] as const) {
+    for (const themeId of THEME_IDS) {
       list.push({
         id: `theme-${themeId}`,
         label: t('plugins.themeCommand', { name: t(`plugins.theme.${themeId}`) }),

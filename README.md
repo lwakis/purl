@@ -41,7 +41,7 @@ Flagship features:
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
 - **Style presets.** Choose a visual direction — Swiss, editorial, brutalist, minimal, warm, playful or retro — from chips on the landing input or the compact picker in the workspace chat. A preset appends a curated style fragment to the fixed system prompt; Auto is the default, and the base generation contract is never replaced. In mock mode each preset renders a handcrafted page, shown in the [gallery below](#style-presets).
-- **Command palette, plugins and themes.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, switch the shell theme (Darkroom, Graphite, Amber), open plugins, or cancel a running generation. Plugins are JSON bundles that install custom presets and templates; a first-run onboarding card helps new users start.
+- **Command palette, plugins and themes.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, switch the shell theme (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast), open plugins, or cancel a running generation. Built-in plugins can be connected per purpose — SEO & Social, Accessibility Pro, Performance, RTL & Localization, Legal & Consent, Conversion & CTA, E-commerce Kit and Content Studio — and applied to the current project; custom JSON bundles add presets, templates, prompt guidance and head/body snippets. A first-run onboarding card helps new users start.
 - **Mock mode.** With no LLM provider keys configured, Purl still works end to end. Great for local development, CI, and demos.
 
 ## Screenshots
@@ -330,10 +330,13 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | GET/POST | `/api/projects/{id}/domains` | List or add custom domains for share links |
 | POST | `/api/projects/{id}/domains/{domain_id}/verify` | Verify domain ownership via a `_purl.<domain>` TXT record |
 | DELETE | `/api/projects/{id}/domains/{domain_id}` | Remove a custom domain |
-| GET | `/api/plugins` | List installed plugin bundles |
+| GET | `/api/plugins` | List custom plugins and the built-in plugin catalog with enabled state |
 | GET | `/api/plugins/example` | Return an example plugin manifest |
-| POST | `/api/plugins/install` | Install a plugin bundle (custom presets and templates) |
-| DELETE | `/api/plugins/{slug}` | Uninstall a plugin and its presets/templates |
+| POST | `/api/plugins/install` | Install a custom plugin bundle (presets, templates, prompt guidance, head/body snippets) |
+| POST | `/api/plugins/{slug}/enable` | Connect a built-in or custom plugin |
+| POST | `/api/plugins/{slug}/disable` | Disconnect a plugin and remove its presets/templates |
+| DELETE | `/api/plugins/{slug}` | Uninstall a custom plugin and its presets/templates |
+| POST | `/api/projects/{id}/plugins/apply` | Apply enabled plugins to every page of a project |
 | GET | `/api/projects/{id}/design-system/export` | Export design system as `design-md`, `tokens`, `tailwind`, `figma` or `shadcn` |
 | GET/POST/DELETE | `/api/projects/{id}/messages` | Persisted chat messages |
 | GET/POST | `/api/projects/{id}/pages` | List or create multi-page site pages; `PUT`/`DELETE /api/projects/{id}/pages/{page_id}` updates or removes one |

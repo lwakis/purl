@@ -94,7 +94,7 @@ What's in the repo right now:
 - [x] Quality gate before export/deploy — configurable error/weight/LCP/CLS/request budgets, force override and deterministic QA auto-fix
 - [x] Site structure editor — page order, home page, slug rename with link rewriting, redirects, generated sitemap/robots/404/favicon/OG image and site archive
 - [x] Figma plugin — sync design-system tokens into Figma Variables and Paint Styles (`figma-plugin/`)
-- [x] Plugin and theme system — installable JSON plugin bundles for presets/templates and Darkroom/Graphite/Amber shell themes
+- [x] Plugin and theme system — built-in connectable plugins for SEO, accessibility, performance, RTL, legal/consent, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
 - [x] Custom domains for shares — add a domain, verify ownership via DNS TXT and use it in public share links
 - [x] First-run onboarding card and responsive mobile topbar
 - [x] Custom templates from projects; deployment rollback and version preview links
@@ -106,7 +106,7 @@ Ideas that may or may not be worth building. Nothing here is a promise.
 | Item | Notes |
 |---|---|
 | [ ] Community plugin registry | Plugins are installed from local JSON manifests today; a hosted registry and discovery UI remain future work |
-| [ ] More shell themes | Darkroom, Graphite and Amber ship today; additional themes can be added as CSS-variable token sets |
+| [ ] More shell themes | Six themes ship today; additional themes can be added as CSS-variable token sets |
 | [ ] Per-link custom domains | Domains are verified per project and used for its share links; per-link domain selection is not planned yet |
 
 ## Out of scope

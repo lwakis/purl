@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -60,6 +60,7 @@ from app.services.pipeline_service import (
     iterate_structured,
     regenerate_section_stream,
 )
+from app.services.plugin_service import get_enabled_plugins
 from app.services.prompt_service import build_system_prompt
 from app.services.provider_catalog import list_providers
 from app.services.qa_service import auto_fix_html, run_qa
@@ -360,13 +361,26 @@ async def _persist_project_result(
         logger.warning('Could not persist project result: %s', exc)
 
 
-def _cache_version_for(design_system: dict | None, structured: bool) -> str:
+def _cache_version_for(
+    design_system: dict | None, structured: bool, plugins: Sequence[dict] = ()
+) -> str:
     version = cache_version()
     if design_system:
         digest = hashlib.sha256(
             json.dumps(design_system, sort_keys=True, ensure_ascii=False).encode()
         ).hexdigest()[:12]
         version += f':ds-{digest}'
+    if plugins:
+        payload = json.dumps(
+            [
+                {'slug': plugin.get('slug'), 'manifest': plugin.get('manifest')}
+                for plugin in plugins
+            ],
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+        digest = hashlib.sha256(payload.encode()).hexdigest()[:12]
+        version += f':plugins-{digest}'
     if not structured:
         version += ':legacy'
     return version
@@ -422,7 +436,8 @@ async def api_generate(
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
-    version = _cache_version_for(design_system, structured)
+    plugins = await get_enabled_plugins()
+    version = _cache_version_for(design_system, structured, plugins)
 
     # Check cache — skipped entirely when images are present (data URLs are huge)
     if not req.images:
@@ -452,6 +467,7 @@ async def api_generate(
                 auto_qa=req.auto_qa,
                 use_browser=req.use_browser,
                 use_vision=req.use_vision,
+                plugins=plugins,
             )
         else:
             generator = generate(
@@ -463,6 +479,7 @@ async def api_generate(
                 preset=req.preset,
                 design_system=design_system,
                 system_extra=design_system_prompt_block(design_system),
+                plugins=plugins,
             )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
@@ -495,6 +512,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
         return _rate_limit_error(int(result.reset_time))
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
+    plugins = await get_enabled_plugins()
 
     async def _site_sse() -> AsyncGenerator[bytes]:
         collected: dict = {}
@@ -505,6 +523,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
             design_system=design_system,
             session_id=req.session_id,
             auto_qa=req.auto_qa,
+            plugins=plugins,
         )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
@@ -530,6 +549,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
+    plugins = await get_enabled_plugins()
     history_dicts = [{'role': message.role, 'content': message.content} for message in req.history]
     locked_sections = await _load_project_locked_sections(req.project_id)
     if req.section_id and req.section_id in locked_sections:
@@ -546,6 +566,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 preset=req.preset,
                 design_system=design_system,
                 session_id=req.session_id,
+                plugins=plugins,
             )
         elif structured:
             generator = iterate_structured(
@@ -563,6 +584,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 auto_qa=req.auto_qa,
                 use_browser=req.use_browser,
                 locked_sections=locked_sections,
+                plugins=plugins,
             )
         else:
             generator = iterate_stream(
@@ -576,6 +598,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 selected_element=req.selected_element,
                 session_id=req.session_id,
                 system_extra=design_system_prompt_block(design_system),
+                plugins=plugins,
             )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk

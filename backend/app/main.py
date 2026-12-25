@@ -38,6 +38,7 @@ from app.routers import (
 )
 from app.services.custom_presets import load_custom_presets
 from app.services.llm_service import close_llm_client, resolve_provider
+from app.services.plugin_service import seed_builtin_plugins
 from app.services.templates_service import seed_templates
 from app.version import __version__
 
@@ -49,6 +50,7 @@ async def lifespan(app: FastAPI):
     """Initialize database tables, seed templates, clean up on shutdown."""
     await init_db()
     await seed_templates()
+    await seed_builtin_plugins()
     await load_custom_presets(force=True)
     yield
     await close_llm_client()

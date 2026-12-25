@@ -389,10 +389,25 @@ export interface PluginInfo {
   manifest: Record<string, unknown>;
   preset_slugs: string[];
   template_slugs: string[];
+  enabled: boolean;
+  builtin: boolean;
+  category?: string;
   created_at: string;
 }
 
-export type ThemeId = 'darkroom' | 'graphite' | 'amber';
+export interface PluginList {
+  plugins: PluginInfo[];
+  catalog: PluginInfo[];
+  active: string[];
+}
+
+export interface PluginApplyResult {
+  pages: ProjectPage[];
+  applied: string[];
+  current_code: string | null;
+}
+
+export type ThemeId = 'darkroom' | 'graphite' | 'amber' | 'midnight' | 'daylight' | 'contrast';
 
 export interface Deployment {
   id: number;

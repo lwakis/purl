@@ -40,6 +40,7 @@ from app.services.llm_service import (
     stream_plan,
 )
 from app.services.mock_provider import detect_lang, status_texts
+from app.services.plugin_service import plugin_prompt_block
 from app.services.prompt_service import build_system_prompt
 from app.services.qa_service import qa_prompt_block, run_qa
 from app.services.section_service import preserve_locked_sections, replace_section, split_sections
@@ -364,6 +365,7 @@ async def generate_structured(
     use_browser: bool | None = None,
     use_vision: bool | None = None,
     skip_status: bool = False,
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Structured fresh generation with spec, tokens, QA and optional repair."""
     provider = resolve_provider(model)
@@ -416,6 +418,7 @@ async def generate_structured(
             system_extra=system_extra,
             user_extra=user_extra,
             plan_text=plan_text if (plan and provider.ready) else '',
+            plugins=plugins,
         )
     ):
         if complete is not None:
@@ -478,6 +481,7 @@ async def generate_structured(
                     session_id=session_id,
                     system_extra=design_system_prompt_block(ds),
                     user_extra=qa_prompt_block(report),
+                    plugins=plugins,
                 ),
                 pass_code=False,
             ):
@@ -520,6 +524,7 @@ async def iterate_structured(
     use_browser: bool | None = None,
     skip_status: bool = False,
     locked_sections: Sequence[str] = (),
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Iteration with design-system context, plan events and QA."""
     provider = resolve_provider(model)
@@ -570,6 +575,7 @@ async def iterate_structured(
             session_id=session_id,
             system_extra=system_extra,
             plan_text=plan_text if (plan and provider.ready) else '',
+            plugins=plugins,
         )
     ):
         if complete is not None:
@@ -631,6 +637,7 @@ async def iterate_structured(
                     session_id=session_id,
                     system_extra=design_system_prompt_block(ds) if ds else '',
                     user_extra=qa_prompt_block(report),
+                    plugins=plugins,
                 ),
                 pass_code=False,
             ):
@@ -675,6 +682,7 @@ async def regenerate_section_stream(
     preset: str | None = None,
     design_system: dict | None = None,
     session_id: str | None = None,
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Regenerate a single section and splice it back into the document."""
     sections = split_sections(code)
@@ -705,6 +713,9 @@ async def regenerate_section_stream(
     system = _SECTION_SYSTEM_PROMPT
     if ds:
         system += '\n\n' + design_system_prompt_block(ds)
+    plugin_block = plugin_prompt_block(plugins)
+    if plugin_block:
+        system += '\n\n' + plugin_block
     index = target['index']
     previous = sections[index - 1]['title'] if index > 0 else None
     following = sections[index + 1]['title'] if index + 1 < len(sections) else None
@@ -905,6 +916,7 @@ async def generate_site_stream(
     design_system: dict | None = None,
     session_id: str | None = None,
     auto_qa: bool | None = None,
+    plugins: Sequence[dict] = (),
 ) -> AsyncGenerator[str]:
     """Generate a multi-page site sharing one design system and navigation."""
     st = status_texts(detect_lang(prompt))
@@ -956,6 +968,7 @@ async def generate_site_stream(
                 design_system=ds,
                 system_extra=system_extra,
                 user_extra=user_extra,
+                plugins=plugins,
             ),
             pass_code=(index == 0),
         ):

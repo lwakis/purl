@@ -25,6 +25,7 @@ from app.routers.projects import (
     _loads_list,
     _page_to_dict,
 )
+from app.services.plugin_service import apply_plugins_to_html, get_enabled_plugins
 from app.services.qa_service import evaluate_quality_gate, normalize_quality_gate, run_qa
 from app.services.section_service import transfer_section
 from app.services.site_service import (
@@ -237,6 +238,38 @@ async def sync_page_section(
     return {
         'pages': [_page_to_dict(page) for page in pages],
         'updated': updated,
+    }
+
+
+@router.post('/{project_id}/plugins/apply')
+async def apply_project_plugins(
+    project_id: int,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """Apply the currently enabled plugins to every page of a project."""
+    project = await _get_project_or_404(db, project_id)
+    plugins = await get_enabled_plugins()
+    pages = await _load_pages(db, project_id)
+    if pages:
+        for page in pages:
+            if page.html:
+                page.html = apply_plugins_to_html(page.html, plugins, prompt=project.prompt or '')
+        await db.flush()
+        _sync_home_code(project, pages)
+        await db.flush()
+        return {
+            'pages': [_page_to_dict(page) for page in pages],
+            'applied': [plugin['slug'] for plugin in plugins],
+            'current_code': project.current_code,
+        }
+    code = project.current_code or ''
+    if code:
+        project.current_code = apply_plugins_to_html(code, plugins, prompt=project.prompt or '')
+        await db.flush()
+    return {
+        'pages': [],
+        'applied': [plugin['slug'] for plugin in plugins],
+        'current_code': project.current_code,
     }
 
 
