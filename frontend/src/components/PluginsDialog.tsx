@@ -30,6 +30,11 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.seoSocial.description',
     category: 'plugins.catalog.seoSocial.category',
   },
+  'structured-data': {
+    name: 'plugins.catalog.structuredData.name',
+    description: 'plugins.catalog.structuredData.description',
+    category: 'plugins.catalog.structuredData.category',
+  },
   'a11y-pro': {
     name: 'plugins.catalog.a11yPro.name',
     description: 'plugins.catalog.a11yPro.description',

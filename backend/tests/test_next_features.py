@@ -198,6 +198,7 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
     ids = {item['slug'] for item in catalog}
     assert {
         'seo-social',
+        'structured-data',
         'a11y-pro',
         'performance',
         'rtl-ready',
@@ -251,11 +252,12 @@ def test_builtin_plugin_assets_and_custom_manifest(client, create_project):
         assert enabled.status_code == 200
         plugin = enabled.json()
         assert len(plugin['preset_slugs']) == 2
-        assert len(plugin['template_slugs']) == 2
+        assert len(plugin['template_slugs']) == 3
         presets = client.get('/api/presets/custom').json()['presets']
         assert any(item['name'] == 'Direct response' for item in presets)
         templates = client.get('/api/templates').json()['templates']
         assert any(item['name'] == 'Lead magnet landing' for item in templates)
+        assert any(item['name'] == 'Waitlist landing' for item in templates)
 
         disabled = client.post('/api/plugins/conversion-cta/disable')
         assert disabled.status_code == 200
@@ -326,10 +328,52 @@ async def test_builtin_plugin_transforms_are_idempotent():
     assert 'rel="noopener noreferrer"' in once
     assert apply_plugins_to_html(once, plugins, prompt='Landing page for a coffee shop') == once
 
-    rtl = [{'slug': 'rtl-ready', 'name': 'RTL', 'manifest': BUILTIN_PLUGINS[3]}]
+    rtl_manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'rtl-ready')
+    rtl = [{'slug': 'rtl-ready', 'name': 'RTL', 'manifest': rtl_manifest}]
     arabic = apply_plugins_to_html(_HTML, rtl, prompt='صفحة هبوط لمقهى')
     assert 'dir="rtl"' in arabic
     assert 'lang="ar"' in arabic
+
+
+def test_structured_data_plugin_extracts_article_product_and_faq():
+    manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'structured-data')
+    plugins = [{'slug': 'structured-data', 'name': 'Structured Data', 'manifest': manifest}]
+    html = (
+        '<!DOCTYPE html><html lang="en"><head><title>Widget</title></head><body>'
+        '<article><h1>Widget</h1><p>A useful widget for teams.</p>'
+        '<time datetime="2026-03-01">March 1, 2026</time>'
+        '<p>$42.00</p>'
+        '<details><summary>Is it waterproof?</summary><p>Yes, IP68.</p></details>'
+        '</article></body></html>'
+    )
+    out = apply_plugins_to_html(html, plugins, prompt='Product page for Widget')
+    assert 'data-schema-type="WebPage"' in out
+    assert 'data-schema-type="Article"' in out
+    assert 'data-schema-type="Product"' in out
+    assert 'data-schema-type="FAQPage"' in out
+    assert '"price": "42.00"' in out
+    assert '"priceCurrency": "USD"' in out
+    assert '"name": "Is it waterproof?"' in out
+    assert apply_plugins_to_html(out, plugins, prompt='Product page for Widget') == out
+
+
+def test_legal_and_content_plugin_templates(client):
+    _disable_all_plugins(client)
+    try:
+        legal = client.post('/api/plugins/legal-consent/enable')
+        assert legal.status_code == 200
+        assert len(legal.json()['template_slugs']) == 2
+        templates = client.get('/api/templates').json()['templates']
+        assert any(item['name'] == 'Privacy policy' for item in templates)
+        assert any(item['name'] == 'Terms of service' for item in templates)
+
+        content = client.post('/api/plugins/content-studio/enable')
+        assert content.status_code == 200
+        assert len(content.json()['template_slugs']) == 3
+        templates = client.get('/api/templates').json()['templates']
+        assert any(item['name'] == 'FAQ page' for item in templates)
+    finally:
+        _disable_all_plugins(client)
 
 
 def test_custom_domain_verification_and_share_link(client, create_project, monkeypatch):

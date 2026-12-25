@@ -593,6 +593,11 @@ export const en: RuDictionary = {
         description: 'Adds meta description, Open Graph, Twitter cards and JSON-LD.',
         category: 'SEO',
       },
+      structuredData: {
+        name: 'Structured Data',
+        description: 'Adds WebPage, Article, Product and FAQPage JSON-LD for rich search results.',
+        category: 'SEO',
+      },
       a11yPro: {
         name: 'Accessibility Pro',
         description: 'Adds a skip link, visible focus, landmarks and alt fixes.',

@@ -597,6 +597,12 @@ export const ru = {
         description: 'Добавляет meta description, Open Graph, Twitter-карточки и JSON-LD.',
         category: 'SEO',
       },
+      structuredData: {
+        name: 'Структурированные данные',
+        description:
+          'Добавляет JSON-LD WebPage, Article, Product и FAQPage для расширенной выдачи.',
+        category: 'SEO',
+      },
       a11yPro: {
         name: 'Доступность Pro',
         description: 'Добавляет skip-link, видимый фокус, ориентиры и исправляет alt.',

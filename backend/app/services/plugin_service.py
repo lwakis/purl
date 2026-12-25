@@ -32,8 +32,13 @@ from app.services.templates_service import create_custom_template, delete_custom
 
 _SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
 _RTL_CHAR_RE = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]')
+_PRICE_RE = re.compile(
+    r'(?P<cur>[$€£¥₽]|USD|EUR|GBP|JPY|RUB)\s?(?P<amount>\d[\d.,]*)'
+    r'|(?P<amount2>\d[\d.,]*)(?:\s?(?P<cur2>USD|EUR|GBP|JPY|RUB)|(?P<cur3>[$€£¥₽]))',
+    re.IGNORECASE,
+)
 _RTL_LANGS = {'ar', 'he', 'fa', 'ur', 'ps', 'sd', 'yi', 'dv', 'ckb'}
-_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent'}
+_POSTPROCESS = {'seo', 'a11y', 'performance', 'rtl', 'consent', 'schema'}
 
 
 class PluginError(Exception):
@@ -119,6 +124,26 @@ def _conversion_templates() -> list[dict[str, Any]]:
                 '<form><label for="email">Email</label><input id="email" type="email" required>'
                 '<button class="btn" type="submit">Register</button></form></section></main>'
                 '<footer data-purl-section="footer"><p>© Northstar. We respect your inbox.</p></footer>',
+            ),
+        },
+        {
+            'name': 'Waitlist landing',
+            'description': 'Early-access waitlist page with a single email capture and social proof.',
+            'category': 'landing',
+            'tags': ['landing', 'waitlist', 'launch'],
+            'prompt': 'Waitlist landing page for an early-access product with email capture',
+            'html': _template_html(
+                'Join the waitlist',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#waitlist">Join</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Be first to try the new workspace</h1>'
+                '<p>Early access opens in small batches. Leave your email and we will save your spot.</p>'
+                '<form id="waitlist" data-purl-section="form"><label for="email">Email</label>'
+                '<input id="email" type="email" placeholder="you@company.com" required>'
+                '<button class="btn" type="submit">Join the waitlist</button></form></section>'
+                '<section data-purl-section="proof"><h2>Already 2,400+ people in line</h2>'
+                '<p>No spam. One email when your invite is ready.</p></section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar. Unsubscribe anytime.</p></footer>',
             ),
         },
     ]
@@ -221,6 +246,79 @@ def _content_templates() -> list[dict[str, Any]]:
                 '<footer data-purl-section="footer"><p>© Northstar Docs</p></footer>',
             ),
         },
+        {
+            'name': 'FAQ page',
+            'description': 'Question-and-answer page with accessible disclosure sections.',
+            'category': 'content',
+            'tags': ['content', 'faq', 'support'],
+            'prompt': 'FAQ page with common questions and clear answers',
+            'html': _template_html(
+                'FAQ — Northstar',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#faq">FAQ</a></nav></header>'
+                '<main><section data-purl-section="hero"><h1>Frequently asked questions</h1>'
+                '<p>Short answers to the questions we hear most often.</p></section>'
+                '<section id="faq" data-purl-section="faq">'
+                '<details><summary>How long does setup take?</summary><p>Most teams are live in under ten minutes.</p></details>'
+                '<details><summary>Can I cancel anytime?</summary><p>Yes. Cancel from billing settings with no penalty.</p></details>'
+                '<details><summary>Do you offer support?</summary><p>Email support is included on every plan.</p></details>'
+                '</section></main>'
+                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
+            ),
+        },
+    ]
+
+
+def _legal_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            'name': 'Privacy policy',
+            'description': 'Plain-language privacy policy starter with cookies and rights sections.',
+            'category': 'legal',
+            'tags': ['legal', 'privacy', 'compliance'],
+            'prompt': 'Privacy policy page with data collection, cookies, sharing and rights sections',
+            'html': _template_html(
+                'Privacy policy',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
+                '<main><article><section data-purl-section="hero"><h1>Privacy policy</h1>'
+                '<p>Last updated: March 2026</p></section>'
+                '<section data-purl-section="data"><h2>What we collect</h2>'
+                '<p>We collect the details you submit through forms, plus basic usage data.</p></section>'
+                '<section data-purl-section="cookies"><h2>Cookies</h2>'
+                '<p>We use essential cookies and, with consent, analytics cookies.</p></section>'
+                '<section data-purl-section="rights"><h2>Your rights</h2>'
+                '<p>You can request access, correction or deletion of your personal data.</p></section>'
+                '<section id="contact" data-purl-section="contact"><h2>Contact</h2>'
+                '<p>Questions? Email privacy@example.com.</p></section></article></main>'
+                '<footer data-purl-section="footer"><p>© Northstar. Replace this starter with legal advice.</p></footer>',
+            ),
+        },
+        {
+            'name': 'Terms of service',
+            'description': 'Terms of service starter with acceptable use and liability sections.',
+            'category': 'legal',
+            'tags': ['legal', 'terms', 'compliance'],
+            'prompt': 'Terms of service page with acceptance, use, payments and liability sections',
+            'html': _template_html(
+                'Terms of service',
+                '<header data-purl-section="header"><strong>Northstar</strong>'
+                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
+                '<main><article><section data-purl-section="hero"><h1>Terms of service</h1>'
+                '<p>Last updated: March 2026</p></section>'
+                '<section data-purl-section="acceptance"><h2>Acceptance</h2>'
+                '<p>By using this site you agree to these terms.</p></section>'
+                '<section data-purl-section="use"><h2>Acceptable use</h2>'
+                '<p>Do not misuse the service or attempt to disrupt it.</p></section>'
+                '<section data-purl-section="payments"><h2>Payments</h2>'
+                '<p>Paid plans renew automatically until cancelled.</p></section>'
+                '<section data-purl-section="liability"><h2>Liability</h2>'
+                '<p>The service is provided as is, to the extent permitted by law.</p></section>'
+                '<section id="contact" data-purl-section="contact"><h2>Contact</h2>'
+                '<p>Questions? Email legal@example.com.</p></section></article></main>'
+                '<footer data-purl-section="footer"><p>© Northstar. Replace this starter with legal advice.</p></footer>',
+            ),
+        },
     ]
 
 
@@ -236,6 +334,18 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'WebSite JSON-LD block. Use one clear H1 and semantic headings.'
         ),
         'postprocess': ['seo'],
+    },
+    {
+        'id': 'structured-data',
+        'name': 'Structured Data',
+        'version': '1.0.0',
+        'description': 'Adds WebPage, Article, Product and FAQPage JSON-LD for rich search results.',
+        'category': 'seo',
+        'prompt': (
+            'Use semantic HTML for articles, products and FAQs (headings, <time>, <details>) '
+            'so structured data can be extracted.'
+        ),
+        'postprocess': ['schema'],
     },
     {
         'id': 'a11y-pro',
@@ -284,6 +394,7 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'rel="noopener noreferrer".'
         ),
         'postprocess': ['consent'],
+        'templates': _legal_templates(),
     },
     {
         'id': 'conversion-cta',
@@ -722,13 +833,17 @@ def _ensure_meta(
         tag['content'] = content
 
 
-def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:
+def _page_title(soup: BeautifulSoup) -> str:
     title = ''
     if soup.title is not None:
         title = soup.title.get_text(' ', strip=True)
     if not title:
         h1 = soup.find('h1')
         title = h1.get_text(' ', strip=True) if h1 else 'Page'
+    return re.sub(r'\s+', ' ', title).strip()
+
+
+def _page_description(soup: BeautifulSoup, title: str) -> str:
     description = ''
     existing = soup.find('meta', attrs={'name': 'description'})
     if existing is not None:
@@ -736,7 +851,12 @@ def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:
     if not description:
         paragraph = soup.find('p')
         description = paragraph.get_text(' ', strip=True) if paragraph else title
-    description = re.sub(r'\s+', ' ', description).strip()[:160]
+    return re.sub(r'\s+', ' ', description).strip()[:160]
+
+
+def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    title = _page_title(soup)
+    description = _page_description(soup, title)
     _ensure_meta(soup, head, 'name', 'description', description, slug)
     _ensure_meta(soup, head, 'property', 'og:title', title, slug)
     _ensure_meta(soup, head, 'property', 'og:description', description, slug)
@@ -759,6 +879,165 @@ def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:
             ensure_ascii=False,
         )
         head.append(script)
+
+
+def _add_jsonld(soup: BeautifulSoup, head: Any, slug: str, schema_type: str, data: dict) -> None:
+    if (
+        soup.find(
+            'script',
+            attrs={
+                'type': 'application/ld+json',
+                'data-purl-plugin': slug,
+                'data-schema-type': schema_type,
+            },
+        )
+        is not None
+    ):
+        return
+    script = soup.new_tag('script')
+    script['type'] = 'application/ld+json'
+    script['data-purl-plugin'] = slug
+    script['data-schema-type'] = schema_type
+    script.string = json.dumps(data, ensure_ascii=False)
+    head.append(script)
+
+
+def _faq_entries(soup: BeautifulSoup) -> list[tuple[str, str]]:
+    entries: list[tuple[str, str]] = []
+    for details in soup.find_all('details'):
+        summary = details.find('summary')
+        if summary is None:
+            continue
+        question = summary.get_text(' ', strip=True)
+        answer = details.get_text(' ', strip=True)
+        if answer.startswith(question):
+            answer = answer[len(question) :].strip()
+        if question and answer:
+            entries.append((question, answer[:500]))
+    if entries:
+        return entries[:10]
+    for heading in soup.find_all(['h2', 'h3', 'h4']):
+        question = heading.get_text(' ', strip=True)
+        if not question.endswith('?'):
+            continue
+        parts: list[str] = []
+        for sibling in heading.find_next_siblings():
+            if sibling.name in ('h1', 'h2', 'h3', 'h4'):
+                break
+            text = sibling.get_text(' ', strip=True)
+            if text:
+                parts.append(text)
+        if parts:
+            entries.append((question, ' '.join(parts)[:500]))
+        if len(entries) >= 10:
+            break
+    return entries
+
+
+def _product_offer(soup: BeautifulSoup) -> tuple[str, str] | None:
+    scope = soup.find(
+        attrs={'data-purl-section': re.compile('product|shop|pricing|price', re.IGNORECASE)}
+    )
+    text = (scope or soup.body or soup).get_text(' ', strip=True)
+    match = _PRICE_RE.search(text)
+    if not match:
+        return None
+    currency = match.group('cur') or match.group('cur2') or match.group('cur3') or ''
+    amount = match.group('amount') or match.group('amount2') or ''
+    amount = amount.replace(',', '').strip()
+    if not amount:
+        return None
+    currency_map = {
+        '$': 'USD',
+        '€': 'EUR',
+        '£': 'GBP',
+        '¥': 'JPY',
+        '₽': 'RUB',
+        'usd': 'USD',
+        'eur': 'EUR',
+        'gbp': 'GBP',
+        'jpy': 'JPY',
+        'rub': 'RUB',
+    }
+    return amount, currency_map.get(currency.lower(), 'USD')
+
+
+def _apply_schema(soup: BeautifulSoup, head: Any, slug: str, lang: str) -> None:
+    title = _page_title(soup)
+    description = _page_description(soup, title)
+    _add_jsonld(
+        soup,
+        head,
+        slug,
+        'WebPage',
+        {
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            'name': title,
+            'description': description,
+            'inLanguage': lang,
+        },
+    )
+    article = soup.find('article') or soup.find('time')
+    if article is None:
+        article = soup.find(
+            attrs={'data-purl-section': re.compile('article|post|blog|story', re.IGNORECASE)}
+        )
+    if article is not None:
+        data: dict[str, Any] = {
+            '@context': 'https://schema.org',
+            '@type': 'Article',
+            'headline': title,
+            'description': description,
+        }
+        time_tag = soup.find('time')
+        if time_tag is not None and time_tag.get('datetime'):
+            data['datePublished'] = str(time_tag.get('datetime'))
+        author = soup.find('meta', attrs={'name': 'author'})
+        if author is not None and author.get('content'):
+            data['author'] = {'@type': 'Person', 'name': str(author.get('content'))}
+        _add_jsonld(soup, head, slug, 'Article', data)
+    offer = _product_offer(soup)
+    if offer is not None:
+        amount, currency = offer
+        _add_jsonld(
+            soup,
+            head,
+            slug,
+            'Product',
+            {
+                '@context': 'https://schema.org',
+                '@type': 'Product',
+                'name': title,
+                'description': description,
+                'offers': {
+                    '@type': 'Offer',
+                    'price': amount,
+                    'priceCurrency': currency,
+                    'availability': 'https://schema.org/InStock',
+                },
+            },
+        )
+    faq = _faq_entries(soup)
+    if faq:
+        _add_jsonld(
+            soup,
+            head,
+            slug,
+            'FAQPage',
+            {
+                '@context': 'https://schema.org',
+                '@type': 'FAQPage',
+                'mainEntity': [
+                    {
+                        '@type': 'Question',
+                        'name': question,
+                        'acceptedAnswer': {'@type': 'Answer', 'text': answer},
+                    }
+                    for question, answer in faq
+                ],
+            },
+        )
 
 
 def _apply_a11y(
@@ -793,6 +1072,9 @@ def _apply_a11y(
             'padding:8px 12px;background:#111;color:#fff;border-radius:0 0 6px 0}'
             '.purl-skip-link:focus{left:0}'
             ':focus-visible{outline:2px solid currentColor;outline-offset:2px}'
+            '@media (prefers-reduced-motion: reduce){*,*::before,*::after{'
+            'animation-duration:.01ms!important;animation-iteration-count:1!important;'
+            'transition-duration:.01ms!important;scroll-behavior:auto!important}}'
         )
         head.append(style)
     nav_label = 'Основная навигация' if lang == 'ru' else 'Main navigation'
@@ -939,6 +1221,8 @@ def apply_plugins_to_html(
                 _apply_rtl(html_tag, page_lang)
             elif step == 'consent':
                 _apply_consent(soup, head, body, page_lang, slug)
+            elif step == 'schema':
+                _apply_schema(soup, head, slug, page_lang)
         _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
         _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
     output = str(soup)
