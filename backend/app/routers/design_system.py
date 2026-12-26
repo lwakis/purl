@@ -19,6 +19,7 @@ from app.services.design_system_service import (
     design_system_markdown,
     extract_from_html,
     extract_from_url,
+    figma_frames,
     figma_variables,
     normalize_design_system,
     shadcn_css,
@@ -220,6 +221,14 @@ def _handoff_zip(
             json.dumps(figma_variables(design_system), indent=2, ensure_ascii=False),
         )
         archive.writestr('shadcn-theme.css', shadcn_css(design_system))
+        archive.writestr(
+            'figma-frames.json',
+            json.dumps(
+                figma_frames(project.name, list(pages), design_system),
+                indent=2,
+                ensure_ascii=False,
+            ),
+        )
         for page in pages:
             archive.writestr(f'pages/{page.slug}.html', page.html or '')
         archive.writestr(
@@ -347,6 +356,38 @@ async def export_design_system(
             content=json.dumps(figma_variables(design_system), indent=2, ensure_ascii=False),
             media_type='application/json',
             headers={'Content-Disposition': 'attachment; filename="figma-variables.json"'},
+        )
+    if key in ('figma-frames', 'figma_frames', 'frames'):
+        pages = (
+            (
+                await db.execute(
+                    select(ProjectPage)
+                    .where(ProjectPage.project_id == project_id)
+                    .order_by(ProjectPage.order.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not pages and project.current_code:
+            pages = [
+                ProjectPage(
+                    project_id=project_id,
+                    slug='home',
+                    title=project.name or 'Home',
+                    html=project.current_code,
+                    order=0,
+                    is_home=True,
+                )
+            ]
+        return Response(
+            content=json.dumps(
+                figma_frames(project.name, list(pages), design_system),
+                indent=2,
+                ensure_ascii=False,
+            ),
+            media_type='application/json',
+            headers={'Content-Disposition': 'attachment; filename="figma-frames.json"'},
         )
     if key == 'shadcn':
         return Response(

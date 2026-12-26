@@ -142,6 +142,7 @@ def test_handoff_export_contains_design_spec_pages_comments_and_assets(client, c
             'tokens.json',
             'tailwind.config.js',
             'figma-variables.json',
+            'figma-frames.json',
             'shadcn-theme.css',
             'comments.json',
             'assets.json',
@@ -156,6 +157,38 @@ def test_handoff_export_contains_design_spec_pages_comments_and_assets(client, c
         assert comments[0]['text'] == 'Tighten hero spacing'
         assets = json.loads(archive.read('assets.json'))
         assert assets[0]['name'] == 'bean.png'
+        frames = json.loads(archive.read('figma-frames.json'))
+        assert frames['frames'][0]['sections'][0]['texts'][0]['text'] == 'Coffee'
+
+
+def test_figma_frames_export(client, create_project):
+    project = create_project(
+        name='Coffee',
+        current_code=(
+            '<!DOCTYPE html><html><body>'
+            '<section data-purl-section="hero"><h1>Coffee</h1><p>Fresh roast</p>'
+            '<a href="#">Order</a></section>'
+            '<footer data-purl-section="footer"><p>Footer</p></footer>'
+            '</body></html>'
+        ),
+        design_system={
+            'name': 'Coffee',
+            'tokens': {'colors': {'primary': '#B4532A', 'background': '#FBF6EF'}},
+        },
+    )
+    resp = client.get(f'/api/projects/{project["id"]}/design-system/export?format=figma-frames')
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data['source'] == 'purl'
+    assert data['width'] == 1440
+    frame = data['frames'][0]
+    assert frame['width'] == 1440
+    assert frame['sections'][0]['name'] == 'Coffee'
+    texts = [item['text'] for item in frame['sections'][0]['texts']]
+    assert 'Coffee' in texts
+    assert 'Fresh roast' in texts
+    assert 'Order' in texts
+    assert frame['sections'][1]['height'] == 240
 
 
 def test_patch_element_supports_responsive_overrides():

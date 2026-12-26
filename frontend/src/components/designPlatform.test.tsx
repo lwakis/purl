@@ -361,6 +361,35 @@ describe('design platform features', () => {
     });
   });
 
+  it('ElementInspector edits focus order via tabindex', async () => {
+    vi.mocked(patchElement).mockResolvedValue('<html>patched</html>');
+    useAppStore.setState({
+      currentCode: '<html><button class="cta">Go</button></html>',
+      selectedElement: {
+        tag: 'button',
+        id: null,
+        classes: ['cta'],
+        text: 'Go',
+        selector: 'button.cta',
+        tabIndex: null,
+        styles: {},
+      },
+    });
+    const user = userEvent.setup();
+    render(<ElementInspector />);
+
+    const focusOrder = screen.getByLabelText('Порядок фокуса (tabindex)');
+    await user.type(focusOrder, '0');
+    await user.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => {
+      expect(patchElement).toHaveBeenCalledWith(
+        '<html><button class="cta">Go</button></html>',
+        'button.cta',
+        expect.objectContaining({ attributes: { tabindex: '0' } }),
+      );
+    });
+  });
+
   it('CompareModal offers a visual diff slider', async () => {
     const user = userEvent.setup();
     render(

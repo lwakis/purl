@@ -97,7 +97,7 @@
   </head>
   <body>
     <h1>Purl Design System Sync</h1>
-    <p>Load tokens from your Purl instance or paste figma-variables.json.</p>
+    <p>Load tokens or page frames from your Purl instance, or paste figma-variables.json / figma-frames.json.</p>
 
     <div class="row">
       <label>
@@ -113,10 +113,13 @@
       Instance token (optional)
       <input id="token" type="password" placeholder="INSTANCE_TOKEN" />
     </label>
-    <button id="load" class="primary" type="button">Load from Purl</button>
+    <div class="actions" style="margin-bottom: 12px">
+      <button id="load" class="primary" type="button">Load tokens</button>
+      <button id="load-frames" type="button">Load page frames</button>
+    </div>
 
     <label style="margin-top: 12px">
-      figma-variables.json
+      figma-variables.json or figma-frames.json
       <textarea id="json" placeholder="Paste the exported JSON here…"></textarea>
     </label>
 
@@ -145,29 +148,37 @@
 
       jsonInput.addEventListener('input', refreshImport);
 
-      document.getElementById('load').addEventListener('click', async () => {
+      async function loadFromPurl(format, label) {
         const base = baseInput.value.trim().replace(/\/$/, '');
         const project = projectInput.value.trim();
         if (!base || !project) {
           setStatus('Enter the Purl URL and project ID.', 'error');
           return;
         }
-        setStatus('Loading design system…');
+        setStatus(`Loading ${label}…`);
         try {
           const headers = {};
           if (tokenInput.value.trim()) headers.Authorization = `Bearer ${tokenInput.value.trim()}`;
           const response = await fetch(
-            `${base}/api/projects/${encodeURIComponent(project)}/design-system/export?format=figma`,
+            `${base}/api/projects/${encodeURIComponent(project)}/design-system/export?format=${encodeURIComponent(format)}`,
             { headers },
           );
           if (!response.ok) throw new Error(`Purl returned ${response.status}`);
           const data = await response.json();
           jsonInput.value = JSON.stringify(data, null, 2);
           refreshImport();
-          setStatus('Loaded. Click “Import to Figma”.', 'ok');
+          setStatus(`Loaded ${label}. Click “Import to Figma”.`, 'ok');
         } catch (error) {
           setStatus(String(error.message || error), 'error');
         }
+      }
+
+      document.getElementById('load').addEventListener('click', () => {
+        void loadFromPurl('figma', 'design tokens');
+      });
+
+      document.getElementById('load-frames').addEventListener('click', () => {
+        void loadFromPurl('figma-frames', 'page frames');
       });
 
       document.getElementById('example').addEventListener('click', () => {
@@ -208,10 +219,17 @@
         if (!message) return;
         if (message.type === 'done') {
           const s = message.summary;
-          setStatus(
-            `Synced ${s.colors} colors, ${s.numbers} sizes and ${s.strings} fonts into “${s.collection}”.`,
-            'ok',
-          );
+          if (message.kind === 'frames') {
+            setStatus(
+              `Created ${s.frames} frames with ${s.sections} sections and ${s.texts} text layers.`,
+              'ok',
+            );
+          } else {
+            setStatus(
+              `Synced ${s.colors} colors, ${s.numbers} sizes and ${s.strings} fonts into “${s.collection}”.`,
+              'ok',
+            );
+          }
         } else if (message.type === 'error') {
           setStatus(message.message, 'error');
         }

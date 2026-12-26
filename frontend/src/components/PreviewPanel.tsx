@@ -154,6 +154,7 @@ const SELECT_GUARD = `<script>
       selector: buildSelector(el),
       outerHTML: (el.outerHTML || '').slice(0, 4000),
       alt: el.getAttribute('alt'),
+      tabIndex: el.getAttribute('tabindex'),
       styles: {
         color: computed.color,
         'background-color': computed.backgroundColor,
@@ -549,6 +550,7 @@ export default function PreviewPanel() {
       };
       if (typeof el.outerHTML === 'string') selected.outerHTML = el.outerHTML;
       if (typeof el.alt === 'string' || el.alt === null) selected.alt = el.alt;
+      if (typeof el.tabIndex === 'string' || el.tabIndex === null) selected.tabIndex = el.tabIndex;
       if (el.styles && typeof el.styles === 'object') {
         selected.styles = Object.fromEntries(
           Object.entries(el.styles as Record<string, unknown>).filter(

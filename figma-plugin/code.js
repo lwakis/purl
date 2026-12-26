@@ -79,6 +79,71 @@ async function importTokens(payload) {
   return { collection: collectionName, colors, numbers, strings };
 }
 
+async function importFrames(payload) {
+  if (!payload || !Array.isArray(payload.frames)) {
+    throw new Error('Expected a Purl figma-frames.json document');
+  }
+  await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });
+  await figma.loadFontAsync({ family: 'Inter', style: 'Bold' });
+  let sectionsCreated = 0;
+  let textsCreated = 0;
+  let offsetX = 0;
+  const createdFrames = [];
+  for (const page of payload.frames) {
+    const frame = figma.createFrame();
+    frame.name = `Purl — ${page.name || page.slug || 'Page'}`;
+    frame.resize(page.width || 1440, page.height || 900);
+    frame.x = figma.viewport.center.x - 720 + offsetX;
+    frame.y = figma.viewport.center.y - 450;
+    frame.fills = [
+      { type: 'SOLID', color: hexToRgb(page.background || '#FFFFFF') || { r: 1, g: 1, b: 1 } },
+    ];
+    frame.clipsContent = true;
+    for (const section of page.sections || []) {
+      const sectionFrame = figma.createFrame();
+      sectionFrame.name = section.name || section.id || 'Section';
+      sectionFrame.resize(section.width || frame.width, section.height || 400);
+      sectionFrame.x = section.x || 0;
+      sectionFrame.y = section.y || 0;
+      sectionFrame.fills = [
+        {
+          type: 'SOLID',
+          color: hexToRgb(section.background || '#FFFFFF') || { r: 1, g: 1, b: 1 },
+        },
+      ];
+      frame.appendChild(sectionFrame);
+      let cursorY = 48;
+      for (const item of section.texts || []) {
+        const text = figma.createText();
+        text.fontName = { family: 'Inter', style: item.role === 'heading' ? 'Bold' : 'Regular' };
+        text.characters = item.text || '';
+        text.fontSize = item.role === 'heading' ? 40 : item.role === 'button' ? 16 : 18;
+        const colorHex =
+          item.role === 'button'
+            ? section.primaryColor
+            : item.role === 'heading'
+              ? section.textColor
+              : section.mutedColor;
+        text.fills = [
+          { type: 'SOLID', color: hexToRgb(colorHex || '#171614') || { r: 0.1, g: 0.1, b: 0.1 } },
+        ];
+        text.resize(Math.max(200, (section.width || 1440) - 96), 10);
+        text.textAutoResize = 'HEIGHT';
+        text.x = 48;
+        text.y = cursorY;
+        sectionFrame.appendChild(text);
+        cursorY += Math.max(32, Math.min(120, (item.text || '').length * 0.6 + 24));
+        textsCreated += 1;
+      }
+      sectionsCreated += 1;
+    }
+    createdFrames.push(frame);
+    offsetX += (page.width || 1440) + 160;
+  }
+  if (createdFrames.length) figma.viewport.scrollAndZoomIntoView(createdFrames);
+  return { frames: createdFrames.length, sections: sectionsCreated, texts: textsCreated };
+}
+
 figma.ui.onmessage = async (message) => {
   if (!message || typeof message !== 'object') return;
   if (message.type === 'close') {
@@ -87,11 +152,20 @@ figma.ui.onmessage = async (message) => {
   }
   if (message.type !== 'import') return;
   try {
-    const summary = await importTokens(message.payload);
-    figma.notify(
-      `Purl: ${summary.colors} colors, ${summary.numbers} sizes, ${summary.strings} fonts synced`,
-    );
-    figma.ui.postMessage({ type: 'done', summary });
+    const isFrames = message.payload && Array.isArray(message.payload.frames);
+    const summary = isFrames
+      ? await importFrames(message.payload)
+      : await importTokens(message.payload);
+    if (isFrames) {
+      figma.notify(
+        `Purl: ${summary.frames} frames, ${summary.sections} sections, ${summary.texts} text layers created`,
+      );
+    } else {
+      figma.notify(
+        `Purl: ${summary.colors} colors, ${summary.numbers} sizes, ${summary.strings} fonts synced`,
+      );
+    }
+    figma.ui.postMessage({ type: 'done', summary, kind: isFrames ? 'frames' : 'tokens' });
   } catch (error) {
     figma.ui.postMessage({ type: 'error', message: String(error && error.message ? error.message : error) });
   }

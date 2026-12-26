@@ -47,6 +47,7 @@ export default function ElementInspector() {
 
   const [text, setText] = useState('');
   const [alt, setAlt] = useState('');
+  const [tabIndex, setTabIndex] = useState('');
   const [styles, setStyles] = useState<Record<string, string>>({});
   const [breakpoint, setBreakpoint] = useState<(typeof BREAKPOINTS)[number]>('desktop');
   const [state, setState] = useState<(typeof STATES)[number]>('default');
@@ -57,6 +58,7 @@ export default function ElementInspector() {
     if (!selectedElement) return;
     setText(selectedElement.text || '');
     setAlt(selectedElement.alt ?? '');
+    setTabIndex(selectedElement.tabIndex ?? '');
     const initial: Record<string, string> = {};
     for (const field of STYLE_FIELDS) {
       initial[field.key] = selectedElement.styles?.[field.key] || '';
@@ -92,9 +94,14 @@ export default function ElementInspector() {
       }
       const changes: Record<string, unknown> = {};
       if (text !== (selectedElement.text || '')) changes.text = text;
+      const attributeChanges: Record<string, string | null> = {};
       if (selectedElement.tag === 'img' && alt !== (selectedElement.alt ?? '')) {
-        changes.attributes = { alt };
+        attributeChanges.alt = alt;
       }
+      if (tabIndex.trim() !== (selectedElement.tabIndex ?? '').trim()) {
+        attributeChanges.tabindex = tabIndex.trim() || null;
+      }
+      if (Object.keys(attributeChanges).length) changes.attributes = attributeChanges;
       if (Object.keys(styleChanges).length) {
         if (state !== 'default') {
           changes.states = { [state]: styleChanges };
@@ -200,6 +207,22 @@ export default function ElementInspector() {
           />
         </label>
       )}
+
+      <label className="block mb-2">
+        <span className="block text-surface-400 mb-1">{t('inspector.focusOrder')}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={tabIndex}
+          onChange={(event) => setTabIndex(event.target.value)}
+          aria-label={t('inspector.focusOrder')}
+          placeholder={t('inspector.focusOrderPlaceholder')}
+          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+        />
+        <span className="block text-[10px] text-surface-500 mt-1">
+          {t('inspector.focusOrderHint')}
+        </span>
+      </label>
 
       <label className="block mb-2">
         <span className="block text-surface-400 mb-1">{t('inspector.state')}</span>

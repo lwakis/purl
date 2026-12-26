@@ -19,6 +19,7 @@ const EXPORT_FORMATS = [
   { format: 'tokens', label: 'tokens.json', ext: 'json' },
   { format: 'tailwind', label: 'tailwind.config.js', ext: 'js' },
   { format: 'figma', label: 'figma-variables.json', ext: 'json' },
+  { format: 'figma-frames', label: 'figma-frames.json', ext: 'json' },
   { format: 'shadcn', label: 'shadcn-theme.css', ext: 'css' },
   { format: 'handoff', label: 'handoff.zip', ext: 'zip' },
 ];

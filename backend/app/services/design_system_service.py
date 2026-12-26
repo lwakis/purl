@@ -36,6 +36,7 @@ from bs4 import BeautifulSoup
 
 from app.config import settings
 from app.presets import get_preset
+from app.services.section_service import split_sections
 
 _HEX_RE = re.compile(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b')
 _RGB_RE = re.compile(r'rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})')
@@ -835,6 +836,98 @@ def figma_variables(design_system: dict | None) -> dict:
         'name': ds['name'],
         'source': ds['source'],
         'variables': variables,
+    }
+
+
+def _section_text_items(html: str) -> list[dict]:
+    soup = BeautifulSoup(html or '', 'html.parser')
+    items: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'p', 'li', 'a', 'button', 'blockquote']):
+        text = tag.get_text(' ', strip=True)
+        if not text or len(text) > 180:
+            continue
+        key = (tag.name, text)
+        if key in seen:
+            continue
+        seen.add(key)
+        if tag.name in ('h1', 'h2', 'h3', 'h4'):
+            role = 'heading'
+        elif tag.name in ('a', 'button'):
+            role = 'button'
+        else:
+            role = 'body'
+        items.append({'tag': tag.name, 'role': role, 'text': text[:180]})
+        if len(items) >= 14:
+            break
+    return items
+
+
+def figma_frames(
+    project_name: str | None,
+    pages: list,
+    design_system: dict | None,
+) -> dict:
+    """Return a Figma plugin-friendly frame tree for every project page."""
+    ds = normalize_design_system(design_system)
+    colors = ds['tokens']['colors']
+    frames: list[dict] = []
+    for page_index, page in enumerate(pages):
+        html = getattr(page, 'html', None) or ''
+        title = (
+            getattr(page, 'title', None) or getattr(page, 'slug', None) or f'Page {page_index + 1}'
+        )
+        slug = getattr(page, 'slug', None) or f'page-{page_index + 1}'
+        sections = split_sections(html)
+        if not sections:
+            sections = [{'id': 'page', 'tag': 'section', 'title': title, 'index': 0, 'html': html}]
+        y = 0
+        section_frames: list[dict] = []
+        for index, section in enumerate(sections):
+            texts = _section_text_items(section.get('html') or '')
+            tag = section.get('tag') or 'section'
+            if tag == 'nav':
+                height = 96
+            elif tag == 'header':
+                height = 120
+            elif tag == 'footer':
+                height = 240
+            elif index == 0:
+                height = 560
+            else:
+                height = max(260, 140 + len(texts) * 64)
+            background = colors['background'] if index % 2 == 0 else colors['surface']
+            section_frames.append(
+                {
+                    'name': section.get('title') or section.get('id') or f'Section {index + 1}',
+                    'id': section.get('id') or f'section-{index + 1}',
+                    'x': 0,
+                    'y': y,
+                    'width': 1440,
+                    'height': height,
+                    'background': background,
+                    'textColor': colors['text'],
+                    'mutedColor': colors['muted'],
+                    'primaryColor': colors['primary'],
+                    'texts': texts,
+                }
+            )
+            y += height
+        frames.append(
+            {
+                'name': title,
+                'slug': slug,
+                'width': 1440,
+                'height': max(y, 400),
+                'background': colors['background'],
+                'sections': section_frames,
+            }
+        )
+    return {
+        'name': project_name or ds['name'],
+        'source': 'purl',
+        'width': 1440,
+        'frames': frames,
     }
 
 

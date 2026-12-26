@@ -73,7 +73,8 @@ What's in the repo right now:
 - [x] Design variants — generate 2–4 distinct directions from one brief, preview them side-by-side and apply the chosen one
 - [x] Design review comments — pin comments on the preview, track open/resolved status, collect comments on public share links (`?review=1`) and include them in handoff exports
 - [x] Project asset library — upload images, reuse them and replace the selected image in the preview, plus a moodboard tab for references with notes
-- [x] Design handoff zip — HANDOFF.md, DESIGN.md, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets
+- [x] Design handoff zip — HANDOFF.md, DESIGN.md, tokens, Tailwind, Figma variables, Figma frames, shadcn theme, pages, comments and assets
+- [x] Figma frames export + plugin import (editable page/section frames and text layers) and focus-order (`tabindex`) editing in the inspector
 - [x] Design-system contrast checker and curated font pairings
 - [x] Responsive element overrides for mobile/tablet/desktop and a visual-diff slider in version comparison
 - [x] Design/Launch plugin groups with Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets (with deterministic motion postprocess), Component Library, Icon & Illustration Library and Forms & Booking add-ons
