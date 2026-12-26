@@ -53,7 +53,14 @@ export default {
       fontFamily: {
         // Workhorse UI face for Operate mode; character comes from the
         // room, not from a display face.
-        sans: ['"Inter Tight"', 'Inter', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: [
+          '"Inter Tight Variable"',
+          '"Inter Tight"',
+          'Inter',
+          'system-ui',
+          '-apple-system',
+          'sans-serif',
+        ],
         // Exposure data, timestamps, version stamps — mono for measurement.
         mono: ['"JetBrains Mono"', 'Fira Code', 'ui-monospace', 'monospace'],
       },
