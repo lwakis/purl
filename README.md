@@ -31,9 +31,10 @@ Flagship features:
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
 - **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and project-scoped visual-regression baselines) → optional auto-repair, with every stage streamed over SSE. The QA panel runs browser checks, shows baseline/current/diff screenshots and lets you approve baselines; a configurable quality gate can block export/deploy, and deterministic auto-fix resolves common accessibility/security findings.
-- **Design critique.** QA includes a deterministic, offline design critique — hierarchy, typography, palette, layout, responsive rules, CTA and polish — with a score, verdict, strengths, concrete issues and suggested fixes shown in the QA panel. It needs no extra LLM call and works in mock mode.
+- **Design critique.** QA includes a deterministic, offline design critique — hierarchy, typography, palette, layout, responsive rules, CTA and polish — with a score, verdict, strengths, concrete issues and suggested fixes shown in the QA panel. It needs no extra LLM call and works in mock mode. The design-system panel also checks WCAG contrast pairs and suggests curated font pairings.
 - **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, copy sections between pages or sync a shared header/footer to every page, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles. The bundled Figma plugin (`figma-plugin/`) syncs tokens into Figma Variables and Paint Styles.
-- **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style, regenerate a single section, and undo/redo code changes with a section-level semantic diff.
+- **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style (including mobile/tablet overrides), regenerate a single section, and undo/redo code changes with a section-level semantic diff.
+- **Design variants, review and assets.** Generate 2–4 distinct directions from one brief and pick the strongest, pin review comments directly on the preview, keep a project asset library with one-click image replacement, compare versions with a visual-diff slider, and export a handoff zip (`HANDOFF.md`, `DESIGN.md`, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets).
 - **Multi-format export, sharing and deploy.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, deploy all pages to Netlify or GitHub Pages, and import/export project archives.
 - **Visual editing and precise iteration.** Click text in the preview to edit inline, drag or reorder sections, lock sections from iteration, transfer sections between versions or across pages, and undo/redo deterministic patches. A live design-system panel edits tokens and brand kit (logo, palette) across all pages.
 - **Whole-site workflow.** Site structure editor for pages, slugs, navigation order, redirects and generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image; save projects as templates or style presets; roll back deployments and create preview links for any saved version; attach verified custom domains to share links.
@@ -42,7 +43,7 @@ Flagship features:
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
 - **Style presets.** Choose a visual direction — Swiss, editorial, brutalist, minimal, warm, playful or retro — from chips on the landing input or the compact picker in the workspace chat. A preset appends a curated style fragment to the fixed system prompt; Auto is the default, and the base generation contract is never replaced. In mock mode each preset renders a handcrafted page, shown in the [gallery below](#style-presets).
-- **Command palette, plugins and themes.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, switch the shell theme (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast), open plugins, or cancel a running generation. Built-in plugins can be connected per purpose — SEO & Social, Structured Data, Local Business, Netlify Forms, PWA & Mobile, Accessibility Pro, Performance, RTL & Localization, Legal & Consent, Conversion & CTA, E-commerce Kit and Content Studio — and applied to the current project; custom JSON bundles add presets, templates, prompt guidance and head/body snippets. A first-run onboarding card helps new users start.
+- **Command palette, plugins and themes.** Press Ctrl/Cmd+K to switch views, find in code, copy, download or open the page in StackBlitz, switch the language, switch the shell theme (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast), open plugins, or cancel a running generation. Built-in plugins are grouped into Design add-ons (Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets, Forms & Booking, Accessibility Pro, Conversion & CTA, E-commerce Kit, Content Studio) and Launch add-ons (SEO & Social, Structured Data, Local Business, PWA & Mobile, Performance, RTL & Localization, Legal & Consent), and can be applied to the current project; custom JSON bundles add presets, templates, prompt guidance and head/body snippets. Hosting-specific Netlify Forms is no longer a built-in plugin — it remains available as a custom manifest with the `netlifyforms` postprocess. A first-run onboarding card helps new users start.
 - **Mock mode.** With no LLM provider keys configured, Purl still works end to end. Great for local development, CI, and demos.
 
 ## Screenshots
@@ -218,7 +219,7 @@ purl/
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
-│   ├── e2e/                 # Playwright smoke, keyboard, axe a11y, theme visual regression and plugin flow tests
+│   ├── e2e/                 # Playwright smoke, keyboard, axe a11y, theme visual regression, plugin, variants, review and asset tests
 │   ├── qa/                  # browser QA and JSX validation scripts
 │   └── package.json
 ├── figma-plugin/            # Figma plugin: Purl design-system sync
@@ -461,12 +462,14 @@ uv run ruff format .    # format
 npx vitest run          # run the test suite
 npm run build           # type-check (tsc -b) and build
 npm run test:e2e        # end-to-end smoke, keyboard, WCAG A/AA scans,
-                        # theme visual regressions and plugin flow
-                        # (Playwright + axe), auto-starts backend (mock mode)
-                        # and Vite on :8000/:5173
+                        # theme visual regressions, plugin flow and
+                        # variants/review/assets (Playwright + axe), auto-starts
+                        # backend (mock mode) and Vite on :8000/:5173
                         #   first run: npx playwright install chromium
 npx playwright test e2e/themes.spec.ts --update-snapshots
                         # regenerate theme screenshots after an intentional UI change
+PURL_E2E_BACKEND_PORT=8001 PURL_E2E_FRONTEND_PORT=5174 npm run test:e2e
+                        # run beside existing dev servers on alternate ports
 
 # Repo root
 pre-commit install             # once, to enable hooks

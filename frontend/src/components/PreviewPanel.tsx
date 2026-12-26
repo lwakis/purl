@@ -13,6 +13,7 @@ import GenerationProgress from './GenerationProgress';
 import ErrorAlert from './ErrorAlert';
 import ElementInspector from './ElementInspector';
 import VisualEditorPanel from './VisualEditorPanel';
+import ReviewOverlay from './ReviewOverlay';
 import { patchElement, reorderSections, saveProjectVersion } from '../services/api';
 import { useT } from '../i18n';
 import {
@@ -370,6 +371,9 @@ export default function PreviewPanel() {
     setQaPanelOpen,
     editMode,
     setEditMode,
+    reviewMode,
+    setReviewMode,
+    reviewComments,
     lockedSections,
     currentProject,
     activePageSlug,
@@ -594,21 +598,41 @@ export default function PreviewPanel() {
 
       {displayCode && !isGenerating && (
         <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-line bg-surface-900">
-          <button
-            type="button"
-            onClick={() => setEditMode(!editMode)}
-            aria-pressed={editMode}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors focus-ring ${
-              editMode
-                ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
-                : 'bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
-            }`}
-          >
-            <PencilSquareIcon className="w-3.5 h-3.5" />
-            {editMode ? t('visual.done') : t('visual.edit')}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEditMode(!editMode)}
+              aria-pressed={editMode}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors focus-ring ${
+                editMode
+                  ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
+                  : 'bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
+              }`}
+            >
+              <PencilSquareIcon className="w-3.5 h-3.5" />
+              {editMode ? t('visual.done') : t('visual.edit')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewMode(!reviewMode)}
+              aria-pressed={reviewMode}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border transition-colors focus-ring ${
+                reviewMode
+                  ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
+                  : 'bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
+              }`}
+            >
+              {t('review.toggle')}
+              {reviewComments.length > 0 && (
+                <span className="font-mono text-[10px]">{reviewComments.length}</span>
+              )}
+            </button>
+          </div>
           {editMode && (
             <span className="text-[11px] text-surface-500 truncate">{t('visual.hint')}</span>
+          )}
+          {reviewMode && (
+            <span className="text-[11px] text-surface-500 truncate">{t('review.hint')}</span>
           )}
         </div>
       )}
@@ -619,7 +643,7 @@ export default function PreviewPanel() {
             {displayCode ? (
               <div
                 style={{ maxWidth: selectedSize.width }}
-                className="w-full h-full min-h-[300px] bg-paper shadow-canvas overflow-hidden"
+                className="relative w-full h-full min-h-[300px] bg-paper shadow-canvas overflow-hidden"
               >
                 <iframe
                   ref={iframeRef}
@@ -637,6 +661,7 @@ export default function PreviewPanel() {
                   className="w-full h-full"
                   style={{ minHeight: '300px' }}
                 />
+                <ReviewOverlay />
               </div>
             ) : (
               <div className="text-center">

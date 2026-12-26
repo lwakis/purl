@@ -13,11 +13,13 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import (
+    Asset,
     ChatMessage,
     Deployment,
     Project,
     ProjectPage,
     ProjectVersion,
+    ReviewComment,
     ShareLink,
     get_db,
 )
@@ -91,6 +93,8 @@ def _project_to_response(p: Project) -> ProjectResponse:
         locked_sections=[str(item) for item in _loads_list(p.locked_sections)],
         redirects=normalize_redirects(_loads_list(p.redirects)),
         quality_gate=_loads(p.quality_gate),
+        tags=[str(item) for item in _loads_list(p.tags)],
+        favorite=bool(p.favorite),
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -167,6 +171,8 @@ async def create_project(
         locked_sections=_dumps(req.locked_sections),
         redirects=_dumps(normalize_redirects(req.redirects)),
         quality_gate=_dumps(req.quality_gate),
+        tags=_dumps([str(item) for item in req.tags]),
+        favorite=bool(req.favorite),
     )
     db.add(project)
     await db.flush()
@@ -215,6 +221,12 @@ async def import_project(
         ),
         redirects=_dumps(normalize_redirects(payload.get('redirects'))),
         quality_gate=_dumps(_dict_or_none(payload.get('quality_gate'))),
+        tags=_dumps(
+            [str(item) for item in payload.get('tags', [])]
+            if isinstance(payload.get('tags'), list)
+            else []
+        ),
+        favorite=bool(payload.get('favorite')),
     )
     db.add(project)
     await db.flush()
@@ -311,6 +323,8 @@ async def duplicate_project(
         locked_sections=source.locked_sections,
         redirects=source.redirects,
         quality_gate=source.quality_gate,
+        tags=source.tags,
+        favorite=source.favorite,
     )
     db.add(project)
     await db.flush()
@@ -398,6 +412,10 @@ async def update_project(
         project.redirects = _dumps(normalize_redirects(req.redirects or []))
     if 'quality_gate' in req.model_fields_set:
         project.quality_gate = _dumps(req.quality_gate)
+    if 'tags' in req.model_fields_set:
+        project.tags = _dumps([str(item) for item in (req.tags or [])])
+    if 'favorite' in req.model_fields_set:
+        project.favorite = bool(req.favorite)
     await db.flush()
     await db.refresh(project)
     return _project_to_response(project)
@@ -412,6 +430,8 @@ async def delete_project(
     project = await _get_project_or_404(db, project_id)
     await db.execute(delete(ShareLink).where(ShareLink.project_id == project_id))
     await db.execute(delete(Deployment).where(Deployment.project_id == project_id))
+    await db.execute(delete(ReviewComment).where(ReviewComment.project_id == project_id))
+    await db.execute(delete(Asset).where(Asset.project_id == project_id))
     await db.delete(project)
     await db.flush()
     return None

@@ -21,6 +21,11 @@ const e2eDatabaseUrl = `sqlite+aiosqlite:///${path.join(
   'purl.db',
 )}`;
 
+// Allow running the suite beside a developer's own dev servers by overriding
+// the ports (for example PURL_E2E_BACKEND_PORT=8001 PURL_E2E_FRONTEND_PORT=5174).
+const backendPort = process.env.PURL_E2E_BACKEND_PORT ?? '8000';
+const frontendPort = process.env.PURL_E2E_FRONTEND_PORT ?? '5173';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -34,7 +39,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: `http://localhost:${frontendPort}`,
     trace: 'on-first-retry',
     // Keep entrance animations from skewing contrast measurements mid-fade.
     reducedMotion: 'reduce',
@@ -51,9 +56,9 @@ export default defineConfig({
     {
       // Mock mode: every provider key is forced empty so no real LLM call can
       // escape, even when backend/.env defines provider-specific keys.
-      command: 'uv run --no-sync uvicorn app.main:app --port 8000',
+      command: `uv run --no-sync uvicorn app.main:app --port ${backendPort}`,
       cwd: '../backend',
-      url: 'http://localhost:8000/health',
+      url: `http://localhost:${backendPort}/health`,
       // Never reuse a dev backend: it may have real provider keys configured.
       reuseExistingServer: false,
       timeout: 60_000,
@@ -72,9 +77,13 @@ export default defineConfig({
     },
     {
       command: 'npm run dev',
-      url: 'http://localhost:5173',
+      url: `http://localhost:${frontendPort}`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+      env: {
+        PURL_E2E_BACKEND_PORT: backendPort,
+        PURL_E2E_FRONTEND_PORT: frontendPort,
+      },
     },
   ],
 });

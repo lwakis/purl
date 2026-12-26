@@ -292,11 +292,25 @@ _MOCK_TEMPLATE = """<!DOCTYPE html>
 </html>"""
 
 
+_VARIANT_PRESETS = ['swiss', 'editorial', 'brutalist', 'minimal', 'warm', 'playful', 'retro']
+
+
+def _variant_preset(preset: str | None, variant: int) -> str | None:
+    """Pick a distinct handcrafted preset for each design direction."""
+    if variant <= 0:
+        return preset
+    if preset and preset in _VARIANT_PRESETS:
+        index = (_VARIANT_PRESETS.index(preset) + variant) % len(_VARIANT_PRESETS)
+        return _VARIANT_PRESETS[index]
+    return _VARIANT_PRESETS[(variant - 1) % len(_VARIANT_PRESETS)]
+
+
 def _mock_generate_html(
     prompt: str,
     plan: bool = False,
     preset: str | None = None,
     design_system: dict | None = None,
+    variant: int = 0,
 ) -> str:
     """Return a hardcoded HTML page for the prompt and optional style preset.
 
@@ -306,8 +320,9 @@ def _mock_generate_html(
     """
     lang = detect_lang(prompt)
 
-    if preset:
-        preset_html = render_preset_page(preset, lang)
+    effective_preset = _variant_preset(preset, variant)
+    if effective_preset:
+        preset_html = render_preset_page(effective_preset, lang)
         if preset_html is not None:
             if plan:
                 preset_html = plan_comment(lang) + '\n' + preset_html

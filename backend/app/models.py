@@ -346,6 +346,8 @@ class ProjectResponse(BaseModel):
     locked_sections: list[str] = Field(default_factory=list)
     redirects: list[dict] = Field(default_factory=list)
     quality_gate: dict | None = None
+    tags: list[str] = Field(default_factory=list)
+    favorite: bool = False
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -388,6 +390,8 @@ class ProjectCreate(BaseModel):
     locked_sections: list[str] = Field(default_factory=list)
     redirects: list[dict] = Field(default_factory=list)
     quality_gate: dict | None = None
+    tags: list[str] = Field(default_factory=list)
+    favorite: bool = False
 
 
 class ProjectUpdate(BaseModel):
@@ -401,6 +405,8 @@ class ProjectUpdate(BaseModel):
     locked_sections: list[str] | None = None
     redirects: list[dict] | None = None
     quality_gate: dict | None = None
+    tags: list[str] | None = None
+    favorite: bool | None = None
 
 
 class ProjectVersionCreate(BaseModel):
@@ -414,3 +420,48 @@ class DuplicateProjectRequest(BaseModel):
 
 class BranchFromVersionRequest(BaseModel):
     name: str | None = None
+
+
+# ── Design platform: variants, review comments, assets ───────────────────────
+
+
+class VariantRequest(BaseModel):
+    prompt: str = Field(..., min_length=1, max_length=2000)
+    count: int = Field(3, ge=2, le=4)
+    session_id: str | None = None
+    model: str | None = None
+    preset: str | None = Field(None, max_length=32)
+    project_id: int | None = None
+    design_system: dict | None = None
+
+
+class ReviewCommentCreate(BaseModel):
+    page_slug: str = Field('', max_length=80)
+    version_id: int | None = None
+    x: float = Field(50.0, ge=0, le=100)
+    y: float = Field(50.0, ge=0, le=100)
+    selector: str | None = Field(None, max_length=500)
+    text: str = Field(..., min_length=1, max_length=2000)
+    author: str = Field('Designer', max_length=120)
+
+
+class ReviewCommentUpdate(BaseModel):
+    text: str | None = Field(None, min_length=1, max_length=2000)
+    status: Literal['open', 'resolved'] | None = None
+
+
+class AssetCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    mime: str = Field('image/png', max_length=120)
+    data_url: str = Field(..., min_length=1)
+    width: int | None = Field(None, ge=0, le=100000)
+    height: int | None = Field(None, ge=0, le=100000)
+
+    @field_validator('data_url')
+    @classmethod
+    def _validate_data_url(cls, value: str) -> str:
+        if not value.startswith('data:'):
+            raise ValueError('Asset must be a data URL')
+        if len(value) > 8 * 1024 * 1024:
+            raise ValueError('Asset is too large (max 8 MB data URL)')
+        return value

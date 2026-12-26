@@ -90,8 +90,9 @@ export default function CompareModal({
     if (hasCurrent) return 'current';
     return versions.find((v) => v.id !== initialVersionId)?.id ?? versions[0]?.id ?? 'current';
   });
-  const [mode, setMode] = useState<'preview' | 'code'>('preview');
+  const [mode, setMode] = useState<'preview' | 'code' | 'visual'>('preview');
   const [diffMode, setDiffMode] = useState<'lines' | 'sections'>('lines');
+  const [visualOpacity, setVisualOpacity] = useState(50);
   const [transferring, setTransferring] = useState<string | null>(null);
 
   const byId = useMemo(() => new Map(versions.map((v) => [v.id, v])), [versions]);
@@ -282,6 +283,17 @@ export default function CompareModal({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setMode('visual')}
+                  aria-pressed={mode === 'visual'}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors focus-ring active:scale-[0.98] border ${
+                    mode === 'visual' ? TOGGLE_ACTIVE : TOGGLE_IDLE
+                  }`}
+                >
+                  <EyeIcon className="w-3.5 h-3.5" />
+                  {t('compare.visual')}
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMode('code')}
                   aria-pressed={mode === 'code'}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors focus-ring active:scale-[0.98] border ${
@@ -295,7 +307,41 @@ export default function CompareModal({
             </div>
 
             <div className="flex-1 min-h-0 flex flex-col p-4">
-              {mode === 'preview' ? (
+              {mode === 'visual' ? (
+                <div className="flex flex-col gap-2 flex-1 min-h-0">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="exposure-label text-surface-500">{panels[0].label}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={visualOpacity}
+                      onChange={(event) => setVisualOpacity(Number(event.target.value))}
+                      aria-label={t('compare.visualOpacity')}
+                      className="flex-1 accent-primary-500"
+                    />
+                    <span className="exposure-label text-surface-500">{panels[1].label}</span>
+                  </div>
+                  <p className="text-[11px] text-surface-500">{t('compare.visualHint')}</p>
+                  <div className="relative flex-1 min-h-0 bg-paper shadow-canvas overflow-hidden">
+                    <iframe
+                      key={`visual-a-${panels[0].code}`}
+                      srcDoc={panels[0].code}
+                      sandbox={IFRAME_SANDBOX}
+                      title={`${panels[0].label} · ${t('preview.iframeTitle')}`}
+                      className="absolute inset-0 w-full h-full border-0"
+                    />
+                    <iframe
+                      key={`visual-b-${panels[1].code}`}
+                      srcDoc={panels[1].code}
+                      sandbox={IFRAME_SANDBOX}
+                      title={`${panels[1].label} · ${t('preview.iframeTitle')}`}
+                      className="absolute inset-0 w-full h-full border-0"
+                      style={{ opacity: visualOpacity / 100 }}
+                    />
+                  </div>
+                </div>
+              ) : mode === 'preview' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 min-h-0">
                   {panels.map((panel) => (
                     <figure key={panel.key} className="flex flex-col gap-2 min-h-0 min-w-0">

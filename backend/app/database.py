@@ -71,6 +71,8 @@ def migrate_projects_table(sync_conn: Connection) -> None:
         'locked_sections': 'TEXT',
         'redirects': 'TEXT',
         'quality_gate': 'TEXT',
+        'tags': 'TEXT',
+        'favorite': 'BOOLEAN DEFAULT 0',
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -139,6 +141,8 @@ class Project(Base):
     locked_sections = Column(Text, nullable=True)
     redirects = Column(Text, nullable=True)
     quality_gate = Column(Text, nullable=True)
+    tags = Column(Text, nullable=True)
+    favorite = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -147,6 +151,8 @@ class Project(Base):
     )
     messages = relationship('ChatMessage', back_populates='project', cascade='all, delete-orphan')
     pages = relationship('ProjectPage', back_populates='project', cascade='all, delete-orphan')
+    comments = relationship('ReviewComment', back_populates='project', cascade='all, delete-orphan')
+    assets = relationship('Asset', back_populates='project', cascade='all, delete-orphan')
 
     def __repr__(self) -> str:
         return f'<Project id={self.id} name={self.name!r}>'
@@ -326,6 +332,46 @@ class Deployment(Base):
     branch = Column(String(120), nullable=True)
     version_id = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+# ── Review comments ──────────────────────────────────────────────────────────
+
+
+class ReviewComment(Base):
+    __tablename__ = 'review_comments'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    page_slug = Column(String(80), nullable=False, default='')
+    version_id = Column(Integer, nullable=True)
+    x = Column(Float, nullable=False, default=50.0)
+    y = Column(Float, nullable=False, default=50.0)
+    selector = Column(String(500), nullable=True)
+    text = Column(Text, nullable=False)
+    author = Column(String(120), nullable=False, default='Designer')
+    status = Column(String(16), nullable=False, default='open')
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    project = relationship('Project', back_populates='comments')
+
+
+# ── Assets ───────────────────────────────────────────────────────────────────
+
+
+class Asset(Base):
+    __tablename__ = 'assets'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    mime = Column(String(120), nullable=False, default='image/png')
+    data_url = Column(Text, nullable=False)
+    width = Column(Integer, nullable=True)
+    height = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+    project = relationship('Project', back_populates='assets')
 
 
 # ── CacheEntry ───────────────────────────────────────────────────────────────

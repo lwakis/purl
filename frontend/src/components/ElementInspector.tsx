@@ -10,9 +10,16 @@ const STYLE_FIELDS = [
   { key: 'color', labelKey: 'inspector.color', placeholder: '#171614' },
   { key: 'background-color', labelKey: 'inspector.background', placeholder: '#F7F5F0' },
   { key: 'font-size', labelKey: 'inspector.fontSize', placeholder: '1.125rem' },
+  { key: 'font-weight', labelKey: 'inspector.fontWeight', placeholder: '600' },
+  { key: 'line-height', labelKey: 'inspector.lineHeight', placeholder: '1.5' },
+  { key: 'letter-spacing', labelKey: 'inspector.letterSpacing', placeholder: '0.02em' },
+  { key: 'text-align', labelKey: 'inspector.textAlign', placeholder: 'left' },
   { key: 'padding', labelKey: 'inspector.padding', placeholder: '12px 20px' },
+  { key: 'margin', labelKey: 'inspector.margin', placeholder: '0 0 16px' },
   { key: 'border-radius', labelKey: 'inspector.radius', placeholder: '8px' },
 ] as const;
+
+const BREAKPOINTS = ['desktop', 'tablet', 'mobile'] as const;
 
 export default function ElementInspector() {
   const { t } = useT();
@@ -33,6 +40,7 @@ export default function ElementInspector() {
 
   const [text, setText] = useState('');
   const [styles, setStyles] = useState<Record<string, string>>({});
+  const [breakpoint, setBreakpoint] = useState<(typeof BREAKPOINTS)[number]>('desktop');
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState<'apply' | 'section' | null>(null);
 
@@ -44,6 +52,7 @@ export default function ElementInspector() {
       initial[field.key] = selectedElement.styles?.[field.key] || '';
     }
     setStyles(initial);
+    setBreakpoint('desktop');
     setInstruction('');
   }, [selectedElement]);
 
@@ -72,7 +81,13 @@ export default function ElementInspector() {
       }
       const changes: Record<string, unknown> = {};
       if (text !== (selectedElement.text || '')) changes.text = text;
-      if (Object.keys(styleChanges).length) changes.styles = styleChanges;
+      if (Object.keys(styleChanges).length) {
+        if (breakpoint === 'desktop') {
+          changes.styles = styleChanges;
+        } else {
+          changes.responsive = { [breakpoint]: styleChanges };
+        }
+      }
       if (!Object.keys(changes).length) {
         toast(t('inspector.noChanges'));
         return;
@@ -155,6 +170,26 @@ export default function ElementInspector() {
           onChange={(event) => setText(event.target.value)}
           className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
         />
+      </label>
+
+      <label className="block mb-2">
+        <span className="block text-surface-400 mb-1">{t('inspector.breakpoint')}</span>
+        <select
+          value={breakpoint}
+          onChange={(event) => setBreakpoint(event.target.value as (typeof BREAKPOINTS)[number])}
+          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+        >
+          {BREAKPOINTS.map((item) => (
+            <option key={item} value={item}>
+              {t(`inspector.${item}` as never)}
+            </option>
+          ))}
+        </select>
+        {breakpoint !== 'desktop' && (
+          <span className="block text-[10px] text-surface-500 mt-1">
+            {t('inspector.responsiveHint')}
+          </span>
+        )}
       </label>
 
       <div className="grid grid-cols-2 gap-2 mb-2">

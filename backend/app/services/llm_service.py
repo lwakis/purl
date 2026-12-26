@@ -611,6 +611,7 @@ async def _generate_code(
     user_extra: str = '',
     plan_text: str = '',
     plugins: Sequence[dict] = (),
+    variant: int = 0,
 ) -> AsyncGenerator[str]:
     """Stream code + complete events for a fresh generation (no status events)."""
     from app.services.mock_provider import (
@@ -634,6 +635,13 @@ async def _generate_code(
         user_msg += f'\n\nDESIGN PLAN TO FOLLOW:\n{plan_text}'
     if user_extra:
         user_msg += '\n\n' + user_extra
+    if variant > 0:
+        user_msg += (
+            f'\n\nVARIANT DIRECTIVE: This is design direction #{variant + 1}. '
+            'Make it visibly distinct from the other directions: change the composition, '
+            'hero layout, palette temperature and typography pairing while keeping the '
+            'brief, content and accessibility contract intact.'
+        )
 
     provider = resolve_provider(model)
     st = status_texts(detect_lang(prompt))
@@ -642,7 +650,7 @@ async def _generate_code(
 
     if not provider.ready:
         full_html = _mock_generate_html(
-            prompt, plan=plan, preset=preset, design_system=design_system
+            prompt, plan=plan, preset=preset, design_system=design_system, variant=variant
         )
         async for sse in _stream_mock(full_html, intro=st['intro']):
             yield sse

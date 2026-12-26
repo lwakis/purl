@@ -1,0 +1,351 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useAppStore } from '../store/appStore';
+import type { Asset, DesignSystem, PluginInfo, Project, ProjectVersion, ReviewComment } from '../types';
+
+vi.mock('../services/api', () => ({
+  generateVariants: vi.fn(),
+  saveProjectVersion: vi.fn(),
+  listComments: vi.fn(),
+  createComment: vi.fn(),
+  updateComment: vi.fn(),
+  deleteComment: vi.fn(),
+  listAssets: vi.fn(),
+  createAsset: vi.fn(),
+  deleteAsset: vi.fn(),
+  patchElement: vi.fn(),
+  applyDesignSystem: vi.fn(),
+  exportDesignSystem: vi.fn(),
+  extractDesignSystem: vi.fn(),
+  saveProjectAsPreset: vi.fn(),
+  updateDesignSystem: vi.fn(),
+  transferSection: vi.fn(),
+  listPlugins: vi.fn(),
+  installPlugin: vi.fn(),
+  enablePlugin: vi.fn(),
+  disablePlugin: vi.fn(),
+  uninstallPlugin: vi.fn(),
+  applyPluginsToProject: vi.fn(),
+  getExamplePlugin: vi.fn(),
+}));
+
+vi.mock('../services/sse', () => ({
+  connectSectionSSE: vi.fn(),
+}));
+
+vi.mock('react-hot-toast', () => {
+  const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
+  return { default: toast };
+});
+
+import {
+  createComment,
+  generateVariants,
+  listAssets,
+  listComments,
+  listPlugins,
+  patchElement,
+  updateComment,
+} from '../services/api';
+import VariantsDialog from './VariantsDialog';
+import ReviewOverlay from './ReviewOverlay';
+import AssetLibrary from './AssetLibrary';
+import DesignSystemPanel from './DesignSystemPanel';
+import ElementInspector from './ElementInspector';
+import CompareModal from './CompareModal';
+import PluginsDialog from './PluginsDialog';
+
+const project: Project = {
+  id: 7,
+  name: 'P',
+  prompt: 'Landing',
+  current_code: '<html>home</html>',
+  session_id: 'sess-1',
+  preset: null,
+  created_at: '2024-01-01T00:00:00Z',
+  updated_at: '2024-01-01T00:00:00Z',
+};
+
+const designSystem: DesignSystem = {
+  name: 'Brand',
+  source: 'manual',
+  locked: false,
+  tokens: {
+    colors: {
+      background: '#FFFFFF',
+      surface: '#F7F5F0',
+      text: '#171614',
+      muted: '#6B665E',
+      primary: '#D8492F',
+      accent: '#F06A52',
+      border: '#E4DFD5',
+    },
+    fonts: { display: 'Space Grotesk', body: 'DM Sans', google_fonts: [] },
+    spacing: ['4px', '8px'],
+    radii: ['0px', '8px'],
+    shadows: [],
+    type_scale: {},
+  },
+  components: [],
+  notes: '',
+};
+
+const comment: ReviewComment = {
+  id: 5,
+  project_id: 7,
+  page_slug: 'home',
+  x: 10,
+  y: 20,
+  selector: 'h1',
+  text: 'Make the headline shorter',
+  author: 'Client',
+  status: 'open',
+};
+
+const asset: Asset = {
+  id: 9,
+  project_id: 7,
+  name: 'hero.png',
+  mime: 'image/png',
+  data_url: 'data:image/png;base64,AAAA',
+  width: 1200,
+  height: 800,
+};
+
+const versions: ProjectVersion[] = [
+  { id: 1, project_id: 7, version_num: 1, code: '<html>v1</html>', message: 'v1', created_at: '2024-01-01T00:00:00Z' },
+  { id: 2, project_id: 7, version_num: 2, code: '<html>v2</html>', message: 'v2', created_at: '2024-01-02T00:00:00Z' },
+];
+
+const pluginBase = {
+  id: 1,
+  version: '1.0.0',
+  description: '',
+  manifest: {},
+  preset_slugs: [],
+  template_slugs: [],
+  enabled: false,
+  builtin: true,
+  created_at: '2024-01-01T00:00:00Z',
+};
+
+const catalog: PluginInfo[] = [
+  { ...pluginBase, id: 1, slug: 'brand-kit', name: 'Brand Kit', group: 'design', category: 'brand' },
+  { ...pluginBase, id: 2, slug: 'seo-social', name: 'SEO & Social', group: 'launch', category: 'seo' },
+];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  useAppStore.setState({
+    currentProject: null,
+    currentCode: '',
+    prompt: '',
+    sessionId: 'sess-1',
+    variantsOpen: false,
+    assetsOpen: false,
+    reviewMode: false,
+    reviewComments: [],
+    designSystemOpen: false,
+    designSystem: null,
+    pluginsOpen: false,
+    selectedElement: null,
+    activePageSlug: null,
+    pages: [],
+    locale: 'ru',
+  });
+});
+
+describe('design platform features', () => {
+  it('VariantsDialog generates directions and applies the chosen one', async () => {
+    vi.mocked(generateVariants).mockResolvedValue([
+      {
+        id: 'variant-1',
+        index: 0,
+        html: '<!DOCTYPE html><html><body>One</body></html>',
+        design: { score: 88, verdict: 'strong', strengths: [], issues: [], metrics: {} },
+      },
+      {
+        id: 'variant-2',
+        index: 1,
+        html: '<!DOCTYPE html><html><body>Two</body></html>',
+        design: { score: 81, verdict: 'solid', strengths: [], issues: [], metrics: {} },
+      },
+    ]);
+    useAppStore.setState({ variantsOpen: true, prompt: 'Coffee landing' });
+    const user = userEvent.setup();
+    render(<VariantsDialog />);
+
+    await user.click(screen.getByRole('button', { name: 'Сгенерировать варианты' }));
+    expect(await screen.findByText('Направление 1')).toBeInTheDocument();
+    expect(screen.getByText('Направление 2')).toBeInTheDocument();
+    expect(screen.getByText('Дизайн 88/100')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Взять это направление' })[1]);
+    await waitFor(() => {
+      expect(useAppStore.getState().currentCode).toContain('Two');
+    });
+    expect(useAppStore.getState().variantsOpen).toBe(false);
+  });
+
+  it('ReviewOverlay lists comments and resolves them', async () => {
+    vi.mocked(listComments).mockResolvedValue([comment]);
+    vi.mocked(updateComment).mockResolvedValue({ ...comment, status: 'resolved' });
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+
+    const pin = await screen.findByRole('button', { name: 'Комментарий в 10%, 20%' });
+    await user.click(pin);
+    expect(screen.getByText('Make the headline shorter')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Решить' }));
+    await waitFor(() => {
+      expect(updateComment).toHaveBeenCalledWith(7, 5, { status: 'resolved' });
+    });
+  });
+
+  it('ReviewOverlay adds a comment at the clicked point', async () => {
+    vi.mocked(listComments).mockResolvedValue([]);
+    vi.mocked(createComment).mockResolvedValue({ ...comment, id: 6, text: 'New note' });
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+    const overlay = screen.getByTestId('review-overlay');
+    vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(overlay, { clientX: 250, clientY: 100 });
+    const textarea = await screen.findByPlaceholderText('Что здесь изменить?');
+    await user.type(textarea, 'New note');
+    await user.click(screen.getByRole('button', { name: 'Добавить комментарий' }));
+    await waitFor(() => {
+      expect(createComment).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ page_slug: 'home', x: 25, y: 20, text: 'New note' }),
+      );
+    });
+  });
+
+  it('AssetLibrary lists assets and replaces the selected image', async () => {
+    vi.mocked(listAssets).mockResolvedValue([asset]);
+    vi.mocked(patchElement).mockResolvedValue('<html><img class="hero" src="data:image/png;base64,AAAA"></html>');
+    useAppStore.setState({
+      assetsOpen: true,
+      currentProject: project,
+      currentCode: '<html><img class="hero"></html>',
+      selectedElement: {
+        tag: 'img',
+        id: null,
+        classes: ['hero'],
+        text: '',
+        selector: 'img.hero',
+      },
+    });
+    const user = userEvent.setup();
+    render(<AssetLibrary />);
+
+    expect(await screen.findByText('hero.png')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Заменить выбранное изображение' }));
+    await waitFor(() => {
+      expect(patchElement).toHaveBeenCalledWith(
+        '<html><img class="hero"></html>',
+        'img.hero',
+        expect.objectContaining({
+          attributes: expect.objectContaining({ src: asset.data_url }),
+        }),
+      );
+    });
+    expect(useAppStore.getState().currentCode).toContain('data:image/png;base64,AAAA');
+  });
+
+  it('DesignSystemPanel shows contrast checks and applies a font pairing', async () => {
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    expect(screen.getByText('Контраст')).toBeInTheDocument();
+    expect(screen.getByText('Шрифтовые пары')).toBeInTheDocument();
+    expect(screen.getAllByText(/AA|Низкий/).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Playfair Display / Inter' }));
+    expect(screen.getByLabelText('Шрифт заголовков')).toHaveValue('Playfair Display');
+    expect(screen.getByLabelText('Шрифт текста')).toHaveValue('Inter');
+  });
+
+  it('ElementInspector sends responsive overrides for a mobile breakpoint', async () => {
+    vi.mocked(patchElement).mockResolvedValue('<html>patched</html>');
+    useAppStore.setState({
+      currentCode: '<html><h1 class="title">Hi</h1></html>',
+      selectedElement: {
+        tag: 'h1',
+        id: null,
+        classes: ['title'],
+        text: 'Hi',
+        selector: 'h1.title',
+        styles: { padding: '24px' },
+        sectionId: 'hero',
+      },
+    });
+    const user = userEvent.setup();
+    render(<ElementInspector />);
+
+    await user.selectOptions(screen.getByLabelText('Брейкпоинт'), 'mobile');
+    const padding = screen.getByLabelText('Отступы');
+    await user.clear(padding);
+    await user.type(padding, '12px');
+    await user.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => {
+      expect(patchElement).toHaveBeenCalledWith(
+        '<html><h1 class="title">Hi</h1></html>',
+        'h1.title',
+        expect.objectContaining({ responsive: { mobile: { padding: '12px' } } }),
+      );
+    });
+  });
+
+  it('CompareModal offers a visual diff slider', async () => {
+    const user = userEvent.setup();
+    render(
+      <CompareModal
+        versions={versions}
+        currentCode="<html>current</html>"
+        initialVersionId={1}
+        onClose={() => {}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Визуальный diff' }));
+    expect(screen.getByLabelText('Прозрачность')).toBeInTheDocument();
+    expect(screen.getAllByTitle(/Предпросмотр дизайна/).length).toBe(2);
+  });
+
+  it('PluginsDialog groups design and launch add-ons', async () => {
+    vi.mocked(listPlugins).mockResolvedValue({ plugins: [], catalog, active: [] });
+    useAppStore.setState({ pluginsOpen: true });
+    render(<PluginsDialog />);
+    expect(await screen.findByText('Дизайн-плагины')).toBeInTheDocument();
+    expect(screen.getByText('Плагины запуска')).toBeInTheDocument();
+    expect(screen.getByText('Бренд-кит')).toBeInTheDocument();
+    expect(screen.getByText('SEO и соцсети')).toBeInTheDocument();
+  });
+});

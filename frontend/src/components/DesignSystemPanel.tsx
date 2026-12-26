@@ -20,7 +20,59 @@ const EXPORT_FORMATS = [
   { format: 'tailwind', label: 'tailwind.config.js', ext: 'js' },
   { format: 'figma', label: 'figma-variables.json', ext: 'json' },
   { format: 'shadcn', label: 'shadcn-theme.css', ext: 'css' },
+  { format: 'handoff', label: 'handoff.zip', ext: 'zip' },
 ];
+
+const FONT_PAIRS = [
+  { display: 'Space Grotesk', body: 'DM Sans' },
+  { display: 'Playfair Display', body: 'Inter' },
+  { display: 'Fraunces', body: 'Manrope' },
+  { display: 'Archivo', body: 'IBM Plex Sans' },
+  { display: 'Sora', body: 'Source Sans 3' },
+];
+
+const CONTRAST_PAIRS: [string, string][] = [
+  ['text', 'background'],
+  ['text', 'surface'],
+  ['muted', 'background'],
+  ['primary', 'background'],
+  ['primary', 'surface'],
+  ['accent', 'background'],
+];
+
+function parseHex(value: string): [number, number, number] | null {
+  const hex = value.trim().replace('#', '');
+  if (!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(hex)) return null;
+  const full =
+    hex.length === 3
+      ? hex
+          .split('')
+          .map((ch) => ch + ch)
+          .join('')
+      : hex;
+  return [
+    parseInt(full.slice(0, 2), 16),
+    parseInt(full.slice(2, 4), 16),
+    parseInt(full.slice(4, 6), 16),
+  ];
+}
+
+function luminance(rgb: [number, number, number]): number {
+  const channels = rgb.map((value) => {
+    const channel = value / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+function contrastRatio(foreground: string, background: string): number | null {
+  const fg = parseHex(foreground);
+  const bg = parseHex(background);
+  if (!fg || !bg) return null;
+  const l1 = luminance(fg);
+  const l2 = luminance(bg);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
 
 function emptyDesignSystem(): DesignSystem {
   return {
@@ -269,7 +321,7 @@ export default function DesignSystemPanel() {
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = objectUrl;
-      anchor.download = `design-system.${ext}`;
+      anchor.download = format === 'handoff' ? 'purl-handoff.zip' : `design-system.${ext}`;
       anchor.click();
       URL.revokeObjectURL(objectUrl);
     } catch (err) {
@@ -358,6 +410,33 @@ export default function DesignSystemPanel() {
             </div>
           </div>
 
+          <div>
+            <p className="exposure-label text-surface-500 mb-1.5">{t('ds.contrastTitle')}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CONTRAST_PAIRS.map(([fg, bg]) => {
+                const ratio = contrastRatio(
+                  draft.tokens.colors[fg] || '',
+                  draft.tokens.colors[bg] || '',
+                );
+                if (ratio === null) return null;
+                const pass = ratio >= 4.5;
+                return (
+                  <span
+                    key={`${fg}-${bg}`}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] ${
+                      pass
+                        ? 'border-status-success/40 text-status-success'
+                        : 'border-status-error/40 text-status-error'
+                    }`}
+                  >
+                    {fg}/{bg} · {t('ds.contrastRatio', { ratio: ratio.toFixed(2) })} ·{' '}
+                    {pass ? t('ds.contrastPass') : t('ds.contrastFail')}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="block text-surface-400 mb-1">{t('ds.fontDisplay')}</span>
@@ -377,6 +456,31 @@ export default function DesignSystemPanel() {
                 className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
               />
             </label>
+          </div>
+
+          <div>
+            <p className="exposure-label text-surface-500 mb-1.5">{t('ds.fontPairsTitle')}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {FONT_PAIRS.map((pair) => (
+                <button
+                  key={`${pair.display}-${pair.body}`}
+                  type="button"
+                  onClick={() => {
+                    setDraft((prev) => ({
+                      ...prev,
+                      tokens: {
+                        ...prev.tokens,
+                        fonts: { ...prev.tokens.fonts, display: pair.display, body: pair.body },
+                      },
+                    }));
+                    toast.success(t('ds.pairApplied'));
+                  }}
+                  className="px-2 py-1 rounded-md bg-surface-800 border border-line text-[10px] text-surface-300 hover:text-surface-100 hover:border-line-strong focus-ring"
+                >
+                  {pair.display} / {pair.body}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="border-t border-line pt-3 space-y-2">

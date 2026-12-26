@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+declare const process: { env: Record<string, string | undefined> };
+
+const backendPort = process.env.PURL_E2E_BACKEND_PORT ?? '8000';
+const frontendPort = Number(process.env.PURL_E2E_FRONTEND_PORT ?? '5173');
+
 // Group heavy third-party code into stable vendor chunks so no single bundle
 // trips rollup's 500 kB warning and each group caches independently of app
 // code. Anything unmatched keeps its default chunk — in particular
@@ -85,10 +90,10 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: frontendPort,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: `http://localhost:${backendPort}`,
         changeOrigin: true,
       },
     },

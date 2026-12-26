@@ -22,9 +22,12 @@ import {
   RocketLaunchIcon,
   ShareIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   Squares2X2Icon,
   SwatchIcon,
   PuzzlePieceIcon,
+  PhotoIcon,
+  ChatBubbleLeftRightIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -75,6 +78,9 @@ export default function CommandPalette() {
   const setDesignSystemOpen = useAppStore((s) => s.setDesignSystemOpen);
   const setQaPanelOpen = useAppStore((s) => s.setQaPanelOpen);
   const setPluginsOpen = useAppStore((s) => s.setPluginsOpen);
+  const setVariantsOpen = useAppStore((s) => s.setVariantsOpen);
+  const setAssetsOpen = useAppStore((s) => s.setAssetsOpen);
+  const setReviewMode = useAppStore((s) => s.setReviewMode);
   const setShareOpen = useAppStore((s) => s.setShareOpen);
   const setDeployOpen = useAppStore((s) => s.setDeployOpen);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -166,6 +172,13 @@ export default function CommandPalette() {
         icon: PuzzlePieceIcon,
         run: () => setPluginsOpen(true),
       },
+      {
+        id: 'variants',
+        label: t('topbar.variants'),
+        keywords: ['variants', 'directions', 'concepts', 'варианты', 'направления', 'концепты'],
+        icon: SparklesIcon,
+        run: () => setVariantsOpen(true),
+      },
     ];
 
     if (hasCode) {
@@ -237,11 +250,28 @@ export default function CommandPalette() {
           icon: SwatchIcon,
           run: () => setDesignSystemOpen(true),
         },
+        {
+          id: 'review',
+          label: t('topbar.review'),
+          keywords: ['review', 'comments', 'feedback', 'ревью', 'комментарии', 'правки'],
+          icon: ChatBubbleLeftRightIcon,
+          run: () => {
+            setWorkspaceView('preview');
+            setReviewMode(true);
+          },
+        },
       );
     }
 
     if (currentProject) {
       list.push(
+        {
+          id: 'assets',
+          label: t('topbar.assets'),
+          keywords: ['assets', 'images', 'library', 'ассеты', 'изображения', 'библиотека'],
+          icon: PhotoIcon,
+          run: () => setAssetsOpen(true),
+        },
         {
           id: 'share',
           label: t('topbar.share'),
@@ -309,6 +339,9 @@ export default function CommandPalette() {
     setDesignSystemOpen,
     setQaPanelOpen,
     setPluginsOpen,
+    setVariantsOpen,
+    setAssetsOpen,
+    setReviewMode,
     setShareOpen,
     setDeployOpen,
     setTheme,

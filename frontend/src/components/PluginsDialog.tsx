@@ -40,10 +40,35 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.localBusiness.description',
     category: 'plugins.catalog.localBusiness.category',
   },
-  'netlify-forms': {
-    name: 'plugins.catalog.netlifyForms.name',
-    description: 'plugins.catalog.netlifyForms.description',
-    category: 'plugins.catalog.netlifyForms.category',
+  'forms-design': {
+    name: 'plugins.catalog.formsDesign.name',
+    description: 'plugins.catalog.formsDesign.description',
+    category: 'plugins.catalog.formsDesign.category',
+  },
+  'brand-kit': {
+    name: 'plugins.catalog.brandKit.name',
+    description: 'plugins.catalog.brandKit.description',
+    category: 'plugins.catalog.brandKit.category',
+  },
+  'typography-pairing': {
+    name: 'plugins.catalog.typographyPairing.name',
+    description: 'plugins.catalog.typographyPairing.description',
+    category: 'plugins.catalog.typographyPairing.category',
+  },
+  'palette-contrast': {
+    name: 'plugins.catalog.paletteContrast.name',
+    description: 'plugins.catalog.paletteContrast.description',
+    category: 'plugins.catalog.paletteContrast.category',
+  },
+  'layout-grid': {
+    name: 'plugins.catalog.layoutGrid.name',
+    description: 'plugins.catalog.layoutGrid.description',
+    category: 'plugins.catalog.layoutGrid.category',
+  },
+  'motion-presets': {
+    name: 'plugins.catalog.motionPresets.name',
+    description: 'plugins.catalog.motionPresets.description',
+    category: 'plugins.catalog.motionPresets.category',
   },
   pwa: {
     name: 'plugins.catalog.pwa.name',
@@ -382,7 +407,25 @@ export default function PluginsDialog() {
           ) : catalog.length === 0 ? (
             <p className="text-sm text-surface-400">{t('plugins.empty')}</p>
           ) : (
-            <ul className="space-y-2">{catalog.map(renderPluginCard)}</ul>
+            <div className="space-y-4">
+              {(['design', 'launch'] as const).map((group) => {
+                const items = catalog.filter((item) => (item.group || 'launch') === group);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group}>
+                    <p className="exposure-label text-surface-500">
+                      {t(group === 'design' ? 'plugins.groupDesign' : 'plugins.groupLaunch')}
+                    </p>
+                    <p className="text-[11px] text-surface-500 mb-2">
+                      {t(
+                        group === 'design' ? 'plugins.groupDesignHint' : 'plugins.groupLaunchHint',
+                      )}
+                    </p>
+                    <ul className="space-y-2">{items.map(renderPluginCard)}</ul>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </section>
 

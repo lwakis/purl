@@ -18,6 +18,7 @@ import {
   ShareIcon,
   CloudArrowUpIcon,
   PuzzlePieceIcon,
+  PhotoIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
@@ -304,18 +305,22 @@ export default function Topbar() {
     setDesignSystemOpen,
     setQaPanelOpen,
     setPluginsOpen,
+    setAssetsOpen,
     setShareOpen,
     setDeployOpen,
+    setSiteStructureOpen,
   } = useAppStore();
   const { t, locale, setLocale } = useT();
   const { projects, loading, remove } = useProjects();
   const { status } = useAutosave();
 
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState('');
 
   const popoverRef = useRef<HTMLDivElement>(null);
+  const publishRef = useRef<HTMLDivElement>(null);
   const logoButtonRef = useRef<HTMLButtonElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const cancelRenameRef = useRef(false);
@@ -338,6 +343,23 @@ export default function Topbar() {
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [popoverOpen]);
+
+  useEffect(() => {
+    if (!publishOpen) return;
+    const handleMouseDown = (event: MouseEvent) => {
+      if (publishRef.current?.contains(event.target as Node)) return;
+      setPublishOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPublishOpen(false);
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [publishOpen]);
 
   // Focus and select-all when the rename input mounts.
   useEffect(() => {
@@ -551,6 +573,15 @@ export default function Topbar() {
           </button>
           <button
             type="button"
+            onClick={() => setAssetsOpen(true)}
+            title={t('topbar.assets')}
+            aria-label={t('topbar.assets')}
+            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+          >
+            <PhotoIcon className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => setDesignSystemOpen(true)}
             title={t('topbar.designSystem')}
             aria-label={t('topbar.designSystem')}
@@ -583,24 +614,65 @@ export default function Topbar() {
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            title={t('topbar.share')}
-            aria-label={t('topbar.share')}
-            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
-          >
-            <ShareIcon className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeployOpen(true)}
-            title={t('topbar.deploy')}
-            aria-label={t('topbar.deploy')}
-            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
-          >
-            <CloudArrowUpIcon className="w-4 h-4" />
-          </button>
+          <div ref={publishRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setPublishOpen((open) => !open)}
+              aria-expanded={publishOpen}
+              aria-haspopup="menu"
+              title={t('topbar.publish')}
+              aria-label={t('topbar.publish')}
+              className={`p-2 rounded-md hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring ${
+                publishOpen ? 'text-primary-300 bg-surface-800' : 'text-surface-400'
+              }`}
+            >
+              <CloudArrowUpIcon className="w-4 h-4" />
+            </button>
+            {publishOpen && (
+              <div
+                role="menu"
+                aria-label={t('topbar.publish')}
+                className="absolute right-0 top-11 z-50 w-56 rounded-lg bg-surface-900 border border-line shadow-overlay p-1.5 animate-fade-in"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPublishOpen(false);
+                    setShareOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs text-surface-200 hover:text-surface-100 hover:bg-surface-800 focus-ring"
+                >
+                  <ShareIcon className="w-4 h-4 text-surface-400" />
+                  {t('topbar.share')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPublishOpen(false);
+                    setDeployOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs text-surface-200 hover:text-surface-100 hover:bg-surface-800 focus-ring"
+                >
+                  <CloudArrowUpIcon className="w-4 h-4 text-surface-400" />
+                  {t('topbar.deploy')}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setPublishOpen(false);
+                    setSiteStructureOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs text-surface-200 hover:text-surface-100 hover:bg-surface-800 focus-ring"
+                >
+                  <DocumentTextIcon className="w-4 h-4 text-surface-400" />
+                  {t('structure.title')}
+                </button>
+              </div>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => setLocale(locale === 'ru' ? 'en' : 'ru')}

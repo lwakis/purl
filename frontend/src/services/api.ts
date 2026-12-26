@@ -27,6 +27,10 @@ import type {
   PluginInfo,
   PluginList,
   PluginApplyResult,
+  DesignVariant,
+  VariantsResponse,
+  ReviewComment,
+  Asset,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -418,6 +422,98 @@ export async function exportDesignSystem(projectId: number, format: string): Pro
     `/api/projects/${projectId}/design-system/export?format=${encodeURIComponent(format)}`,
   );
   return blob;
+}
+
+// ── Design platform: variants, review comments, assets ───────────────────────
+
+export async function generateVariants(data: {
+  prompt: string;
+  count?: number;
+  session_id?: string | null;
+  model?: string | null;
+  preset?: string | null;
+  project_id?: number | null;
+  design_system?: DesignSystem | null;
+}): Promise<DesignVariant[]> {
+  const response = await request<VariantsResponse>('/api/variants', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  return response.variants;
+}
+
+export async function listComments(
+  projectId: number,
+  options?: { pageSlug?: string | null; status?: string | null },
+): Promise<ReviewComment[]> {
+  const query = new URLSearchParams();
+  if (options?.pageSlug !== undefined && options?.pageSlug !== null) {
+    query.set('page_slug', options.pageSlug);
+  }
+  if (options?.status) query.set('status', options.status);
+  const qs = query.toString();
+  const data = await request<{ comments: ReviewComment[] }>(
+    `/api/projects/${projectId}/comments${qs ? `?${qs}` : ''}`,
+  );
+  return data.comments;
+}
+
+export async function createComment(
+  projectId: number,
+  data: {
+    page_slug?: string;
+    version_id?: number | null;
+    x: number;
+    y: number;
+    selector?: string | null;
+    text: string;
+    author?: string;
+  },
+): Promise<ReviewComment> {
+  return request<ReviewComment>(`/api/projects/${projectId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateComment(
+  projectId: number,
+  commentId: number,
+  data: { text?: string; status?: 'open' | 'resolved' },
+): Promise<ReviewComment> {
+  return request<ReviewComment>(`/api/projects/${projectId}/comments/${commentId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteComment(projectId: number, commentId: number): Promise<void> {
+  await request<void>(`/api/projects/${projectId}/comments/${commentId}`, { method: 'DELETE' });
+}
+
+export async function listAssets(projectId: number): Promise<Asset[]> {
+  const data = await request<{ assets: Asset[] }>(`/api/projects/${projectId}/assets`);
+  return data.assets;
+}
+
+export async function createAsset(
+  projectId: number,
+  data: {
+    name: string;
+    mime: string;
+    data_url: string;
+    width?: number | null;
+    height?: number | null;
+  },
+): Promise<Asset> {
+  return request<Asset>(`/api/projects/${projectId}/assets`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteAsset(projectId: number, assetId: number): Promise<void> {
+  await request<void>(`/api/projects/${projectId}/assets/${assetId}`, { method: 'DELETE' });
 }
 
 // ── QA / patch ───────────────────────────────────────────────────────────────

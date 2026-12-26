@@ -25,6 +25,7 @@ export default function PromptInput() {
     selectedModel,
     setDesignSystem,
     setTemplatesOpen,
+    setVariantsOpen,
   } = useAppStore();
   const { generate, generateSite, isGenerating } = useGeneration();
   const { t } = useT();
@@ -231,6 +232,15 @@ export default function PromptInput() {
         >
           <Squares2X2Icon className="w-3.5 h-3.5" />
           {t('prompt.templates')}
+        </button>
+        <button
+          type="button"
+          onClick={() => setVariantsOpen(true)}
+          disabled={isGenerating}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-900 border border-line text-surface-300 hover:text-surface-100 hover:border-line-strong transition-colors focus-ring disabled:opacity-40"
+        >
+          <SparklesIcon className="w-3.5 h-3.5" />
+          {t('prompt.variants')}
         </button>
         <button
           type="button"

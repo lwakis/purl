@@ -50,6 +50,28 @@ _POSTPROCESS = {
     'pwa',
 }
 
+# Design add-ons shape the visual result; launch add-ons prepare a page for
+# hosting, SEO and compliance. The UI groups the catalog by this field.
+_PLUGIN_GROUPS = {
+    'brand-kit': 'design',
+    'typography-pairing': 'design',
+    'palette-contrast': 'design',
+    'layout-grid': 'design',
+    'motion-presets': 'design',
+    'forms-design': 'design',
+    'a11y-pro': 'design',
+    'conversion-cta': 'design',
+    'ecommerce-kit': 'design',
+    'content-studio': 'design',
+    'seo-social': 'launch',
+    'structured-data': 'launch',
+    'local-business': 'launch',
+    'pwa': 'launch',
+    'performance': 'launch',
+    'rtl-ready': 'launch',
+    'legal-consent': 'launch',
+}
+
 
 class PluginError(Exception):
     """Domain error carrying an HTTP status for the router layer."""
@@ -476,16 +498,16 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
         'templates': _local_templates(),
     },
     {
-        'id': 'netlify-forms',
-        'name': 'Netlify Forms',
+        'id': 'forms-design',
+        'name': 'Forms & Booking',
         'version': '1.0.0',
-        'description': 'Makes forms submittable on Netlify and adds contact/booking templates.',
+        'description': 'Adds accessible contact and booking page templates.',
         'category': 'forms',
+        'group': 'design',
         'prompt': (
-            'Use semantic forms with labels, name attributes and a submit button; Netlify Forms '
-            'captures submissions on deploy.'
+            'Use semantic forms with visible labels, clear focus states, helpful validation '
+            'messages and a single obvious submit action.'
         ),
-        'postprocess': ['netlifyforms'],
         'templates': _contact_templates(),
     },
     {
@@ -650,6 +672,87 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
         ],
         'templates': _content_templates(),
     },
+    {
+        'id': 'brand-kit',
+        'name': 'Brand Kit',
+        'version': '1.0.0',
+        'description': 'Keeps colors, typography and logo consistent with the project brand kit.',
+        'category': 'brand',
+        'group': 'design',
+        'prompt': (
+            'Use the project brand kit consistently: one primary color, one accent, one neutral '
+            'scale and one display/body font pairing. Never introduce unrelated colors or fonts.'
+        ),
+    },
+    {
+        'id': 'typography-pairing',
+        'name': 'Typography Pairing',
+        'version': '1.0.0',
+        'description': 'Adds curated display/body font pairings and type-scale guidance.',
+        'category': 'typography',
+        'group': 'design',
+        'prompt': (
+            'Use a deliberate display/body font pairing with a clear type scale (1.25-1.333), '
+            'at most two families, line-height 1.5-1.7 for body and 1.05-1.2 for display.'
+        ),
+        'presets': [
+            {
+                'name': 'Editorial contrast',
+                'description': 'Serif display with a clean sans body and generous measure',
+                'swatch': ['#F7F3EA', '#1C1917', '#9A3412'],
+                'fragment': (
+                    'Pair a high-contrast serif display face with a neutral sans body face. '
+                    'Use a 1.333 type scale, tight display leading and 1.6 body leading.'
+                ),
+            },
+            {
+                'name': 'Geometric clarity',
+                'description': 'Geometric display sans with a humanist body sans',
+                'swatch': ['#F8FAFC', '#0F172A', '#2563EB'],
+                'fragment': (
+                    'Pair a geometric display sans with a humanist body sans. Use a 1.25 type '
+                    'scale, strong weight contrast and generous whitespace.'
+                ),
+            },
+        ],
+    },
+    {
+        'id': 'palette-contrast',
+        'name': 'Palette & Contrast',
+        'version': '1.0.0',
+        'description': 'Enforces a restrained palette and WCAG AA contrast.',
+        'category': 'color',
+        'group': 'design',
+        'prompt': (
+            'Use a restrained 5-7 color palette with WCAG AA contrast (4.5:1 body text, 3:1 large '
+            'text and UI). One primary, one accent, a neutral scale; avoid low-contrast gray-on-gray.'
+        ),
+    },
+    {
+        'id': 'layout-grid',
+        'name': 'Layout Grid',
+        'version': '1.0.0',
+        'description': 'Adds a consistent 12-column grid and spacing rhythm.',
+        'category': 'layout',
+        'group': 'design',
+        'prompt': (
+            'Use a consistent 12-column grid, an 8px spacing rhythm, a 1200-1280px content '
+            'width and generous section padding. Align every section to the same grid.'
+        ),
+    },
+    {
+        'id': 'motion-presets',
+        'name': 'Motion Presets',
+        'version': '1.0.0',
+        'description': 'Adds restrained entrance and hover motion with reduced-motion support.',
+        'category': 'motion',
+        'group': 'design',
+        'prompt': (
+            'Add restrained motion: 150-300ms ease-out transitions for hover/focus, one subtle '
+            'entrance animation per section, and @media (prefers-reduced-motion: reduce) '
+            'disabling non-essential motion.'
+        ),
+    },
 ]
 
 _BUILTIN_BY_ID = {item['id']: item for item in BUILTIN_PLUGINS}
@@ -694,6 +797,10 @@ def _row_to_dict(row: Plugin) -> dict:
         'enabled': bool(row.enabled),
         'builtin': bool(row.builtin),
         'category': str(manifest.get('category') or ('builtin' if row.builtin else 'custom')),
+        'group': str(
+            manifest.get('group')
+            or _PLUGIN_GROUPS.get(row.slug, 'design' if row.builtin else 'custom')
+        ),
         'created_at': row.created_at,
     }
 
@@ -752,6 +859,7 @@ def _validate_manifest(raw: dict) -> dict:
         'version': str(raw.get('version') or '1.0.0')[:40],
         'description': str(raw.get('description') or '')[:500],
         'category': str(raw.get('category') or 'custom')[:40],
+        'group': str(raw.get('group') or 'custom')[:20],
         'prompt': prompt,
         'head': head,
         'body': body,
@@ -825,6 +933,12 @@ async def seed_builtin_plugins() -> None:
                     row.version = manifest['version']
                     row.description = manifest['description']
                     row.manifest = json.dumps(manifest, ensure_ascii=False)
+                    changed = True
+            builtin_ids = {item['id'] for item in BUILTIN_PLUGINS}
+            for row in rows:
+                if row.builtin and row.slug not in builtin_ids:
+                    await _delete_assets(row)
+                    await session.delete(row)
                     changed = True
             if changed:
                 await session.commit()

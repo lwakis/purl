@@ -23,6 +23,7 @@ from app.database import get_db, init_db
 # ── Routers ──────────────────────────────────────────────────────────────────
 from app.routers import (
     deploy,
+    design_platform,
     design_system,
     domains,
     enhance,
@@ -179,6 +180,7 @@ app.include_router(export.router)
 app.include_router(generate.router)
 app.include_router(projects.router)
 app.include_router(design_system.router)
+app.include_router(design_platform.router)
 app.include_router(templates.router)
 app.include_router(share.router)
 app.include_router(share.public_router)

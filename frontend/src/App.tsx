@@ -23,6 +23,8 @@ import ShareDialog from './components/ShareDialog';
 import DeployDialog from './components/DeployDialog';
 import SiteStructurePanel from './components/SiteStructurePanel';
 import PluginsDialog from './components/PluginsDialog';
+import VariantsDialog from './components/VariantsDialog';
+import AssetLibrary from './components/AssetLibrary';
 import OnboardingCard from './components/OnboardingCard';
 import { useAutosave } from './hooks/useAutosave';
 import { useDeepLinks } from './hooks/useDeepLinks';
@@ -312,6 +314,8 @@ export default function App() {
       <DeployDialog />
       <SiteStructurePanel />
       <PluginsDialog />
+      <VariantsDialog />
+      <AssetLibrary />
     </div>
   );
 }

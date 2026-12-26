@@ -382,6 +382,38 @@ def patch_element(html: str, selector: str, changes: dict) -> str:
             element['style'] = _format_style(merged)
         else:
             element.attrs.pop('style', None)
+    responsive = changes.get('responsive')
+    if isinstance(responsive, dict):
+        breakpoints = {
+            'mobile': 'max-width: 640px',
+            'tablet': 'max-width: 1024px',
+            'desktop': 'min-width: 1025px',
+        }
+        rules: list[str] = []
+        for name, declarations in responsive.items():
+            query = breakpoints.get(str(name))
+            if not query or not isinstance(declarations, dict):
+                continue
+            body = _format_style(
+                {
+                    str(key).lower(): str(value).strip()
+                    for key, value in declarations.items()
+                    if value is not None and str(value).strip()
+                }
+            )
+            if body:
+                rules.append(f'@media ({query}) {{ {selector} {{ {body} }} }}')
+        if rules:
+            for existing in soup.find_all('style', attrs={'data-purl-responsive': selector}):
+                existing.decompose()
+            style_tag = soup.new_tag('style')
+            style_tag['data-purl-responsive'] = selector
+            style_tag.string = '\n'.join(rules)
+            head = soup.head
+            if head is None:
+                head = soup.new_tag('head')
+                soup.insert(0, head)
+            head.append(style_tag)
     return str(soup)
 
 

@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Design variants: `POST /api/variants` generates 2–4 distinct directions from one brief (mock mode rotates handcrafted presets, real providers get an explicit variant directive) and the Variants dialog lets you preview and apply one.
+- Design review comments: project/page-scoped pins on the preview with author, open/resolved status and CRUD endpoints (`/api/projects/{id}/comments`).
+- Project asset library: upload images, list/delete assets and replace the selected image in the preview (`/api/projects/{id}/assets`).
+- Design handoff export: `GET /api/projects/{id}/design-system/export?format=handoff` returns a zip with `HANDOFF.md`, `DESIGN.md`, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets.
+- Design-system contrast checker and curated font pairings in the design-system panel.
+- Responsive element overrides: the inspector can patch mobile/tablet/desktop styles via `responsive` media-query rules.
+- Visual diff mode in the version comparison modal (opacity slider over two sandboxed previews).
+- Design/Launch plugin groups plus new design add-ons: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
+- Publish menu in the topbar grouping Share, Deploy and Site structure; QA panel filter for Design vs Technical checks.
+- Configurable Playwright ports (`PURL_E2E_BACKEND_PORT`, `PURL_E2E_FRONTEND_PORT`) and e2e coverage for variants, review comments and the asset library.
 - Deterministic offline design critique in QA (`design_critique_service.py`): hierarchy, typography, palette, layout, responsive rules, CTA and polish checks produce a score, verdict, strengths, concrete issues and suggested fixes in `report.design`, `checks.design`, the QA prompt block and the QA panel — no extra LLM call required.
 - Playwright visual regression for all six shell themes (`frontend/e2e/themes.spec.ts` + snapshots) and an end-to-end plugins flow covering theme switching, connecting the SEO plugin and applying it to the project (`frontend/e2e/plugins.spec.ts`).
 - Self-hosted fonts via Fontsource (`@fontsource-variable/inter-tight`, `@fontsource/jetbrains-mono`), removing the runtime Google Fonts dependency and making visual tests deterministic offline.
@@ -43,6 +53,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Figma plugin (`figma-plugin/`) that syncs Purl design-system tokens into Figma Variables and Paint Styles.
 - First-run onboarding card and a responsive mobile topbar.
 - Mock mode now follows the resolved design-system tokens, emits `data-purl-section` markers and aligns preset font tokens with the handcrafted preset pages.
+
+### Changed
+
+- Built-in plugins are grouped into Design add-ons and Launch add-ons; the catalog now includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
+- The topbar exposes Share, Deploy and Site structure through a single Publish menu instead of separate buttons.
+- The QA panel can filter between Design and Technical checks while keeping all sections visible by default.
+
+### Removed
+
+- Netlify Forms is no longer a built-in plugin; it remains available as a custom manifest using the `netlifyforms` postprocess.
 
 ### Fixed
 

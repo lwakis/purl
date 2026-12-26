@@ -1,0 +1,193 @@
+"""Tests for design-platform features: variants, review comments, assets, handoff and responsive patches."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+from app.services.section_service import patch_element
+
+
+def test_variants_endpoint_returns_distinct_directions(client):
+    resp = client.post(
+        '/api/variants',
+        json={
+            'prompt': 'Landing page for a coffee roastery',
+            'count': 3,
+            'session_id': 'variant-test',
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    variants = resp.json()['variants']
+    assert len(variants) == 3
+    assert [item['id'] for item in variants] == ['variant-1', 'variant-2', 'variant-3']
+    htmls = [item['html'] for item in variants]
+    assert all(html.startswith('<!DOCTYPE html>') for html in htmls)
+    assert len(set(htmls)) == 3
+    assert all(item['design'] for item in variants)
+    assert all(item['qa']['score'] > 0 for item in variants)
+
+
+def test_review_comments_crud(client, create_project):
+    project = create_project()
+    project_id = project['id']
+
+    created = client.post(
+        f'/api/projects/{project_id}/comments',
+        json={
+            'page_slug': 'home',
+            'x': 42.5,
+            'y': 18.0,
+            'selector': 'h1',
+            'text': 'Make the headline shorter',
+            'author': 'Client',
+        },
+    )
+    assert created.status_code == 201, created.text
+    comment = created.json()
+    assert comment['status'] == 'open'
+    assert comment['text'] == 'Make the headline shorter'
+
+    listed = client.get(f'/api/projects/{project_id}/comments?page_slug=home')
+    assert listed.status_code == 200
+    assert [item['id'] for item in listed.json()['comments']] == [comment['id']]
+
+    resolved = client.put(
+        f'/api/projects/{project_id}/comments/{comment["id"]}',
+        json={'status': 'resolved', 'text': 'Done'},
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()['status'] == 'resolved'
+    assert resolved.json()['text'] == 'Done'
+
+    deleted = client.delete(f'/api/projects/{project_id}/comments/{comment["id"]}')
+    assert deleted.status_code == 204
+    assert client.get(f'/api/projects/{project_id}/comments').json()['comments'] == []
+
+
+def test_asset_library_crud(client, create_project):
+    project = create_project()
+    project_id = project['id']
+    data_url = 'data:image/png;base64,iVBORw0KGgo='
+
+    created = client.post(
+        f'/api/projects/{project_id}/assets',
+        json={
+            'name': 'logo.png',
+            'mime': 'image/png',
+            'data_url': data_url,
+            'width': 64,
+            'height': 64,
+        },
+    )
+    assert created.status_code == 201, created.text
+    asset = created.json()
+    assert asset['name'] == 'logo.png'
+    assert asset['data_url'] == data_url
+
+    listed = client.get(f'/api/projects/{project_id}/assets')
+    assert listed.status_code == 200
+    assert [item['id'] for item in listed.json()['assets']] == [asset['id']]
+
+    deleted = client.delete(f'/api/projects/{project_id}/assets/{asset["id"]}')
+    assert deleted.status_code == 204
+    assert client.get(f'/api/projects/{project_id}/assets').json()['assets'] == []
+
+    invalid = client.post(
+        f'/api/projects/{project_id}/assets',
+        json={'name': 'bad.txt', 'mime': 'text/plain', 'data_url': 'not-a-data-url'},
+    )
+    assert invalid.status_code == 422
+
+
+def test_handoff_export_contains_design_spec_pages_comments_and_assets(client, create_project):
+    project = create_project(
+        name='Coffee brand',
+        current_code='<!DOCTYPE html><html><body><section data-purl-section="hero"><h1>Coffee</h1></section></body></html>',
+        design_system={
+            'name': 'Coffee',
+            'tokens': {'colors': {'primary': '#B4532A', 'background': '#FBF6EF'}},
+        },
+    )
+    project_id = project['id']
+    client.post(
+        f'/api/projects/{project_id}/comments',
+        json={'page_slug': 'home', 'x': 10, 'y': 20, 'text': 'Tighten hero spacing'},
+    )
+    client.post(
+        f'/api/projects/{project_id}/assets',
+        json={
+            'name': 'bean.png',
+            'mime': 'image/png',
+            'data_url': 'data:image/png;base64,AAAA',
+            'width': 32,
+            'height': 32,
+        },
+    )
+
+    resp = client.get(f'/api/projects/{project_id}/design-system/export?format=handoff')
+    assert resp.status_code == 200, resp.text
+    assert resp.headers['content-type'] == 'application/zip'
+    with zipfile.ZipFile(io.BytesIO(resp.content)) as archive:
+        names = set(archive.namelist())
+        assert {
+            'README.md',
+            'HANDOFF.md',
+            'DESIGN.md',
+            'tokens.json',
+            'tailwind.config.js',
+            'figma-variables.json',
+            'shadcn-theme.css',
+            'comments.json',
+            'assets.json',
+            'pages/home.html',
+        } <= names
+        handoff = archive.read('HANDOFF.md').decode()
+        assert 'Coffee brand' in handoff
+        assert 'Tighten hero spacing' in handoff
+        assert 'bean.png' in handoff
+        assert 'hero' in handoff
+        comments = json.loads(archive.read('comments.json'))
+        assert comments[0]['text'] == 'Tighten hero spacing'
+        assets = json.loads(archive.read('assets.json'))
+        assert assets[0]['name'] == 'bean.png'
+
+
+def test_patch_element_supports_responsive_overrides():
+    html = '<!DOCTYPE html><html><head></head><body><h1 class="title">Hi</h1></body></html>'
+    patched = patch_element(
+        html,
+        'h1.title',
+        {'responsive': {'mobile': {'font-size': '1.5rem'}, 'tablet': {'padding': '8px'}}},
+    )
+    assert '@media (max-width: 640px)' in patched
+    assert 'h1.title { font-size: 1.5rem }' in patched
+    assert '@media (max-width: 1024px)' in patched
+    assert 'data-purl-responsive="h1.title"' in patched
+
+    again = patch_element(
+        patched,
+        'h1.title',
+        {'responsive': {'mobile': {'font-size': '1.25rem'}}},
+    )
+    assert again.count('data-purl-responsive="h1.title"') == 1
+    assert 'font-size: 1.25rem' in again
+    assert 'font-size: 1.5rem' not in again
+
+
+def test_project_tags_and_favorite_round_trip(client, create_project):
+    project = create_project()
+    project_id = project['id']
+    updated = client.put(
+        f'/api/projects/{project_id}',
+        json={'tags': ['brand', 'landing'], 'favorite': True},
+    )
+    assert updated.status_code == 200
+    body = updated.json()
+    assert body['tags'] == ['brand', 'landing']
+    assert body['favorite'] is True
+
+    fetched = client.get(f'/api/projects/{project_id}').json()
+    assert fetched['tags'] == ['brand', 'landing']
+    assert fetched['favorite'] is True

@@ -366,6 +366,7 @@ async def generate_structured(
     use_vision: bool | None = None,
     skip_status: bool = False,
     plugins: Sequence[dict] = (),
+    variant: int = 0,
 ) -> AsyncGenerator[str]:
     """Structured fresh generation with spec, tokens, QA and optional repair."""
     provider = resolve_provider(model)
@@ -419,6 +420,7 @@ async def generate_structured(
             user_extra=user_extra,
             plan_text=plan_text if (plan and provider.ready) else '',
             plugins=plugins,
+            variant=variant,
         )
     ):
         if complete is not None:

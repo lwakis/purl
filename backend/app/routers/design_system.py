@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import io
 import json
+import zipfile
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import ProjectPage, get_db
+from app.database import Asset, ProjectPage, ReviewComment, get_db
 from app.models import DesignSystemExtractRequest, DesignSystemUpdate
 from app.routers.projects import _dumps, _get_project_or_404, _loads, _page_to_dict
 from app.services.design_system_service import (
@@ -22,6 +24,7 @@ from app.services.design_system_service import (
     shadcn_css,
     tailwind_config,
 )
+from app.services.section_service import split_sections
 
 router = APIRouter(prefix='/api/projects', tags=['design-system'])
 
@@ -115,19 +118,208 @@ async def extract_project_design_system(
     return {'design_system': design_system, 'meta': meta}
 
 
+def _handoff_markdown(
+    project,
+    design_system: dict,
+    pages: list[ProjectPage],
+    comments: list[ReviewComment],
+    assets: list[Asset],
+) -> str:
+    tokens = design_system.get('tokens') or {}
+    colors = tokens.get('colors') or {}
+    fonts = tokens.get('fonts') or {}
+    lines = [
+        f'# {project.name} — Design Handoff',
+        '',
+        f'- Prompt: {project.prompt or "—"}',
+        f'- Preset: {project.preset or "auto"}',
+        f'- Design system: {design_system.get("name") or "Brand"}',
+        '',
+        '## Colors',
+        '',
+        '| Token | Value |',
+        '|---|---|',
+    ]
+    for key, value in colors.items():
+        lines.append(f'| {key} | {value} |')
+    lines += [
+        '',
+        '## Typography',
+        '',
+        f'- Display: {fonts.get("display") or "—"}',
+        f'- Body: {fonts.get("body") or "—"}',
+        '',
+        '## Spacing',
+        '',
+        ', '.join(str(item) for item in (tokens.get('spacing') or [])) or '—',
+        '',
+        '## Radii',
+        '',
+        ', '.join(str(item) for item in (tokens.get('radii') or [])) or '—',
+        '',
+        '## Components',
+        '',
+        '\n'.join(f'- {item}' for item in (design_system.get('components') or [])) or '—',
+        '',
+        '## Pages',
+        '',
+    ]
+    for page in pages:
+        sections = split_sections(page.html or '')
+        lines.append(f'### {page.title} (`/{page.slug}`)')
+        if sections:
+            for section in sections:
+                lines.append(f'- `{section["id"]}` — {section["title"]}')
+        else:
+            lines.append('- (no sections)')
+        lines.append('')
+    if comments:
+        lines += ['## Review comments', '']
+        for comment in comments:
+            lines.append(
+                f'- [{comment.status}] ({comment.x:.0f}%, {comment.y:.0f}%) '
+                f'{comment.author}: {comment.text}'
+            )
+        lines.append('')
+    if assets:
+        lines += ['## Assets', '']
+        for asset in assets:
+            size = f' ({asset.width}×{asset.height})' if asset.width and asset.height else ''
+            lines.append(f'- {asset.name}{size} — {asset.mime}')
+        lines.append('')
+    if design_system.get('notes'):
+        lines += ['## Notes', '', str(design_system['notes']), '']
+    return '\n'.join(lines).strip() + '\n'
+
+
+def _handoff_zip(
+    project,
+    design_system: dict,
+    pages: list[ProjectPage],
+    comments: list[ReviewComment],
+    assets: list[Asset],
+) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            'README.md',
+            '# Purl design handoff\n\nOpen HANDOFF.md for the design spec, DESIGN.md for the token system, and pages/ for the HTML pages.\n',
+        )
+        archive.writestr(
+            'HANDOFF.md', _handoff_markdown(project, design_system, pages, comments, assets)
+        )
+        archive.writestr('DESIGN.md', design_system_markdown(design_system))
+        archive.writestr(
+            'tokens.json', json.dumps(design_system['tokens'], indent=2, ensure_ascii=False)
+        )
+        archive.writestr('tailwind.config.js', tailwind_config(design_system))
+        archive.writestr(
+            'figma-variables.json',
+            json.dumps(figma_variables(design_system), indent=2, ensure_ascii=False),
+        )
+        archive.writestr('shadcn-theme.css', shadcn_css(design_system))
+        for page in pages:
+            archive.writestr(f'pages/{page.slug}.html', page.html or '')
+        archive.writestr(
+            'comments.json',
+            json.dumps(
+                [
+                    {
+                        'page_slug': item.page_slug,
+                        'x': item.x,
+                        'y': item.y,
+                        'selector': item.selector,
+                        'text': item.text,
+                        'author': item.author,
+                        'status': item.status,
+                    }
+                    for item in comments
+                ],
+                indent=2,
+                ensure_ascii=False,
+            ),
+        )
+        archive.writestr(
+            'assets.json',
+            json.dumps(
+                [
+                    {
+                        'name': item.name,
+                        'mime': item.mime,
+                        'width': item.width,
+                        'height': item.height,
+                        'data_url': item.data_url,
+                    }
+                    for item in assets
+                ],
+                indent=2,
+                ensure_ascii=False,
+            ),
+        )
+    return buffer.getvalue()
+
+
 @router.get('/{project_id}/design-system/export')
 async def export_design_system(
     project_id: int,
     format: str = Query('design-md'),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
-    """Export the design system as DESIGN.md, tokens, Tailwind, Figma or shadcn."""
+    """Export the design system as DESIGN.md, tokens, Tailwind, Figma, shadcn or a handoff zip."""
     project = await _get_project_or_404(db, project_id)
     design_system = _loads(project.design_system)
     if not design_system:
         raise HTTPException(status_code=404, detail='Project has no design system')
     design_system = normalize_design_system(design_system, preset_id=project.preset)
     key = format.lower()
+    if key in ('handoff', 'handoff-zip', 'design-handoff'):
+        pages = (
+            (
+                await db.execute(
+                    select(ProjectPage)
+                    .where(ProjectPage.project_id == project_id)
+                    .order_by(ProjectPage.order.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not pages and project.current_code:
+            pages = [
+                ProjectPage(
+                    project_id=project_id,
+                    slug='home',
+                    title=project.name or 'Home',
+                    html=project.current_code,
+                    order=0,
+                    is_home=True,
+                )
+            ]
+        comments = (
+            (
+                await db.execute(
+                    select(ReviewComment)
+                    .where(ReviewComment.project_id == project_id)
+                    .order_by(ReviewComment.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assets = (
+            (
+                await db.execute(
+                    select(Asset).where(Asset.project_id == project_id).order_by(Asset.id.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return Response(
+            content=_handoff_zip(project, design_system, list(pages), list(comments), list(assets)),
+            media_type='application/zip',
+            headers={'Content-Disposition': 'attachment; filename="purl-handoff.zip"'},
+        )
     if key in ('design-md', 'md', 'design_md'):
         return Response(
             content=design_system_markdown(design_system),

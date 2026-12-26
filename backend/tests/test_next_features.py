@@ -227,7 +227,7 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
         'seo-social',
         'structured-data',
         'local-business',
-        'netlify-forms',
+        'forms-design',
         'pwa',
         'a11y-pro',
         'performance',
@@ -236,8 +236,17 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
         'conversion-cta',
         'ecommerce-kit',
         'content-studio',
+        'brand-kit',
+        'typography-pairing',
+        'palette-contrast',
+        'layout-grid',
+        'motion-presets',
     } <= ids
+    assert 'netlify-forms' not in ids
     assert all(item['builtin'] for item in catalog)
+    by_slug = {item['slug']: item for item in catalog}
+    assert by_slug['brand-kit']['group'] == 'design'
+    assert by_slug['seo-social']['group'] == 'launch'
 
     try:
         enabled = client.post('/api/plugins/seo-social/enable')
@@ -415,18 +424,30 @@ def test_local_business_plugin_adds_schema_and_templates(client):
         _disable_all_plugins(client)
 
 
-def test_netlify_forms_plugin_adds_form_attributes(client):
+def test_forms_design_plugin_and_custom_netlify_postprocess(client):
     _disable_all_plugins(client)
     try:
-        enabled = client.post('/api/plugins/netlify-forms/enable')
+        enabled = client.post('/api/plugins/forms-design/enable')
         assert enabled.status_code == 200
         assert len(enabled.json()['template_slugs']) == 2
         templates = client.get('/api/templates').json()['templates']
         assert any(item['name'] == 'Contact page' for item in templates)
         assert any(item['name'] == 'Booking request' for item in templates)
 
-        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'netlify-forms')
-        plugins = [{'slug': 'netlify-forms', 'name': 'Netlify Forms', 'manifest': manifest}]
+        custom = {
+            'id': 'custom-netlify-forms',
+            'name': 'Custom Netlify Forms',
+            'version': '1.0.0',
+            'description': 'Hosting-specific form postprocess installed as a custom plugin.',
+            'prompt': 'Use semantic forms with labels and name attributes.',
+            'postprocess': ['netlifyforms'],
+        }
+        installed = client.post('/api/plugins/install', json={'manifest': custom})
+        assert installed.status_code == 201
+        manifest = installed.json()['manifest']
+        plugins = [
+            {'slug': 'custom-netlify-forms', 'name': 'Custom Netlify Forms', 'manifest': manifest}
+        ]
         html = (
             '<!DOCTYPE html><html lang="en"><head><title>Contact</title></head><body>'
             '<form id="contact"><label for="email">Email</label>'
@@ -440,6 +461,7 @@ def test_netlify_forms_plugin_adds_form_attributes(client):
         assert 'netlify-honeypot="bot-field"' in out
         assert 'name="bot-field"' in out
         assert apply_plugins_to_html(out, plugins, prompt='Contact page') == out
+        assert client.delete('/api/plugins/custom-netlify-forms').status_code == 204
     finally:
         _disable_all_plugins(client)
 

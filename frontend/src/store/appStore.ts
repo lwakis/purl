@@ -17,6 +17,7 @@ import type {
   SitePlan,
   CustomPreset,
   ThemeId,
+  ReviewComment,
 } from '../types';
 
 interface AppState {
@@ -61,6 +62,10 @@ interface AppState {
   designSystemOpen: boolean;
   qaPanelOpen: boolean;
   pluginsOpen: boolean;
+  variantsOpen: boolean;
+  assetsOpen: boolean;
+  reviewMode: boolean;
+  reviewComments: ReviewComment[];
   editMode: boolean;
   codeDirty: boolean;
   codeHistory: string[];
@@ -121,6 +126,10 @@ interface AppState {
   setDesignSystemOpen: (open: boolean) => void;
   setQaPanelOpen: (open: boolean) => void;
   setPluginsOpen: (open: boolean) => void;
+  setVariantsOpen: (open: boolean) => void;
+  setAssetsOpen: (open: boolean) => void;
+  setReviewMode: (on: boolean) => void;
+  setReviewComments: (comments: ReviewComment[]) => void;
   setEditMode: (on: boolean) => void;
   setCodeDirty: (dirty: boolean) => void;
   setCustomPresets: (presets: CustomPreset[]) => void;
@@ -178,6 +187,10 @@ const initialState = {
   designSystemOpen: false,
   qaPanelOpen: false,
   pluginsOpen: false,
+  variantsOpen: false,
+  assetsOpen: false,
+  reviewMode: false,
+  reviewComments: [] as ReviewComment[],
   editMode: false,
   codeDirty: false,
   codeHistory: [] as string[],
@@ -352,6 +365,10 @@ export const useAppStore = create<AppState>()(
       setDesignSystemOpen: (designSystemOpen) => set({ designSystemOpen }),
       setQaPanelOpen: (qaPanelOpen) => set({ qaPanelOpen }),
       setPluginsOpen: (pluginsOpen) => set({ pluginsOpen }),
+      setVariantsOpen: (variantsOpen) => set({ variantsOpen }),
+      setAssetsOpen: (assetsOpen) => set({ assetsOpen }),
+      setReviewMode: (reviewMode) => set({ reviewMode }),
+      setReviewComments: (reviewComments) => set({ reviewComments }),
       setEditMode: (editMode) => set({ editMode }),
       setCodeDirty: (codeDirty) => set({ codeDirty }),
       setCustomPresets: (customPresets) => set({ customPresets }),

@@ -59,6 +59,7 @@ export default function QaPanel() {
   const [savingGate, setSavingGate] = useState(false);
   const [baselineBusy, setBaselineBusy] = useState(false);
   const [visualImages, setVisualImages] = useState<Record<string, QaVisualImages>>({});
+  const [sectionFilter, setSectionFilter] = useState<'all' | 'design' | 'technical'>('all');
 
   useEffect(() => {
     if (!qaPanelOpen || !currentProject || typeof getQualityGate !== 'function') return;
@@ -338,7 +339,35 @@ export default function QaPanel() {
           )}
         </div>
 
-        {qaReport && browserChecks.available !== undefined && (
+        <div
+          role="group"
+          aria-label={t('qa.filterAria')}
+          className="flex items-center gap-0.5 bg-surface-800 border border-line rounded-lg p-0.5 mb-4 w-fit"
+        >
+          {(
+            [
+              ['all', 'qa.filterAll'],
+              ['design', 'qa.filterDesign'],
+              ['technical', 'qa.filterTechnical'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setSectionFilter(value)}
+              aria-pressed={sectionFilter === value}
+              className={`px-2.5 py-1 rounded-md text-[11px] transition-colors focus-ring ${
+                sectionFilter === value
+                  ? 'bg-primary-600/15 text-primary-300'
+                  : 'text-surface-400 hover:text-surface-200'
+              }`}
+            >
+              {t(label)}
+            </button>
+          ))}
+        </div>
+
+        {sectionFilter !== 'design' && qaReport && browserChecks.available !== undefined && (
           <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="exposure-label text-surface-500">{t('qa.browserTitle')}</p>
@@ -381,7 +410,7 @@ export default function QaPanel() {
           </div>
         )}
 
-        {design && (
+        {sectionFilter !== 'technical' && design && (
           <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="exposure-label text-surface-500">{t('qa.designTitle')}</p>
@@ -450,7 +479,7 @@ export default function QaPanel() {
           </div>
         )}
 
-        {currentProject && (
+        {sectionFilter !== 'design' && currentProject && (
           <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="exposure-label text-surface-500">{t('qa.visualTitle')}</p>
@@ -512,7 +541,7 @@ export default function QaPanel() {
           </div>
         )}
 
-        {currentProject && (
+        {sectionFilter !== 'design' && currentProject && (
           <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="exposure-label text-surface-500">{t('qa.gateTitle')}</p>
@@ -588,7 +617,7 @@ export default function QaPanel() {
           </div>
         )}
 
-        {issues.length > 0 ? (
+        {sectionFilter !== 'design' && issues.length > 0 ? (
           <ul className="space-y-2">
             {issues.map((issue, index) => (
               <li

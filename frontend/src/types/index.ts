@@ -55,6 +55,8 @@ export interface Project {
   locked_sections?: string[];
   redirects?: SiteRedirect[];
   quality_gate?: QualityGate | null;
+  tags?: string[];
+  favorite?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -408,6 +410,7 @@ export interface PluginInfo {
   enabled: boolean;
   builtin: boolean;
   category?: string;
+  group?: string;
   created_at: string;
 }
 
@@ -421,6 +424,46 @@ export interface PluginApplyResult {
   pages: ProjectPage[];
   applied: string[];
   current_code: string | null;
+}
+
+export interface DesignVariant {
+  id: string;
+  index: number;
+  html: string;
+  qa?: QaReport | null;
+  design?: QaDesignCritique | null;
+  design_system?: DesignSystem | null;
+  spec?: PageSpec | null;
+}
+
+export interface VariantsResponse {
+  variants: DesignVariant[];
+}
+
+export interface ReviewComment {
+  id: number;
+  project_id: number;
+  page_slug: string;
+  version_id?: number | null;
+  x: number;
+  y: number;
+  selector?: string | null;
+  text: string;
+  author: string;
+  status: 'open' | 'resolved';
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Asset {
+  id: number;
+  project_id: number;
+  name: string;
+  mime: string;
+  data_url: string;
+  width?: number | null;
+  height?: number | null;
+  created_at?: string;
 }
 
 export type ThemeId = 'darkroom' | 'graphite' | 'amber' | 'midnight' | 'daylight' | 'contrast';
