@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Presentation mode: a full-screen preview that steps through page sections with arrow keys/Space, shows the slide counter and closes with Esc; opened from the preview toolbar.
 - Moodboard palette extraction: the Moodboard tab can derive a palette from reference images and apply it to the project brand kit and design-system tokens.
 - Review comment severity and category: comments carry `severity` (`low`/`medium`/`high`) and `category` (`general`/`copy`/`visual`/`layout`/`accessibility`/`content`), editable in the review overlay, included in “Fix open” prompts and handoff exports, and prefilled when pinning QA issues.
 - Custom section library: save any section from the current page into a project-scoped library (`/api/projects/{id}/sections`), list it alongside built-in templates and insert or delete it from the Section library dialog.

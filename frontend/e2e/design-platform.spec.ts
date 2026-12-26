@@ -89,6 +89,29 @@ test('exports a multi-page PDF deck', async ({ page }) => {
   expect(download.suggestedFilename()).toBe('presentation-deck.pdf');
 });
 
+test('presentation mode steps through sections', async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+  await page.goto('/');
+  await page.getByTestId('prompt-input').fill('Лендинг для HR-SaaS');
+  const projectCreated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/projects') && response.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  await page.getByTestId('generate-button').click();
+  await projectCreated;
+  await expect(page.getByTestId('preview-iframe')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Режим презентации' }).click();
+  const dialog = page.getByTestId('presentation-mode');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(/^1 \/ \d+$/)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByText(/^2 \/ \d+$/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('accessibility overlay highlights issues in the preview', async ({ page }) => {
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   await page.goto('/');

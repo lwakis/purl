@@ -5,6 +5,7 @@ import {
   PencilSquareIcon,
   DocumentTextIcon,
   ArrowDownTrayIcon,
+  PlayIcon,
   ShieldCheckIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -17,6 +18,7 @@ import ErrorAlert from './ErrorAlert';
 import ElementInspector from './ElementInspector';
 import VisualEditorPanel from './VisualEditorPanel';
 import ReviewOverlay from './ReviewOverlay';
+import PresentationMode from './PresentationMode';
 import {
   exportPresentation,
   exportPresentationDeck,
@@ -521,6 +523,7 @@ export default function PreviewPanel() {
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
   const [presentationBusy, setPresentationBusy] = useState<'png' | 'pdf' | 'deck' | null>(null);
   const [a11yOverlay, setA11yOverlay] = useState(false);
+  const [presentationOpen, setPresentationOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const persistVisualCode = useCallback(
@@ -877,6 +880,15 @@ export default function PreviewPanel() {
               <ArrowDownTrayIcon className="w-3.5 h-3.5" />
               {t('preview.deck')}
             </button>
+            <button
+              type="button"
+              onClick={() => setPresentationOpen(true)}
+              title={t('preview.present')}
+              aria-label={t('preview.present')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong focus-ring"
+            >
+              <PlayIcon className="w-3.5 h-3.5" />
+            </button>
           </div>
           {editMode && (
             <span className="text-[11px] text-surface-500 truncate">{t('visual.hint')}</span>
@@ -1021,6 +1033,13 @@ export default function PreviewPanel() {
           </div>
         )}
       </div>
+      {presentationOpen && displayCode && (
+        <PresentationMode
+          code={displayCode}
+          title={currentProject?.name || t('preview.iframeTitle')}
+          onClose={() => setPresentationOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -148,9 +148,18 @@ export const en: RuDictionary = {
     exportPdf: 'Export PDF',
     exportDeck: 'Export multi-page PDF deck',
     deck: 'Deck',
+    present: 'Presentation mode',
     exported: 'Presentation exported',
     deckExported: 'PDF deck exported',
     exportFailed: 'Could not export the presentation',
+  },
+  presentation: {
+    title: 'Presentation mode',
+    iframeTitle: 'Presentation preview',
+    prev: 'Previous slide',
+    next: 'Next slide',
+    close: 'Close presentation',
+    hint: 'Use ← → or Space to move between sections, Esc to close',
   },
   prompt: {
     title: 'What do you want to build?',

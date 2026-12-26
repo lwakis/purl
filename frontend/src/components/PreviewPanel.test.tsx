@@ -284,6 +284,22 @@ describe('PreviewPanel', () => {
     expect(srcDoc).toContain('unhandledrejection');
   });
 
+  it('opens presentation mode and steps through sections with the keyboard', async () => {
+    useAppStore.setState({
+      currentCode:
+        '<html><body><section data-purl-section="hero"><h1>Hero</h1></section><section data-purl-section="pricing"><h2>Pricing</h2></section></body></html>',
+    });
+    const user = userEvent.setup();
+    render(<PreviewPanel />);
+    await user.click(screen.getByRole('button', { name: 'Режим презентации' }));
+    expect(screen.getByTestId('presentation-mode')).toBeInTheDocument();
+    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Следующий слайд' }));
+    expect(screen.getByText('2 / 2')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('presentation-mode')).not.toBeInTheDocument();
+  });
+
   it('exports a multi-page PDF deck with the current page code', async () => {
     vi.mocked(exportPresentationDeck).mockResolvedValue(new Blob(['pdf']));
     const createObjectURL = vi.fn(() => 'blob:deck');
