@@ -79,12 +79,16 @@ def test_asset_library_crud(client, create_project):
             'data_url': data_url,
             'width': 64,
             'height': 64,
+            'note': 'Warm editorial reference',
+            'kind': 'reference',
         },
     )
     assert created.status_code == 201, created.text
     asset = created.json()
     assert asset['name'] == 'logo.png'
     assert asset['data_url'] == data_url
+    assert asset['note'] == 'Warm editorial reference'
+    assert asset['kind'] == 'reference'
 
     listed = client.get(f'/api/projects/{project_id}/assets')
     assert listed.status_code == 200

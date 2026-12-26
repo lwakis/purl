@@ -185,7 +185,9 @@ def _handoff_markdown(
         lines += ['## Assets', '']
         for asset in assets:
             size = f' ({asset.width}×{asset.height})' if asset.width and asset.height else ''
-            lines.append(f'- {asset.name}{size} — {asset.mime}')
+            kind = ' [reference]' if (asset.kind or 'asset') == 'reference' else ''
+            note = f' — {asset.note}' if asset.note else ''
+            lines.append(f'- {asset.name}{size} — {asset.mime}{kind}{note}')
         lines.append('')
     if design_system.get('notes'):
         lines += ['## Notes', '', str(design_system['notes']), '']
@@ -248,6 +250,8 @@ def _handoff_zip(
                         'mime': item.mime,
                         'width': item.width,
                         'height': item.height,
+                        'note': item.note,
+                        'kind': item.kind or 'asset',
                         'data_url': item.data_url,
                     }
                     for item in assets

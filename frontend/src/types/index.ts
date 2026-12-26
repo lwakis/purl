@@ -464,6 +464,8 @@ export interface Asset {
   data_url: string;
   width?: number | null;
   height?: number | null;
+  note?: string | null;
+  kind?: 'asset' | 'reference';
   created_at?: string;
 }
 

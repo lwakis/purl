@@ -83,6 +83,8 @@ def _asset_to_dict(asset: Asset) -> dict:
         'data_url': asset.data_url,
         'width': asset.width,
         'height': asset.height,
+        'note': asset.note,
+        'kind': asset.kind or 'asset',
         'created_at': asset.created_at,
     }
 
@@ -282,6 +284,8 @@ async def create_asset(
         data_url=req.data_url,
         width=req.width,
         height=req.height,
+        note=(req.note or '').strip() or None,
+        kind=req.kind,
     )
     db.add(asset)
     await db.flush()

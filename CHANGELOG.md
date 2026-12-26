@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Design variants: `POST /api/variants` generates 2–4 distinct directions from one brief (mock mode rotates handcrafted presets, real providers get an explicit variant directive) and the Variants dialog lets you preview and apply one.
 - Design review comments: project/page-scoped pins on the preview with author, open/resolved status and CRUD endpoints (`/api/projects/{id}/comments`). Share links can be opened with `?review=1` to inject a lightweight public comment widget backed by `/api/share/{token}/comments`, and the share dialog copies a review link in one click.
-- Project asset library: upload images, list/delete assets and replace the selected image in the preview (`/api/projects/{id}/assets`).
+- Project asset library: upload images, list/delete assets and replace the selected image in the preview (`/api/projects/{id}/assets`), plus a Moodboard tab for reference images with notes (`kind=reference`, included in handoff exports).
 - Design handoff export: `GET /api/projects/{id}/design-system/export?format=handoff` returns a zip with `HANDOFF.md`, `DESIGN.md`, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets.
 - QA design-critique issues can be pinned as review comments directly from the QA panel, linking critique findings to preview pins.
 - Design-system contrast checker, curated font pairings, logo palette extraction (dominant colors mapped to background/text/primary/accent) and a component-library editor in the design-system panel.

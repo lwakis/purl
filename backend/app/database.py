@@ -95,6 +95,7 @@ def migrate_schema(sync_conn: Connection) -> None:
             'version_id': 'INTEGER',
         },
         'plugins': {'enabled': 'BOOLEAN DEFAULT 1', 'builtin': 'BOOLEAN DEFAULT 0'},
+        'assets': {'note': 'TEXT', 'kind': "VARCHAR(20) DEFAULT 'asset'"},
     }
     for table, columns in additions.items():
         if table not in tables:
@@ -369,6 +370,8 @@ class Asset(Base):
     data_url = Column(Text, nullable=False)
     width = Column(Integer, nullable=True)
     height = Column(Integer, nullable=True)
+    note = Column(Text, nullable=True)
+    kind = Column(String(20), nullable=False, default='asset')
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
     project = relationship('Project', back_populates='assets')

@@ -864,6 +864,11 @@ export const en: RuDictionary = {
     noProject: 'Create a project first',
     tooLarge: 'Image must be at most 5 MB',
     dimensions: '{width}×{height}',
+    tabAssets: 'Assets',
+    tabMoodboard: 'Moodboard',
+    moodboardHint: 'Collect reference images and notes to set the art direction.',
+    notePlaceholder: 'Reference note (optional)',
+    moodboardEmpty: 'No references yet',
   },
   onboarding: {
     eyebrow: 'First run',

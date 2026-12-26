@@ -464,6 +464,8 @@ class AssetCreate(BaseModel):
     data_url: str = Field(..., min_length=1)
     width: int | None = Field(None, ge=0, le=100000)
     height: int | None = Field(None, ge=0, le=100000)
+    note: str | None = Field(None, max_length=500)
+    kind: Literal['asset', 'reference'] = 'asset'
 
     @field_validator('data_url')
     @classmethod

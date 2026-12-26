@@ -47,6 +47,8 @@ export default function AssetLibrary() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [tab, setTab] = useState<'assets' | 'moodboard'>('assets');
+  const [noteDraft, setNoteDraft] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -91,8 +93,11 @@ export default function AssetLibrary() {
         data_url: dataUrl,
         width: dimensions?.width ?? null,
         height: dimensions?.height ?? null,
+        note: tab === 'moodboard' ? noteDraft.trim() || null : null,
+        kind: tab === 'moodboard' ? 'reference' : 'asset',
       });
       setAssets((prev) => [created, ...prev]);
+      setNoteDraft('');
       toast.success(t('assets.uploaded'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('assets.uploadFailed'));
@@ -153,6 +158,10 @@ export default function AssetLibrary() {
     }
   };
 
+  const visibleAssets = assets.filter(
+    (asset) => (asset.kind || 'asset') === (tab === 'moodboard' ? 'reference' : 'asset'),
+  );
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-surface-950/70 p-4"
@@ -183,7 +192,38 @@ export default function AssetLibrary() {
           <p className="text-sm text-surface-400">{t('assets.noProject')}</p>
         ) : (
           <>
+            <div className="flex gap-1 mb-3" role="tablist" aria-label={t('assets.title')}>
+              {(['assets', 'moodboard'] as const).map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item}
+                  onClick={() => setTab(item)}
+                  className={`px-3 py-1.5 rounded-md text-xs border transition-colors focus-ring ${
+                    tab === item
+                      ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
+                      : 'bg-surface-800 border-line text-surface-300 hover:text-surface-100'
+                  }`}
+                >
+                  {t(item === 'assets' ? 'assets.tabAssets' : 'assets.tabMoodboard')}
+                </button>
+              ))}
+            </div>
+            {tab === 'moodboard' && (
+              <p className="text-[11px] text-surface-500 mb-2">{t('assets.moodboardHint')}</p>
+            )}
             <div className="flex flex-wrap items-center gap-2 mb-4">
+              {tab === 'moodboard' && (
+                <input
+                  type="text"
+                  value={noteDraft}
+                  onChange={(event) => setNoteDraft(event.target.value)}
+                  placeholder={t('assets.notePlaceholder')}
+                  aria-label={t('assets.notePlaceholder')}
+                  className="flex-1 min-w-[12rem] rounded-md bg-surface-800 border border-line px-2.5 py-1.5 text-xs text-surface-100 placeholder:text-surface-500 focus-ring"
+                />
+              )}
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 cursor-pointer focus-ring">
                 <ArrowUpTrayIcon className="w-3.5 h-3.5" />
                 {uploading ? t('assets.uploading') : t('assets.upload')}
@@ -207,14 +247,16 @@ export default function AssetLibrary() {
                   <div key={item} className="skeleton h-36 rounded-lg" />
                 ))}
               </div>
-            ) : assets.length === 0 ? (
+            ) : visibleAssets.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 text-center border border-dashed border-line-subtle rounded-lg">
                 <PhotoIcon className="w-8 h-8 text-surface-700 mb-2" />
-                <p className="text-sm text-surface-400">{t('assets.empty')}</p>
+                <p className="text-sm text-surface-400">
+                  {t(tab === 'moodboard' ? 'assets.moodboardEmpty' : 'assets.empty')}
+                </p>
               </div>
             ) : (
               <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {assets.map((asset) => (
+                {visibleAssets.map((asset) => (
                   <li
                     key={asset.id}
                     className="rounded-lg border border-line bg-surface-800 overflow-hidden flex flex-col"
@@ -235,6 +277,7 @@ export default function AssetLibrary() {
                           ? t('assets.dimensions', { width: asset.width, height: asset.height })
                           : asset.mime}
                       </p>
+                      {asset.note && <p className="text-[11px] text-surface-400">{asset.note}</p>}
                       <div className="flex flex-wrap items-center gap-1 mt-1">
                         <button
                           type="button"

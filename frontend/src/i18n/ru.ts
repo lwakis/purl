@@ -868,6 +868,11 @@ export const ru = {
     noProject: 'Сначала создайте проект',
     tooLarge: 'Изображение должно быть не больше 5 МБ',
     dimensions: '{width}×{height}',
+    tabAssets: 'Ассеты',
+    tabMoodboard: 'Мудборд',
+    moodboardHint: 'Собирайте референсы и заметки, чтобы задать арт-направление.',
+    notePlaceholder: 'Заметка к референсу (необязательно)',
+    moodboardEmpty: 'Референсов пока нет',
   },
   onboarding: {
     eyebrow: 'Первый запуск',

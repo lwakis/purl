@@ -504,6 +504,8 @@ export async function createAsset(
     data_url: string;
     width?: number | null;
     height?: number | null;
+    note?: string | null;
+    kind?: 'asset' | 'reference';
   },
 ): Promise<Asset> {
   return request<Asset>(`/api/projects/${projectId}/assets`, {
