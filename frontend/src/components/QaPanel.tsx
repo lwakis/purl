@@ -7,10 +7,12 @@ import {
   WrenchScrewdriverIcon,
   CameraIcon,
   TrashIcon,
+  MapPinIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
   autoFixQa,
+  createComment,
   deleteQaBaselines,
   evaluateQualityGate,
   getQualityGate,
@@ -21,7 +23,13 @@ import {
 } from '../services/api';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
-import type { QaVisualEntry, QaVisualImages, QualityGate, QualityGateEvaluation } from '../types';
+import type {
+  QaDesignIssue,
+  QaVisualEntry,
+  QaVisualImages,
+  QualityGate,
+  QualityGateEvaluation,
+} from '../types';
 
 const DEFAULT_GATE: QualityGate = {
   enabled: false,
@@ -50,6 +58,9 @@ export default function QaPanel() {
     activePageSlug,
     pages,
     upsertPage,
+    reviewComments,
+    setReviewComments,
+    setReviewMode,
   } = useAppStore();
   const { iterate } = useGeneration();
   const [running, setRunning] = useState(false);
@@ -211,6 +222,26 @@ export default function QaPanel() {
     if (!issues) return;
     iterate(t('qa.fixMessage', { issues }));
     setQaPanelOpen(false);
+  };
+
+  const handlePinIssue = async (issue: QaDesignIssue) => {
+    if (!currentProject) return;
+    try {
+      const text = `[${issue.category}] ${issue.message}${issue.fix ? ` — ${issue.fix}` : ''}`;
+      const created = await createComment(currentProject.id, {
+        page_slug: activePageSlug ?? '',
+        x: 50,
+        y: 50,
+        text,
+        author: 'Design QA',
+      });
+      setReviewComments([...reviewComments, created]);
+      setReviewMode(true);
+      setQaPanelOpen(false);
+      toast.success(t('qa.pinnedComment'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('qa.pinFailed'));
+    }
   };
 
   const issues = [...(qaReport?.issues ?? [])].sort(
@@ -454,23 +485,38 @@ export default function QaPanel() {
                       key={`${issue.category}-${issue.message}-${index}`}
                       className="rounded-md bg-surface-900 border border-line px-2 py-1.5"
                     >
-                      <span
-                        className={`exposure-label mr-1 ${
-                          issue.severity === 'error'
-                            ? 'text-status-error'
-                            : issue.severity === 'warning'
-                              ? 'text-status-warning'
-                              : 'text-surface-500'
-                        }`}
-                      >
-                        {issue.severity}
-                      </span>
-                      <span className="text-surface-200">{issue.message}</span>
-                      {issue.fix && (
-                        <p className="text-[11px] text-surface-500 mt-0.5">
-                          {t('qa.designFix')}: {issue.fix}
-                        </p>
-                      )}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <span
+                            className={`exposure-label mr-1 ${
+                              issue.severity === 'error'
+                                ? 'text-status-error'
+                                : issue.severity === 'warning'
+                                  ? 'text-status-warning'
+                                  : 'text-surface-500'
+                            }`}
+                          >
+                            {issue.severity}
+                          </span>
+                          <span className="text-surface-200">{issue.message}</span>
+                          {issue.fix && (
+                            <p className="text-[11px] text-surface-500 mt-0.5">
+                              {t('qa.designFix')}: {issue.fix}
+                            </p>
+                          )}
+                        </div>
+                        {currentProject && (
+                          <button
+                            type="button"
+                            onClick={() => void handlePinIssue(issue)}
+                            aria-label={t('qa.pinIssue')}
+                            title={t('qa.pinIssue')}
+                            className="p-1 rounded text-surface-400 hover:text-primary-300 hover:bg-surface-800 focus-ring shrink-0"
+                          >
+                            <MapPinIcon className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>

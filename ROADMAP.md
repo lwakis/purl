@@ -71,7 +71,7 @@ What's in the repo right now:
 - [x] Automated design QA — static checks (a11y, responsive, SEO, structure, contrast) plus Playwright + axe-core browser QA, optional vision critique, scoring and a QA panel with "fix with AI"
 - [x] Deterministic offline design critique — hierarchy, typography, palette, layout, responsive, CTA and polish checks with score, verdict, strengths, issues and suggested fixes in the QA panel
 - [x] Design variants — generate 2–4 distinct directions from one brief, preview them side-by-side and apply the chosen one
-- [x] Design review comments — pin comments on the preview, track open/resolved status and include them in handoff exports
+- [x] Design review comments — pin comments on the preview, track open/resolved status, collect comments on public share links (`?review=1`) and include them in handoff exports
 - [x] Project asset library — upload images, reuse them and replace the selected image in the preview
 - [x] Design handoff zip — HANDOFF.md, DESIGN.md, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets
 - [x] Design-system contrast checker and curated font pairings

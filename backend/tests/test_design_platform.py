@@ -193,6 +193,43 @@ def test_patch_element_supports_hover_and_focus_states():
     assert 'background-color: #111' not in again
 
 
+def test_public_share_review_comments(client, create_project):
+    project = create_project(
+        current_code=(
+            '<!DOCTYPE html><html lang="ru"><head><title>X</title></head>'
+            '<body><h1>Hi</h1></body></html>'
+        )
+    )
+    project_id = project['id']
+    link = client.post(f'/api/projects/{project_id}/share', json={}).json()
+    token = link['token']
+
+    plain = client.get(f'/share/{token}')
+    assert plain.status_code == 200
+    assert 'purl-review' not in plain.text
+
+    reviewed = client.get(f'/share/{token}?review=true')
+    assert reviewed.status_code == 200
+    assert 'purl-review' in reviewed.text
+    assert 'Комментировать' in reviewed.text
+    assert "connect-src 'self'" in reviewed.headers['content-security-policy']
+
+    created = client.post(
+        f'/api/share/{token}/comments',
+        json={'text': 'Tighten hero', 'author': 'Client', 'x': 25, 'y': 40, 'page_slug': ''},
+    )
+    assert created.status_code == 201, created.text
+    comment = created.json()
+    assert comment['text'] == 'Tighten hero'
+    assert comment['author'] == 'Client'
+
+    listed = client.get(f'/api/share/{token}/comments')
+    assert [item['id'] for item in listed.json()['comments']] == [comment['id']]
+    workspace = client.get(f'/api/projects/{project_id}/comments')
+    assert any(item['text'] == 'Tighten hero' for item in workspace.json()['comments'])
+    assert client.post('/api/share/missing/comments', json={'text': 'x'}).status_code == 404
+
+
 def test_project_tags_and_favorite_round_trip(client, create_project):
     project = create_project()
     project_id = project['id']

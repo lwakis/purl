@@ -7,6 +7,7 @@ import {
   ArrowTopRightOnSquareIcon,
   GlobeAltIcon,
   CheckCircleIcon,
+  ChatBubbleLeftRightIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
@@ -24,6 +25,11 @@ import type { CustomDomain, ShareLink } from '../types';
 function fullUrl(link: ShareLink): string {
   if (/^https?:\/\//i.test(link.url)) return link.url;
   return `${window.location.origin}${link.path}`;
+}
+
+function reviewUrl(link: ShareLink): string {
+  const base = fullUrl(link);
+  return `${base}${base.includes('?') ? '&' : '?'}review=1`;
 }
 
 export default function ShareDialog() {
@@ -96,6 +102,15 @@ export default function ShareDialog() {
     try {
       await navigator.clipboard.writeText(fullUrl(link));
       toast.success(t('share.copied'));
+    } catch {
+      toast.error(t('share.copyFailed'));
+    }
+  };
+
+  const handleCopyReview = async (link: ShareLink) => {
+    try {
+      await navigator.clipboard.writeText(reviewUrl(link));
+      toast.success(t('share.reviewCopied'));
     } catch {
       toast.error(t('share.copyFailed'));
     }
@@ -283,6 +298,15 @@ export default function ShareDialog() {
                       className="p-1.5 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-700 focus-ring"
                     >
                       <ClipboardIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyReview(link)}
+                      aria-label={t('share.copyReview')}
+                      title={t('share.copyReview')}
+                      className="p-1.5 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-700 focus-ring"
+                    >
+                      <ChatBubbleLeftRightIcon className="w-4 h-4" />
                     </button>
                     <a
                       href={link.path}

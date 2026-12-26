@@ -450,6 +450,14 @@ class ReviewCommentUpdate(BaseModel):
     status: Literal['open', 'resolved'] | None = None
 
 
+class PublicReviewCommentCreate(BaseModel):
+    page_slug: str = Field('', max_length=80)
+    x: float = Field(50.0, ge=0, le=100)
+    y: float = Field(50.0, ge=0, le=100)
+    text: str = Field(..., min_length=1, max_length=1000)
+    author: str = Field('Guest', max_length=80)
+
+
 class AssetCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     mime: str = Field('image/png', max_length=120)
