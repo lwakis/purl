@@ -41,7 +41,7 @@ from app.models import (
 )
 from app.presets import presets_payload
 from app.services.cache_service import cache
-from app.services.content_service import apply_content, extract_content
+from app.services.content_service import apply_content, audit_content, extract_content
 from app.services.custom_presets import (
     create_custom_preset,
     delete_custom_preset,
@@ -832,6 +832,16 @@ async def api_content_extract(req: ContentExtractRequest, request: Request):
     if not result.allowed:
         return _rate_limit_error(int(result.reset_time))
     return {'items': extract_content(req.code)}
+
+
+@router.post('/content/audit')
+async def api_content_audit(req: ContentExtractRequest, request: Request):
+    """Return deterministic copy/accessibility issues for the content panel."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    return {'issues': audit_content(req.code)}
 
 
 @router.post('/content/apply')

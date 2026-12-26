@@ -71,7 +71,9 @@ What's in the repo right now:
 - [x] Moodboard wiring — reference notes are merged into the brief and reference images are sent as multimodal inputs within the attachment limits
 - [x] Design-critique hotspots — critique issues carry element selectors, highlight in the preview and pin comments at the real element position
 - [x] Brand lock indicator in the topbar when the project design system is locked
-- [x] Figma Variables import — `POST /api/projects/{id}/design-system/import` merges Figma Variables / Tokens Studio JSON into the project design system
+- [x] Figma Variables import — `POST /api/projects/{id}/design-system/import` merges Figma Variables / Tokens Studio JSON and Purl `tokens.json` into the project design system
+- [x] Accessibility overlay in the preview — highlights missing alt text, unlabeled controls, empty links/buttons and low-contrast text
+- [x] Content audit — missing alt text, empty links/buttons, long headings, repeated CTA copy and Lorem ipsum placeholders
 - [x] Review → fix loop — “Fix in chat” per review comment and “Fix open (N)” for all open comments; comments resolve automatically after a successful iteration
 - [x] Section variants — `POST /api/sections/variants` plus a dialog to preview and apply 2–3 alternatives for one section
 - [x] Section library — eight built-in section templates rendered with project tokens, listed and inserted from the visual editor panel

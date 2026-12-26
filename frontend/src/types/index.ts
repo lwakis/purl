@@ -468,6 +468,13 @@ export interface ContentItem {
   section_id: string;
 }
 
+export interface ContentAuditIssue {
+  severity: 'error' | 'warning' | 'info';
+  category: string;
+  message: string;
+  selector?: string;
+}
+
 export interface SectionVariant {
   id: string;
   index: number;

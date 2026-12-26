@@ -8,6 +8,7 @@ vi.mock('../services/api', () => ({
   generateVariants: vi.fn(),
   generateSectionVariants: vi.fn(),
   extractContent: vi.fn(),
+  auditContent: vi.fn(),
   applyContent: vi.fn(),
   listSectionTemplates: vi.fn(),
   insertSectionTemplate: vi.fn(),
@@ -48,6 +49,7 @@ vi.mock('react-hot-toast', () => {
 
 import {
   applyContent,
+  auditContent,
   createComment,
   extractContent,
   generateSectionVariants,
@@ -155,6 +157,7 @@ const catalog: PluginInfo[] = [
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(listAssets).mockResolvedValue([]);
+  vi.mocked(auditContent).mockResolvedValue([]);
   localStorage.clear();
   useAppStore.setState({
     currentProject: null,

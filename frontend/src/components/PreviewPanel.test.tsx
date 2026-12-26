@@ -104,6 +104,19 @@ describe('PreviewPanel', () => {
     );
   });
 
+  it('toggles the accessibility overlay inside the iframe', async () => {
+    useAppStore.setState({ currentCode: '<html></html>' });
+    render(<PreviewPanel />);
+    const iframe = screen.getByTestId('preview-iframe') as HTMLIFrameElement;
+    const postMessageSpy = vi.spyOn(iframe.contentWindow!, 'postMessage');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /A11y/ }));
+    expect(postMessageSpy).toHaveBeenCalledWith(
+      { type: 'purl:a11y-toggle', active: true },
+      '*',
+    );
+  });
+
   it('stores the selected element and exits select mode on a purl:selected report', async () => {
     useAppStore.setState({ currentCode: '<html></html>', selectMode: true });
     render(<PreviewPanel />);

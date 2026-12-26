@@ -836,9 +836,28 @@ def import_figma_variables(payload: dict, base: dict | None = None) -> dict:
         variables = payload.get('variables')
         if not isinstance(variables, dict):
             raise ValueError('Expected a variables object')
+    elif isinstance(payload.get('tokens'), dict):
+        variables = payload['tokens']
     else:
         variables = payload
     ds = normalize_design_system(base)
+    if isinstance(variables, dict) and any(
+        key in variables for key in ('colors', 'fonts', 'spacing', 'radii')
+    ):
+        tokens = variables
+        merged = {
+            **ds,
+            'name': str(payload.get('name') or ds['name']),
+            'tokens': {
+                **ds['tokens'],
+                **{
+                    key: tokens[key]
+                    for key in ('colors', 'fonts', 'spacing', 'radii')
+                    if key in tokens
+                },
+            },
+        }
+        return normalize_design_system(merged)
     colors = dict(ds['tokens']['colors'])
     fonts = dict(ds['tokens']['fonts'])
     spacing = list(ds['tokens']['spacing'])

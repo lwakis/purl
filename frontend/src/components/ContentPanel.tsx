@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { applyContent, extractContent, saveProjectVersion } from '../services/api';
+import { applyContent, auditContent, extractContent, saveProjectVersion } from '../services/api';
 import { useT } from '../i18n';
-import type { ContentItem } from '../types';
+import type { ContentAuditIssue, ContentItem } from '../types';
 
 export default function ContentPanel() {
   const { t } = useT();
@@ -19,6 +19,7 @@ export default function ContentPanel() {
     upsertPage,
   } = useAppStore();
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [audit, setAudit] = useState<ContentAuditIssue[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,10 +31,11 @@ export default function ContentPanel() {
     let alive = true;
     setLoading(true);
     setError(null);
-    extractContent(currentCode)
-      .then((result) => {
+    Promise.all([extractContent(currentCode), auditContent(currentCode)])
+      .then(([result, issues]) => {
         if (!alive) return;
         setItems(result);
+        setAudit(issues);
         setDrafts(Object.fromEntries(result.map((item) => [item.selector, item.text])));
       })
       .catch((err) => {
@@ -136,6 +138,22 @@ export default function ContentPanel() {
             {t('content.changed', { count: changed.length })}
           </span>
         </div>
+
+        {audit.length > 0 && (
+          <div className="mb-3 rounded-md border border-status-warning/40 bg-surface-800 p-2.5">
+            <p className="exposure-label text-surface-500 mb-1">
+              {t('content.auditTitle', { count: audit.length })}
+            </p>
+            <ul className="space-y-1 text-[11px] text-surface-300">
+              {audit.slice(0, 8).map((issue, index) => (
+                <li key={`${issue.category}-${issue.message}-${index}`}>
+                  <span className="exposure-label text-status-warning mr-1">{issue.severity}</span>
+                  {issue.message}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {loading ? (
           <div className="space-y-2">

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 _TEXT_TAGS = (
@@ -85,6 +87,80 @@ def extract_content(html: str) -> list[dict]:
         if len(items) >= 250:
             break
     return items
+
+
+def audit_content(html: str) -> list[dict]:
+    """Return deterministic copy/accessibility issues for the content panel."""
+    soup = BeautifulSoup(html or '', 'html.parser')
+    issues: list[dict] = []
+    for image in soup.find_all('img'):
+        if not image.has_attr('alt') or not str(image.get('alt') or '').strip():
+            issues.append(
+                {
+                    'severity': 'warning',
+                    'category': 'accessibility',
+                    'message': 'Image is missing alt text',
+                    'selector': _selector(image),
+                }
+            )
+    for link in soup.find_all('a'):
+        text = link.get_text(' ', strip=True)
+        if not text and not link.get('aria-label') and not link.get('title'):
+            issues.append(
+                {
+                    'severity': 'warning',
+                    'category': 'accessibility',
+                    'message': 'Link has no accessible text',
+                    'selector': _selector(link),
+                }
+            )
+    for button in soup.find_all('button'):
+        text = button.get_text(' ', strip=True)
+        if not text and not button.get('aria-label') and not button.get('title'):
+            issues.append(
+                {
+                    'severity': 'warning',
+                    'category': 'accessibility',
+                    'message': 'Button has no accessible text',
+                    'selector': _selector(button),
+                }
+            )
+    for heading in soup.find_all(['h1', 'h2']):
+        text = heading.get_text(' ', strip=True)
+        if len(text) > 90:
+            issues.append(
+                {
+                    'severity': 'info',
+                    'category': 'copy',
+                    'message': f'Heading is very long ({len(text)} chars)',
+                    'selector': _selector(heading),
+                }
+            )
+    cta_counts: dict[str, int] = {}
+    for element in soup.find_all(['a', 'button']):
+        text = re.sub(r'\s+', ' ', element.get_text(' ', strip=True)).strip().lower()
+        if text:
+            cta_counts[text] = cta_counts.get(text, 0) + 1
+    for text, count in cta_counts.items():
+        if count > 2 and len(text) <= 40:
+            issues.append(
+                {
+                    'severity': 'info',
+                    'category': 'copy',
+                    'message': f'Repeated CTA text “{text}” ({count} times)',
+                    'selector': '',
+                }
+            )
+    if 'lorem ipsum' in (soup.get_text(' ', strip=True) or '').lower():
+        issues.append(
+            {
+                'severity': 'warning',
+                'category': 'copy',
+                'message': 'Placeholder Lorem ipsum copy found',
+                'selector': '',
+            }
+        )
+    return issues[:40]
 
 
 def apply_content(html: str, edits: list[dict]) -> tuple[str, int]:

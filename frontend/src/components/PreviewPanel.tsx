@@ -5,6 +5,7 @@ import {
   PencilSquareIcon,
   DocumentTextIcon,
   ArrowDownTrayIcon,
+  ShieldCheckIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -193,6 +194,7 @@ const EDIT_GUARD = `<script>
   var active = false;
   var editing = null;
   var dragId = null;
+  var a11yActive = false;
   var PRIMARY_HEX = '#F06A52';
   function buildSelector(el) {
     var tag = el.tagName.toLowerCase();
@@ -302,6 +304,10 @@ const EDIT_GUARD = `<script>
         }, 1800);
       }
     }
+    if (data.type === 'purl:a11y-toggle') {
+      a11yActive = !!data.active;
+      applyA11y();
+    }
     if (data.type === 'purl:design-preview') {
       var style = document.getElementById('purl-live-tokens');
       if (!data.css) {
@@ -316,6 +322,91 @@ const EDIT_GUARD = `<script>
       style.textContent = data.css;
     }
   });
+  function parseRgb(value) {
+    var match = String(value || '').match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)(?:,\\s*([\\d.]+))?\\)/);
+    if (!match) { return null; }
+    return { r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: match[4] === undefined ? 1 : Number(match[4]) };
+  }
+  function luminance(rgb) {
+    var channels = [rgb.r, rgb.g, rgb.b].map(function (v) {
+      var c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  }
+  function contrast(a, b) {
+    var l1 = luminance(a);
+    var l2 = luminance(b);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  }
+  function effectiveBackground(el) {
+    var node = el;
+    while (node && node.nodeType === 1) {
+      var bg = parseRgb(window.getComputedStyle(node).backgroundColor);
+      if (bg && bg.a > 0.05) { return bg; }
+      node = node.parentElement;
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  }
+  function clearA11y() {
+    var marked = document.querySelectorAll('[data-purl-a11y]');
+    for (var i = 0; i < marked.length; i++) {
+      marked[i].style.outline = '';
+      marked[i].style.outlineOffset = '';
+      marked[i].removeAttribute('data-purl-a11y');
+      marked[i].removeAttribute('data-purl-a11y-reason');
+    }
+    var badge = document.getElementById('purl-a11y-badge');
+    if (badge) { badge.remove(); }
+  }
+  function markA11y(el, reason, counts) {
+    if (!el || el.hasAttribute('data-purl-a11y')) { return; }
+    el.setAttribute('data-purl-a11y', '1');
+    el.setAttribute('data-purl-a11y-reason', reason);
+    el.style.outline = '2px solid ' + PRIMARY_HEX;
+    el.style.outlineOffset = '2px';
+    counts[reason] = (counts[reason] || 0) + 1;
+  }
+  function applyA11y() {
+    clearA11y();
+    if (!a11yActive) { return; }
+    var counts = {};
+    var images = document.querySelectorAll('img');
+    for (var i = 0; i < images.length; i++) {
+      if (!images[i].hasAttribute('alt')) { markA11y(images[i], 'Missing alt', counts); }
+    }
+    var controls = document.querySelectorAll('a, button');
+    for (var j = 0; j < controls.length; j++) {
+      var control = controls[j];
+      var name = (control.textContent || '').trim() || control.getAttribute('aria-label') || control.getAttribute('title');
+      if (!name) { markA11y(control, 'Missing accessible name', counts); }
+    }
+    var fields = document.querySelectorAll('input, select, textarea');
+    for (var k = 0; k < fields.length; k++) {
+      var field = fields[k];
+      if (field.type === 'hidden') { continue; }
+      var labelled = field.getAttribute('aria-label') || field.getAttribute('aria-labelledby') || field.getAttribute('title') || (field.labels && field.labels.length > 0);
+      if (!labelled) { markA11y(field, 'Missing label', counts); }
+    }
+    var textNodes = document.querySelectorAll('h1, h2, h3, h4, p, a, button, li');
+    for (var m = 0; m < textNodes.length && m < 200; m++) {
+      var textEl = textNodes[m];
+      if (!(textEl.textContent || '').trim()) { continue; }
+      var style = window.getComputedStyle(textEl);
+      var fg = parseRgb(style.color);
+      if (!fg) { continue; }
+      var bg = effectiveBackground(textEl);
+      if (contrast(fg, bg) < 4.5) { markA11y(textEl, 'Low contrast', counts); }
+    }
+    var total = 0;
+    var parts = [];
+    Object.keys(counts).forEach(function (key) { total += counts[key]; parts.push(key + ': ' + counts[key]); });
+    var badge = document.createElement('div');
+    badge.id = 'purl-a11y-badge';
+    badge.textContent = total ? 'A11y · ' + total + ' · ' + parts.join(' · ') : 'A11y · no issues';
+    badge.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;padding:8px 12px;border-radius:8px;background:#1A1917;color:#F1EDE6;font:12px/1.4 system-ui,sans-serif;border:1px solid rgba(241,237,230,.2);box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:320px';
+    document.body.appendChild(badge);
+  }
   document.addEventListener('click', function (e) {
     if (!active) { return; }
     var node = e.target;
@@ -428,6 +519,7 @@ export default function PreviewPanel() {
   // messages only, bounded: this is a caption for the failure, not a log.
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
   const [presentationBusy, setPresentationBusy] = useState<'png' | 'pdf' | null>(null);
+  const [a11yOverlay, setA11yOverlay] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const persistVisualCode = useCallback(
@@ -527,6 +619,21 @@ export default function PreviewPanel() {
     iframe.contentWindow?.postMessage({ type: 'purl:edit-toggle', active: editMode }, '*');
     iframe.contentWindow?.postMessage({ type: 'purl:locked-sections', ids: lockedSections }, '*');
   }, [editMode, lockedSections, previewRefreshKey, displayCode]);
+
+  useEffect(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    iframe.contentWindow?.postMessage({ type: 'purl:a11y-toggle', active: a11yOverlay }, '*');
+  }, [a11yOverlay, previewRefreshKey, displayCode]);
+
+  const syncPreviewGuards = useCallback(() => {
+    const iframe = iframeRef.current;
+    if (!iframe) return;
+    iframe.contentWindow?.postMessage({ type: 'purl:select-toggle', active: selectMode }, '*');
+    iframe.contentWindow?.postMessage({ type: 'purl:edit-toggle', active: editMode }, '*');
+    iframe.contentWindow?.postMessage({ type: 'purl:locked-sections', ids: lockedSections }, '*');
+    iframe.contentWindow?.postMessage({ type: 'purl:a11y-toggle', active: a11yOverlay }, '*');
+  }, [selectMode, editMode, lockedSections, a11yOverlay]);
 
   // Deterministic visual edits reported by the edit guard.
   useEffect(() => {
@@ -687,6 +794,21 @@ export default function PreviewPanel() {
             </button>
             <button
               type="button"
+              onClick={() => setA11yOverlay((value) => !value)}
+              aria-pressed={a11yOverlay}
+              title={t('preview.a11yOverlay')}
+              aria-label={`A11y — ${t('preview.a11yOverlay')}`}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border transition-colors focus-ring ${
+                a11yOverlay
+                  ? 'bg-primary-600/20 border-primary-500/50 text-primary-300'
+                  : 'bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong'
+              }`}
+            >
+              <ShieldCheckIcon className="w-3.5 h-3.5" />
+              A11y
+            </button>
+            <button
+              type="button"
               onClick={() => setContentOpen(true)}
               title={t('content.open')}
               aria-label={t('content.open')}
@@ -745,6 +867,7 @@ export default function PreviewPanel() {
                     EDIT_GUARD +
                     PREVIEW_ERROR_GUARD
                   }
+                  onLoad={syncPreviewGuards}
                   sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
                   title={t('preview.iframeTitle')}
                   data-testid="preview-iframe"

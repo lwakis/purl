@@ -498,8 +498,45 @@ def test_figma_variables_import_merges_tokens(client, create_project):
     assert ds['tokens']['spacing'][:2] == ['6px', '12px']
     assert ds['tokens']['radii'][0] == '4px'
 
+    tokens = client.post(
+        f'/api/projects/{project["id"]}/design-system/import',
+        json={
+            'payload': {
+                'name': 'Tokens import',
+                'tokens': {
+                    'colors': {'primary': '#ABCDEF'},
+                    'fonts': {'display': 'Sora', 'body': 'Inter'},
+                },
+            }
+        },
+    )
+    assert tokens.status_code == 200, tokens.text
+    assert tokens.json()['design_system']['tokens']['colors']['primary'] == '#ABCDEF'
+    assert tokens.json()['design_system']['tokens']['fonts']['display'] == 'Sora'
+
     invalid = client.post(
         f'/api/projects/{project["id"]}/design-system/import',
         json={'payload': {'variables': 'nope'}},
     )
     assert invalid.status_code == 422
+
+
+def test_content_audit_reports_copy_and_accessibility_issues(client):
+    html = (
+        '<!DOCTYPE html><html><body>'
+        '<section data-purl-section="hero"><h1>' + 'Very long headline ' * 8 + '</h1>'
+        '<img src="x.png"><a href="#"></a><button></button>'
+        '<a href="#a">Buy now</a><a href="#b">Buy now</a><a href="#c">Buy now</a>'
+        '<p>Lorem ipsum dolor sit amet</p></section></body></html>'
+    )
+    resp = client.post('/api/content/audit', json={'code': html})
+    assert resp.status_code == 200, resp.text
+    issues = resp.json()['issues']
+    messages = ' '.join(item['message'] for item in issues)
+    assert 'Image is missing alt text' in messages
+    assert 'Link has no accessible text' in messages
+    assert 'Button has no accessible text' in messages
+    assert 'Heading is very long' in messages
+    assert 'Repeated CTA text' in messages
+    assert 'Lorem ipsum' in messages
+    assert all(item['category'] in ('accessibility', 'copy') for item in issues)

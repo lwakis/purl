@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Accessibility overlay in the preview: a toggle highlights images without alt text, links/buttons without accessible names, unlabeled form fields and low-contrast text, with a summary badge.
+- Content audit in the Content panel: `POST /api/content/audit` reports missing alt text, empty links/buttons, overly long headings, repeated CTA copy and Lorem ipsum placeholders.
+- Design-system import now also accepts Purl `tokens.json` in addition to Figma Variables / Tokens Studio JSON.
 - Design brief on the landing screen: the Brief panel opens directly from the prompt input before the first generation, onboarding mentions the brief, and the panel lists the moodboard references that will be included.
 - Moodboard images as multimodal references: reference assets from the project moodboard are loaded into generation and iteration requests (within the existing 8-image / 5 MB limits) alongside their notes.
 - Section variants in the visual editor: every section row has a variants action that opens the Section variants dialog without going through the element inspector.

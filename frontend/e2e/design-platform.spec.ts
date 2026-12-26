@@ -65,3 +65,23 @@ test('asset library uploads an image', async ({ page }) => {
   });
   await expect(dialog.getByText('hero.png')).toBeVisible({ timeout: 15_000 });
 });
+
+test('accessibility overlay highlights issues in the preview', async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+  await page.goto('/');
+  await page.getByTestId('prompt-input').fill('Лендинг для HR-SaaS');
+  const projectCreated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/projects') && response.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  await page.getByTestId('generate-button').click();
+  await projectCreated;
+  await expect(page.getByTestId('preview-iframe')).toBeVisible();
+  const frame = page.frameLocator('[data-testid="preview-iframe"]');
+  await expect(frame.locator('body')).not.toBeEmpty();
+
+  await page.getByRole('button', { name: /A11y/ }).click();
+  await expect(frame.locator('#purl-a11y-badge')).toBeVisible();
+  await expect(frame.locator('#purl-a11y-badge')).toContainText('A11y');
+});

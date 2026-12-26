@@ -34,6 +34,7 @@ import type {
   ProjectBrief,
   SectionVariant,
   SectionVariantsResponse,
+  ContentAuditIssue,
   ContentItem,
   SectionTemplate,
 } from '../types';
@@ -505,6 +506,14 @@ export async function extractContent(code: string): Promise<ContentItem[]> {
     body: JSON.stringify({ code }),
   });
   return response.items;
+}
+
+export async function auditContent(code: string): Promise<ContentAuditIssue[]> {
+  const response = await request<{ issues: ContentAuditIssue[] }>('/api/content/audit', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+  return response.issues;
 }
 
 export async function applyContent(
