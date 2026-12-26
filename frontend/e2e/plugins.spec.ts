@@ -35,6 +35,7 @@ test('plugins dialog: switch theme, connect a plugin and apply it to the project
   const dialog = page.getByRole('dialog', { name: 'Плагины и темы' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Встроенные плагины', { exact: true })).toBeVisible();
+  await dialog.getByText('Плагины запуска').click();
   await expect(dialog.getByText('SEO и соцсети')).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Daylight' }).click();

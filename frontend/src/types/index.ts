@@ -330,6 +330,7 @@ export interface QaDesignIssue {
   category: string;
   message: string;
   fix?: string;
+  selector?: string;
 }
 
 export interface QaDesignCritique {

@@ -421,15 +421,27 @@ export default function PluginsDialog() {
               {(['design', 'launch'] as const).map((group) => {
                 const items = catalog.filter((item) => (item.group || 'launch') === group);
                 if (items.length === 0) return null;
+                if (group === 'launch') {
+                  return (
+                    <details
+                      key={group}
+                      className="rounded-lg border border-line bg-surface-900/40 p-2"
+                    >
+                      <summary className="cursor-pointer exposure-label text-surface-500">
+                        {t('plugins.groupLaunch')}
+                      </summary>
+                      <p className="text-[11px] text-surface-500 mt-1 mb-2">
+                        {t('plugins.groupLaunchHint')}
+                      </p>
+                      <ul className="space-y-2">{items.map(renderPluginCard)}</ul>
+                    </details>
+                  );
+                }
                 return (
                   <div key={group}>
-                    <p className="exposure-label text-surface-500">
-                      {t(group === 'design' ? 'plugins.groupDesign' : 'plugins.groupLaunch')}
-                    </p>
+                    <p className="exposure-label text-surface-500">{t('plugins.groupDesign')}</p>
                     <p className="text-[11px] text-surface-500 mb-2">
-                      {t(
-                        group === 'design' ? 'plugins.groupDesignHint' : 'plugins.groupLaunchHint',
-                      )}
+                      {t('plugins.groupDesignHint')}
                     </p>
                     <ul className="space-y-2">{items.map(renderPluginCard)}</ul>
                   </div>
@@ -450,9 +462,12 @@ export default function PluginsDialog() {
           )}
         </section>
 
-        <section className="rounded-lg bg-surface-800 border border-line p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <p className="exposure-label text-surface-500">{t('plugins.installTitle')}</p>
+        <details className="rounded-lg bg-surface-800 border border-line p-3">
+          <summary className="cursor-pointer exposure-label text-surface-500">
+            {t('plugins.installTitle')}
+          </summary>
+          <div className="flex flex-wrap items-center justify-between gap-2 mt-2 mb-2">
+            <span className="text-[11px] text-surface-500">{t('plugins.installHint')}</span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
@@ -491,7 +506,7 @@ export default function PluginsDialog() {
               {busy ? t('plugins.installing') : t('plugins.install')}
             </button>
           </div>
-        </section>
+        </details>
       </div>
     </div>
   );

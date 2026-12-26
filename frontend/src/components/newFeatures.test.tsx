@@ -17,6 +17,7 @@ vi.mock('../services/api', () => ({
   patchElement: vi.fn(),
   saveProjectVersion: vi.fn(),
   updateDesignSystem: vi.fn(),
+  importDesignSystem: vi.fn(),
   extractDesignSystem: vi.fn(),
   exportDesignSystem: vi.fn(),
   getUsage: vi.fn(),

@@ -276,6 +276,32 @@ const EDIT_GUARD = `<script>
       syncDraggable();
     }
     if (data.type === 'purl:locked-sections') { applyLocked(data.ids || []); }
+    if (data.type === 'purl:locate') {
+      var locateTarget = null;
+      try { locateTarget = document.querySelector(data.selector); } catch (err) {}
+      if (locateTarget) {
+        var locateRect = locateTarget.getBoundingClientRect();
+        var locateWidth = Math.max(document.documentElement.scrollWidth, window.innerWidth, 1);
+        var locateHeight = Math.max(document.documentElement.scrollHeight, window.innerHeight, 1);
+        var locateX = ((locateRect.left + window.scrollX + locateRect.width / 2) / locateWidth) * 100;
+        var locateY = ((locateRect.top + window.scrollY + locateRect.height / 2) / locateHeight) * 100;
+        try { window.parent.postMessage({ type: 'purl:located', selector: data.selector, x: Math.max(0, Math.min(100, locateX)), y: Math.max(0, Math.min(100, locateY)) }, '*'); } catch (err) {}
+      } else {
+        try { window.parent.postMessage({ type: 'purl:located', selector: data.selector, x: 50, y: 50 }, '*'); } catch (err) {}
+      }
+    }
+    if (data.type === 'purl:highlight') {
+      var highlightTarget = null;
+      try { highlightTarget = document.querySelector(data.selector); } catch (err) {}
+      if (highlightTarget) {
+        try { highlightTarget.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (err) {}
+        highlightTarget.style.outline = '2px solid ' + PRIMARY_HEX;
+        highlightTarget.style.outlineOffset = '2px';
+        setTimeout(function () {
+          if (highlightTarget) { highlightTarget.style.outline = ''; highlightTarget.style.outlineOffset = ''; }
+        }, 1800);
+      }
+    }
     if (data.type === 'purl:design-preview') {
       var style = document.getElementById('purl-live-tokens');
       if (!data.css) {

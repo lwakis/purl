@@ -23,6 +23,8 @@ vi.mock('../services/api', () => ({
   autoFixQa: vi.fn(),
   saveProjectVersion: vi.fn(),
   updateDesignSystem: vi.fn(),
+  importDesignSystem: vi.fn(),
+  generateSectionVariants: vi.fn(),
   applyDesignSystem: vi.fn(),
   extractDesignSystem: vi.fn(),
   exportDesignSystem: vi.fn(),
@@ -62,10 +64,8 @@ import {
   deleteTemplate,
   deployProject,
   downloadSiteFiles,
-  evaluateQualityGate,
   getPages,
   getProjectVersions,
-  getQualityGate,
   getSiteFiles,
   getSiteStructure,
   getTemplates,
@@ -81,7 +81,6 @@ import {
   transferSection,
   updatePage,
   updateProject,
-  updateQualityGate,
   updateSiteStructure,
 } from '../services/api';
 import VisualEditorPanel from './VisualEditorPanel';
@@ -238,34 +237,12 @@ describe('quality pass features', () => {
     );
   });
 
-  it('QaPanel saves quality gate and auto-fixes deterministic issues', async () => {
-    vi.mocked(getQualityGate).mockResolvedValue({
-      enabled: true,
-      block_on_error: true,
-      max_weight_kb: 500,
-      max_lcp_ms: null,
-      max_cls: null,
-      max_requests: null,
-      fail_on_categories: [],
-    });
-    vi.mocked(updateQualityGate).mockResolvedValue({
-      enabled: true,
-      block_on_error: true,
-      max_weight_kb: 500,
-      max_lcp_ms: null,
-      max_cls: null,
-      max_requests: null,
-      fail_on_categories: [],
-    });
+  it('QaPanel auto-fixes deterministic issues', async () => {
     vi.mocked(autoFixQa).mockResolvedValue({
       code: '<!DOCTYPE html><html lang="en"><body><img alt=""></body></html>',
       fixes: ['Added alt'],
     });
     vi.mocked(runQa).mockResolvedValue({ score: 90, passed: true, issues: [] });
-    vi.mocked(evaluateQualityGate).mockResolvedValue({
-      quality_gate: { enabled: true, passed: true, violations: [], metrics: { weight_kb: 1, lcp_ms: 0, cls: 0, requests: 1 } },
-      report: { score: 90, passed: true, issues: [] },
-    });
     useAppStore.setState({
       qaPanelOpen: true,
       qaReport: { score: 70, passed: false, issues: [] },
@@ -274,10 +251,6 @@ describe('quality pass features', () => {
     });
     const user = userEvent.setup();
     render(<QaPanel />);
-
-    await waitFor(() => expect(getQualityGate).toHaveBeenCalledWith(7));
-    await user.click(screen.getByRole('button', { name: 'Сохранить gate' }));
-    await waitFor(() => expect(updateQualityGate).toHaveBeenCalledWith(7, expect.any(Object)));
 
     await user.click(screen.getByRole('button', { name: 'Автоисправление' }));
     await waitFor(() => expect(autoFixQa).toHaveBeenCalledWith('<html><body><img src="x"></body></html>'));

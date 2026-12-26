@@ -25,6 +25,7 @@ vi.mock('../services/api', () => ({
   extractDesignSystem: vi.fn(),
   saveProjectAsPreset: vi.fn(),
   updateDesignSystem: vi.fn(),
+  importDesignSystem: vi.fn(),
   updateProject: vi.fn(),
   transferSection: vi.fn(),
   listPlugins: vi.fn(),
@@ -153,6 +154,7 @@ const catalog: PluginInfo[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listAssets).mockResolvedValue([]);
   localStorage.clear();
   useAppStore.setState({
     currentProject: null,
@@ -414,9 +416,14 @@ describe('design platform features', () => {
       ...project,
       brief: data.brief ?? null,
     }));
+    vi.mocked(listAssets).mockResolvedValue([
+      { ...asset, id: 10, kind: 'reference', note: 'Warm paper texture' },
+    ]);
     useAppStore.setState({ briefOpen: true, currentProject: project, brief: null });
     const user = userEvent.setup();
     render(<BriefPanel />);
+
+    expect(await screen.findByText(/Warm paper texture/)).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Аудитория'), 'Coffee roasters');
     await user.type(screen.getByLabelText('Цель'), 'Book tastings');

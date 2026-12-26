@@ -6,6 +6,7 @@ import {
   applyDesignSystem,
   exportDesignSystem,
   extractDesignSystem,
+  importDesignSystem,
   saveProjectAsPreset,
   updateDesignSystem,
 } from '../services/api';
@@ -465,6 +466,36 @@ export default function DesignSystemPanel() {
     }
   };
 
+  const handleImportFigma = (file: File | undefined) => {
+    if (!file || !currentProject) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(String(reader.result || ''));
+      } catch {
+        toast.error(t('ds.figmaInvalid'));
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        toast.error(t('ds.figmaInvalid'));
+        return;
+      }
+      setBusy('figma');
+      importDesignSystem(currentProject.id, parsed as Record<string, unknown>)
+        .then((imported) => {
+          setDesignSystem(imported);
+          setDraft(structuredClone(imported));
+          toast.success(t('ds.figmaImported'));
+        })
+        .catch((err) => {
+          toast.error(err instanceof Error ? err.message : t('ds.figmaFailed'));
+        })
+        .finally(() => setBusy(null));
+    };
+    reader.readAsText(file);
+  };
+
   const handleExport = async (format: string, ext: string) => {
     if (!currentProject) return;
     setBusy(`export-${format}`);
@@ -837,6 +868,20 @@ export default function DesignSystemPanel() {
                 {busy === 'url' ? t('ds.extracting') : t('ds.extractUrl')}
               </button>
             </div>
+          </div>
+
+          <div className="border-t border-line pt-3">
+            <p className="exposure-label text-surface-500 mb-1.5">{t('ds.importFigma')}</p>
+            <label className="block text-[11px] text-surface-400">
+              <input
+                type="file"
+                accept="application/json,.json"
+                aria-label={t('ds.importFigma')}
+                disabled={!currentProject || busy !== null}
+                onChange={(event) => handleImportFigma(event.target.files?.[0])}
+                className="w-full text-[11px] text-surface-300 file:mr-2 file:px-2 file:py-1 file:rounded file:border-0 file:bg-surface-700 file:text-surface-100"
+              />
+            </label>
           </div>
 
           <div className="border-t border-line pt-3">

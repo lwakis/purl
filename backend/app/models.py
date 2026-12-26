@@ -161,6 +161,10 @@ class DesignSystemExtractRequest(BaseModel):
     name: str | None = Field(None, max_length=120)
 
 
+class DesignSystemImportRequest(BaseModel):
+    payload: dict = Field(..., description='Figma Variables / Tokens Studio JSON document')
+
+
 class DesignSystemUpdate(BaseModel):
     design_system: dict
 

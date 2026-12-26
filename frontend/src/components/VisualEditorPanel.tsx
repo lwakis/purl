@@ -6,6 +6,7 @@ import {
   LockClosedIcon,
   LockOpenIcon,
   PlusIcon,
+  SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
@@ -20,6 +21,7 @@ import {
 import { splitSections } from '../utils/sections';
 import { useT } from '../i18n';
 import SectionLibraryDialog from './SectionLibraryDialog';
+import SectionVariantsDialog from './SectionVariantsDialog';
 import type { ProjectVersion } from '../types';
 
 export default function VisualEditorPanel() {
@@ -44,6 +46,7 @@ export default function VisualEditorPanel() {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [variantSectionId, setVariantSectionId] = useState<string | null>(null);
 
   const sections = useMemo(() => splitSections(currentCode), [currentCode]);
   const sourceSections = useMemo(() => {
@@ -255,6 +258,16 @@ export default function VisualEditorPanel() {
               </span>
               <button
                 type="button"
+                onClick={() => setVariantSectionId(section.id)}
+                disabled={busy}
+                aria-label={t('visual.variantsAria', { id: section.id })}
+                title={t('visual.variants')}
+                className="p-1 rounded text-surface-400 hover:text-primary-300 disabled:opacity-30 focus-ring"
+              >
+                <SparklesIcon className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => handleMove(index, -1)}
                 disabled={busy || index === 0}
                 aria-label={t('visual.moveUp', { id: section.id })}
@@ -349,6 +362,16 @@ export default function VisualEditorPanel() {
           afterSectionId={sections[sections.length - 1]?.id ?? null}
           onApply={(code) => persistCode(code, 'Insert section from library')}
           onClose={() => setLibraryOpen(false)}
+        />
+      )}
+
+      {variantSectionId && (
+        <SectionVariantsDialog
+          code={currentCode}
+          sectionId={variantSectionId}
+          instruction={t('inspector.regenerateDefault')}
+          onApply={(html) => persistCode(html, `Variant for ${variantSectionId}`)}
+          onClose={() => setVariantSectionId(null)}
         />
       )}
 

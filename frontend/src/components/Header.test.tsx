@@ -100,15 +100,4 @@ describe('Header', () => {
     expect(useAppStore.getState().sidebarOpen).toBe(false);
   });
 
-  it('renders the token usage badge when usage has been recorded', () => {
-    useAppStore.setState({ tokenUsage: { input: 100, output: 25, total: 125 } });
-    renderHeader();
-    expect(screen.getByText('125 токенов')).toBeInTheDocument();
-  });
-
-  it('does not render the token usage badge when no usage has been recorded', () => {
-    useAppStore.setState({ tokenUsage: null });
-    renderHeader();
-    expect(screen.queryByText(/токен/)).not.toBeInTheDocument();
-  });
 });

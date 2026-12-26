@@ -828,6 +828,63 @@ def tailwind_config(design_system: dict | None) -> str:
     )
 
 
+def import_figma_variables(payload: dict, base: dict | None = None) -> dict:
+    """Merge a Figma Variables / Tokens Studio JSON document into a design system."""
+    if not isinstance(payload, dict):
+        raise ValueError('Expected a JSON object with variables')
+    if 'variables' in payload:
+        variables = payload.get('variables')
+        if not isinstance(variables, dict):
+            raise ValueError('Expected a variables object')
+    else:
+        variables = payload
+    ds = normalize_design_system(base)
+    colors = dict(ds['tokens']['colors'])
+    fonts = dict(ds['tokens']['fonts'])
+    spacing = list(ds['tokens']['spacing'])
+    radii = list(ds['tokens']['radii'])
+    spacing_map: dict[int, str] = {}
+    radii_map: dict[int, str] = {}
+    for key, raw in variables.items():
+        value = raw.get('value') if isinstance(raw, dict) else raw
+        if not isinstance(value, str) or not value.strip():
+            continue
+        value = value.strip()
+        name = str(key).strip().lower()
+        if name.startswith('color/'):
+            color_key = name.split('/', 1)[1]
+            hex_value = normalize_hex(value)
+            if color_key in colors and hex_value:
+                colors[color_key] = hex_value
+        elif name in ('font/display', 'font/body'):
+            fonts[name.split('/', 1)[1]] = value
+        elif name.startswith('spacing/'):
+            suffix = name.split('/', 1)[1]
+            if suffix.isdigit():
+                spacing_map[int(suffix)] = value
+        elif name.startswith('radius/'):
+            suffix = name.split('/', 1)[1]
+            if suffix.isdigit():
+                radii_map[int(suffix)] = value
+    if spacing_map:
+        spacing = [spacing_map[index] for index in sorted(spacing_map)]
+    if radii_map:
+        radii = [radii_map[index] for index in sorted(radii_map)]
+    fonts['google_fonts'] = list(dict.fromkeys([fonts['display'], fonts['body']]))
+    merged = {
+        **ds,
+        'name': str(payload.get('name') or ds['name']),
+        'tokens': {
+            **ds['tokens'],
+            'colors': colors,
+            'fonts': fonts,
+            'spacing': spacing,
+            'radii': radii,
+        },
+    }
+    return normalize_design_system(merged)
+
+
 def figma_variables(design_system: dict | None) -> dict:
     """Return a Figma Variables-compatible JSON document (Tokens Studio style)."""
     ds = normalize_design_system(design_system)

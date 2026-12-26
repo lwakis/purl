@@ -16,6 +16,8 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import Asset, Project, ProjectPage, async_session_factory
 from app.models import (
+    MAX_IMAGE_BYTES,
+    MAX_IMAGES,
     AutoFixRequest,
     ContentApplyRequest,
     ContentExtractRequest,
@@ -327,6 +329,40 @@ async def _load_project_brief(project_id: int | None) -> dict | None:
     return None
 
 
+async def _load_project_moodboard_images(project_id: int | None) -> list[str]:
+    """Return reference images from the project moodboard as multimodal inputs."""
+    if not project_id:
+        return []
+    try:
+        async with async_session_factory() as session:
+            rows = (
+                (
+                    await session.execute(
+                        select(Asset)
+                        .where(Asset.project_id == project_id, Asset.kind == 'reference')
+                        .order_by(Asset.id.desc())
+                        .limit(MAX_IMAGES)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            images: list[str] = []
+            for asset in rows:
+                data = asset.data_url or ''
+                prefix, sep, raw = data.partition(',')
+                if not sep or not raw or not prefix.startswith('data:image/'):
+                    continue
+                decoded = (len(raw) // 4) * 3 - raw[-2:].count('=')
+                if decoded > MAX_IMAGE_BYTES:
+                    continue
+                images.append(data)
+            return images
+    except Exception as exc:  # noqa: BLE001 — DB failure must not break generation
+        logger.warning('Could not load project moodboard images: %s', exc)
+    return []
+
+
 async def _load_project_design_system(project_id: int | None) -> dict | None:
     if not project_id:
         return None
@@ -493,9 +529,14 @@ async def api_generate(
     structured = settings.structured_pipeline if req.structured is None else req.structured
     plugins = await get_enabled_plugins()
     version = _cache_version_for(design_system, structured, plugins, brief)
+    moodboard_images = await _load_project_moodboard_images(req.project_id)
+    images = list(req.images)
+    for image in moodboard_images:
+        if image not in images and len(images) < MAX_IMAGES:
+            images.append(image)
 
     # Check cache — skipped entirely when images are present (data URLs are huge)
-    if not req.images:
+    if not images:
         cached_html = await cache.aget_cached(
             req.prompt, req.model, req.plan, req.preset or '', version
         )
@@ -515,7 +556,7 @@ async def api_generate(
                 req.prompt,
                 model=req.model,
                 plan=req.plan,
-                images=req.images,
+                images=images,
                 session_id=req.session_id,
                 preset=req.preset,
                 design_system=design_system,
@@ -534,7 +575,7 @@ async def api_generate(
                 req.prompt,
                 model=req.model,
                 plan=req.plan,
-                images=req.images,
+                images=images,
                 session_id=req.session_id,
                 preset=req.preset,
                 design_system=design_system,
@@ -544,7 +585,7 @@ async def api_generate(
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
 
-        if collected.get('html') and not req.images:
+        if collected.get('html') and not images:
             await cache.aset_cache(
                 req.prompt,
                 collected['html'],
@@ -613,6 +654,11 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
     brief = req.brief or await _load_project_brief(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
     plugins = await get_enabled_plugins()
+    moodboard_images = await _load_project_moodboard_images(req.project_id)
+    images = list(req.images)
+    for image in moodboard_images:
+        if image not in images and len(images) < MAX_IMAGES:
+            images.append(image)
     history_dicts = [{'role': message.role, 'content': message.content} for message in req.history]
     locked_sections = await _load_project_locked_sections(req.project_id)
     if req.section_id and req.section_id in locked_sections:
@@ -639,7 +685,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 req.message,
                 model=req.model,
                 plan=req.plan,
-                images=req.images,
+                images=images,
                 selected_element=req.selected_element,
                 session_id=req.session_id,
                 preset=req.preset,
@@ -662,7 +708,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 req.message,
                 model=req.model,
                 plan=req.plan,
-                images=req.images,
+                images=images,
                 selected_element=req.selected_element,
                 session_id=req.session_id,
                 system_extra=legacy_extra,

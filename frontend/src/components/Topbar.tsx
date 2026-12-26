@@ -14,6 +14,7 @@ import {
   XMarkIcon,
   Squares2X2Icon,
   SwatchIcon,
+  LockClosedIcon,
   CheckBadgeIcon,
   ShareIcon,
   PuzzlePieceIcon,
@@ -301,6 +302,7 @@ export default function Topbar() {
     currentProject,
     setCurrentProject,
     currentCode,
+    designSystem,
     qaReport,
     setTemplatesOpen,
     setDesignSystemOpen,
@@ -565,9 +567,18 @@ export default function Topbar() {
             onClick={() => setDesignSystemOpen(true)}
             title={t('topbar.designSystem')}
             aria-label={t('topbar.designSystem')}
-            className="p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
+            className="relative p-2 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-800 active:scale-95 transition-colors focus-ring"
           >
             <SwatchIcon className="w-4 h-4" />
+            {designSystem?.locked && (
+              <span
+                title={t('topbar.brandLocked')}
+                aria-label={t('topbar.brandLocked')}
+                className="absolute -top-0.5 -right-0.5 p-0.5 rounded bg-surface-800 border border-line text-primary-300"
+              >
+                <LockClosedIcon className="w-2.5 h-2.5" />
+              </span>
+            )}
           </button>
           <button
             type="button"

@@ -435,6 +435,17 @@ export async function exportPresentation(
   return blob;
 }
 
+export async function importDesignSystem(
+  projectId: number,
+  payload: Record<string, unknown>,
+): Promise<DesignSystem> {
+  const data = await request<{ design_system: DesignSystem }>(
+    `/api/projects/${projectId}/design-system/import`,
+    { method: 'POST', body: JSON.stringify({ payload }) },
+  );
+  return data.design_system;
+}
+
 export async function exportDesignSystem(projectId: number, format: string): Promise<Blob> {
   const { blob } = await requestBlob(
     `/api/projects/${projectId}/design-system/export?format=${encodeURIComponent(format)}`,

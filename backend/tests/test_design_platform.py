@@ -423,11 +423,13 @@ def test_project_brief_round_trip_and_prompt_block(client, create_project):
     )
     import asyncio
 
-    from app.routers.generate import _load_project_brief
+    from app.routers.generate import _load_project_brief, _load_project_moodboard_images
 
     loaded = asyncio.run(_load_project_brief(project['id']))
     assert loaded is not None
     assert loaded['moodboard'] == ['Warm paper texture']
+    images = asyncio.run(_load_project_moodboard_images(project['id']))
+    assert images == ['data:image/png;base64,iVBORw0KGgo=']
 
 
 def test_design_system_prompt_includes_brand_kit_and_lock():
@@ -465,3 +467,39 @@ def test_project_tags_and_favorite_round_trip(client, create_project):
     fetched = client.get(f'/api/projects/{project_id}').json()
     assert fetched['tags'] == ['brand', 'landing']
     assert fetched['favorite'] is True
+
+
+def test_figma_variables_import_merges_tokens(client, create_project):
+    project = create_project()
+    resp = client.post(
+        f'/api/projects/{project["id"]}/design-system/import',
+        json={
+            'payload': {
+                'name': 'Imported brand',
+                'variables': {
+                    'color/primary': {'type': 'color', 'value': '#123456'},
+                    'color/background': {'type': 'color', 'value': '#FAFAF7'},
+                    'font/display': {'type': 'fontFamilies', 'value': 'Fraunces'},
+                    'font/body': {'type': 'fontFamilies', 'value': 'Manrope'},
+                    'spacing/1': {'type': 'spacing', 'value': '6px'},
+                    'spacing/2': {'type': 'spacing', 'value': '12px'},
+                    'radius/1': {'type': 'borderRadius', 'value': '4px'},
+                },
+            }
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    ds = resp.json()['design_system']
+    assert ds['name'] == 'Imported brand'
+    assert ds['tokens']['colors']['primary'] == '#123456'
+    assert ds['tokens']['colors']['background'] == '#FAFAF7'
+    assert ds['tokens']['fonts']['display'] == 'Fraunces'
+    assert ds['tokens']['fonts']['body'] == 'Manrope'
+    assert ds['tokens']['spacing'][:2] == ['6px', '12px']
+    assert ds['tokens']['radii'][0] == '4px'
+
+    invalid = client.post(
+        f'/api/projects/{project["id"]}/design-system/import',
+        json={'payload': {'variables': 'nope'}},
+    )
+    assert invalid.status_code == 422

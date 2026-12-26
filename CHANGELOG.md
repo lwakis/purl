@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Design brief on the landing screen: the Brief panel opens directly from the prompt input before the first generation, onboarding mentions the brief, and the panel lists the moodboard references that will be included.
+- Moodboard images as multimodal references: reference assets from the project moodboard are loaded into generation and iteration requests (within the existing 8-image / 5 MB limits) alongside their notes.
+- Section variants in the visual editor: every section row has a variants action that opens the Section variants dialog without going through the element inspector.
+- Design-critique hotspots: critique issues now carry element selectors, the QA panel can highlight the element in the preview and pin the comment at its real position instead of the page center.
+- Brand lock indicator in the topbar when the project design system is locked.
+- Figma Variables import: `POST /api/projects/{id}/design-system/import` merges a Figma Variables / Tokens Studio JSON document into the project design system, and the Design system panel has an import control.
 - Design brief: a structured brief (audience, goal, tone, must-have sections, avoid, references) stored on the project and threaded through generation, iteration, site generation and section variants. The Brief panel edits it in the workspace, deterministic specs add must-have sections, and the brief is part of the result-cache key.
 - Review → fix loop: every review comment has a “Fix in chat” action and the review overlay offers “Fix open (N)” to send all open comments to the chat; comments are resolved automatically after a successful iteration.
 - Section variants: `POST /api/sections/variants` returns 2–3 alternative versions of one section, and the element inspector opens a Section variants dialog to preview and apply one.
@@ -70,6 +76,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Quality gate controls were removed from the QA panel and the code export menu; QA now focuses on design critique, browser checks, visual regression and auto-fix.
+- Custom domains were removed from the Share dialog; share links and review links remain.
+- Launch add-ons and the custom plugin manifest editor are collapsed behind advanced sections in the Plugins dialog.
+- Token usage is no longer shown in the header.
 - Purl is positioned as a design platform: the topbar now exposes Share directly, while Deploy and Site structure are removed from the main UI (the dialogs remain available in the codebase for advanced/self-hosted use). The pages bar no longer links to the site structure editor.
 - The command palette no longer offers Deploy, and StackBlitz only appears while the code view is active.
 - Quality gate, custom domains, launch add-ons and the custom plugin manifest editor are labelled as advanced/optional surfaces so the core design loop stays primary.

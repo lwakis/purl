@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
-import { updateProject } from '../services/api';
+import { listAssets, updateProject } from '../services/api';
 import { useT } from '../i18n';
 import type { ProjectBrief } from '../types';
 
@@ -35,6 +35,7 @@ export default function BriefPanel() {
   const [mustHave, setMustHave] = useState('');
   const [avoid, setAvoid] = useState('');
   const [references, setReferences] = useState('');
+  const [moodboard, setMoodboard] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -46,6 +47,31 @@ export default function BriefPanel() {
     setAvoid(brief?.avoid || '');
     setReferences(brief?.references || '');
   }, [briefOpen, brief]);
+
+  useEffect(() => {
+    if (!briefOpen || !currentProject) {
+      setMoodboard([]);
+      return;
+    }
+    let alive = true;
+    listAssets(currentProject.id)
+      .then((items) => {
+        if (!alive) return;
+        setMoodboard(
+          items
+            .filter((item) => (item.kind || 'asset') === 'reference')
+            .map((item) => (item.note || item.name).trim())
+            .filter(Boolean)
+            .slice(0, 12),
+        );
+      })
+      .catch(() => {
+        if (alive) setMoodboard([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [briefOpen, currentProject]);
 
   if (!briefOpen) return null;
 
@@ -180,6 +206,18 @@ export default function BriefPanel() {
               className="w-full rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring resize-y"
             />
           </label>
+          <div className="rounded-md bg-surface-800 border border-line px-2.5 py-2">
+            <p className="exposure-label text-surface-500 mb-1">{t('brief.moodboardTitle')}</p>
+            {moodboard.length > 0 ? (
+              <ul className="space-y-0.5 text-[11px] text-surface-300">
+                {moodboard.map((item, index) => (
+                  <li key={`${item}-${index}`}>• {item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[11px] text-surface-500">{t('brief.moodboardEmpty')}</p>
+            )}
+          </div>
           <p className="text-[11px] text-surface-500">{t('brief.hint')}</p>
           <div className="flex flex-wrap gap-2 pt-1">
             <button

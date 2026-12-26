@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Asset, ProjectPage, ReviewComment, get_db
-from app.models import DesignSystemExtractRequest, DesignSystemUpdate
+from app.models import DesignSystemExtractRequest, DesignSystemImportRequest, DesignSystemUpdate
 from app.routers.projects import _dumps, _get_project_or_404, _loads, _page_to_dict
 from app.services.design_system_service import (
     UrlExtractionError,
@@ -21,6 +21,7 @@ from app.services.design_system_service import (
     extract_from_url,
     figma_frames,
     figma_variables,
+    import_figma_variables,
     normalize_design_system,
     shadcn_css,
     tailwind_config,
@@ -91,6 +92,24 @@ async def apply_project_design_system(
         'pages': [_page_to_dict(page) for page in pages],
         'current_code': project.current_code,
     }
+
+
+@router.post('/{project_id}/design-system/import')
+async def import_project_design_system(
+    project_id: int,
+    req: DesignSystemImportRequest,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """Import Figma Variables / Tokens Studio JSON into the project design system."""
+    project = await _get_project_or_404(db, project_id)
+    try:
+        imported = import_figma_variables(req.payload, base=_loads(project.design_system))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    project.design_system = _dumps(imported)
+    await db.flush()
+    await db.refresh(project)
+    return {'design_system': imported}
 
 
 @router.post('/{project_id}/design-system/extract')

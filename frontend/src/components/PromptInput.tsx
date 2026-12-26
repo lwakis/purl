@@ -4,6 +4,7 @@ import {
   GlobeAltIcon,
   Squares2X2Icon,
   RectangleStackIcon,
+  DocumentTextIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
@@ -23,6 +24,8 @@ export default function PromptInput() {
     generationError,
     setGenerationError,
     selectedModel,
+    brief,
+    setBriefOpen,
     setDesignSystem,
     setTemplatesOpen,
     setVariantsOpen,
@@ -224,6 +227,19 @@ export default function PromptInput() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setBriefOpen(true)}
+          disabled={isGenerating}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors focus-ring disabled:opacity-40 ${
+            brief
+              ? 'bg-primary-600/15 border-primary-500/50 text-primary-300'
+              : 'bg-surface-900 border-line text-surface-300 hover:text-surface-100 hover:border-line-strong'
+          }`}
+        >
+          <DocumentTextIcon className="w-3.5 h-3.5" />
+          {t('brief.open')}
+        </button>
         <button
           type="button"
           onClick={() => setTemplatesOpen(true)}

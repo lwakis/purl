@@ -67,7 +67,11 @@ What's in the repo right now:
 
 ### Design platform
 
-- [x] Design brief — structured audience/goal/tone/must-have/avoid/references stored on the project, edited in the Brief panel and threaded through generation, iteration, site generation and section variants
+- [x] Design brief — structured audience/goal/tone/must-have/avoid/references stored on the project, edited from the landing prompt and the workspace Brief panel, and threaded through generation, iteration, site generation and section variants
+- [x] Moodboard wiring — reference notes are merged into the brief and reference images are sent as multimodal inputs within the attachment limits
+- [x] Design-critique hotspots — critique issues carry element selectors, highlight in the preview and pin comments at the real element position
+- [x] Brand lock indicator in the topbar when the project design system is locked
+- [x] Figma Variables import — `POST /api/projects/{id}/design-system/import` merges Figma Variables / Tokens Studio JSON into the project design system
 - [x] Review → fix loop — “Fix in chat” per review comment and “Fix open (N)” for all open comments; comments resolve automatically after a successful iteration
 - [x] Section variants — `POST /api/sections/variants` plus a dialog to preview and apply 2–3 alternatives for one section
 - [x] Section library — eight built-in section templates rendered with project tokens, listed and inserted from the visual editor panel

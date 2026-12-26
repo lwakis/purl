@@ -62,6 +62,7 @@ def test_design_critique_scores_weak_and_strong_pages():
     assert weak['verdict'] == 'needs-work'
     assert any(issue['category'] == 'conversion' for issue in weak['issues'])
     assert any(issue['category'] == 'responsive' for issue in weak['issues'])
+    assert any(issue.get('selector') for issue in weak['issues'])
 
     strong = critique_design(_mock_generate_html('Landing page for a coffee shop'))
     assert strong['score'] >= 80

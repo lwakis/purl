@@ -38,13 +38,34 @@ _PX_RE = re.compile(r'(\d+(?:\.\d+)?)px', re.IGNORECASE)
 _REM_RE = re.compile(r'(\d+(?:\.\d+)?)rem', re.IGNORECASE)
 
 
-def _issue(severity: str, category: str, message: str, fix: str = '') -> dict[str, str]:
-    return {
+def _issue(
+    severity: str, category: str, message: str, fix: str = '', selector: str = ''
+) -> dict[str, str]:
+    issue = {
         'severity': severity,
         'category': category,
         'message': message,
         'fix': fix,
     }
+    if selector:
+        issue['selector'] = selector
+    return issue
+
+
+def _selector(element: Any) -> str:
+    if element is None or not getattr(element, 'name', None):
+        return ''
+    if element.get('id'):
+        return f'{element.name}#{element["id"]}'
+    classes = [str(item) for item in (element.get('class') or []) if str(item).strip()]
+    if classes:
+        return f'{element.name}.{classes[0]}'
+    parent = element.parent
+    if parent is not None and getattr(parent, 'children', None):
+        same = [child for child in parent.children if getattr(child, 'name', None) == element.name]
+        if len(same) > 1:
+            return f'{element.name}:nth-of-type({same.index(element) + 1})'
+    return element.name
 
 
 def _resolve_vars(value: str, variables: dict[str, str]) -> str:
@@ -90,11 +111,15 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
     h2_count = sum(1 for heading in headings if heading.name == 'h2')
 
     cta_count = 0
+    cta_elements: list[Any] = []
     for element in soup.find_all(['button', 'a']):
         text = element.get_text(' ', strip=True)
         classes = ' '.join(element.get('class') or [])
         if _CTA_RE.search(text) or _CTA_CLASS_RE.search(classes):
             cta_count += 1
+            cta_elements.append(element)
+    first_section = sections[0] if sections else body
+    h1_elements = [heading for heading in headings if heading.name == 'h1']
 
     font_families: set[str] = set()
     for raw in _FONT_FAMILY_RE.findall(css):
@@ -135,6 +160,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'hierarchy',
                 'No H1 heading found',
                 'Add one clear H1 that states the offer.',
+                _selector(first_section),
             )
         )
     elif h1_count > 1:
@@ -144,6 +170,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'hierarchy',
                 f'Multiple H1 headings ({h1_count})',
                 'Keep one H1 and use H2/H3 for sections.',
+                _selector(h1_elements[1] if len(h1_elements) > 1 else first_section),
             )
         )
     else:
@@ -156,6 +183,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'hierarchy',
                 'No H2 section headings',
                 'Break the page into named sections.',
+                _selector(first_section),
             )
         )
     elif h1_count == 1:
@@ -201,6 +229,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'conversion',
                 'No clear call to action found',
                 'Add a primary button or link with an action verb.',
+                _selector(first_section),
             )
         )
     elif cta_count > 8:
@@ -210,6 +239,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'conversion',
                 f'Many competing calls to action ({cta_count})',
                 'Keep one primary action per section and demote secondary links.',
+                _selector(cta_elements[0] if cta_elements else first_section),
             )
         )
     else:
@@ -252,6 +282,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'typography',
                 'No explicit line-height',
                 'Set line-height around 1.5-1.7 for readable body copy.',
+                _selector(body),
             )
         )
     else:
@@ -264,6 +295,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'color',
                 f'Large color palette ({len(colors)} colors)',
                 'Reduce to a primary, accent, neutral and surface palette.',
+                _selector(body),
             )
         )
     elif colors and len(colors) <= 10:
@@ -276,6 +308,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'layout',
                 'No max-width container detected',
                 'Constrain content width so lines and sections stay readable on wide screens.',
+                _selector(body),
             )
         )
     else:
@@ -288,6 +321,7 @@ def critique_design(html: str, design_system: dict | None = None) -> dict[str, A
                 'responsive',
                 'No responsive media queries detected',
                 'Add breakpoints for mobile and tablet layouts.',
+                _selector(body),
             )
         )
     else:

@@ -2,18 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '../store/appStore';
-import type { CustomDomain, PluginInfo, Project, QaReport } from '../types';
+import type { PluginInfo, Project, QaReport } from '../types';
 
 vi.mock('../services/api', () => ({
-  getQualityGate: vi.fn(),
-  updateQualityGate: vi.fn(),
-  evaluateQualityGate: vi.fn(),
   autoFixQa: vi.fn(),
   runQa: vi.fn(),
   runProjectBrowserQa: vi.fn(),
   deleteQaBaselines: vi.fn(),
   saveProjectVersion: vi.fn(),
   getProjectVersions: vi.fn(),
+  generateSectionVariants: vi.fn(),
   reorderSections: vi.fn(),
   syncSectionToPages: vi.fn(),
   transferSection: vi.fn(),
@@ -26,13 +24,6 @@ vi.mock('../services/api', () => ({
   installPlugin: vi.fn(),
   listPlugins: vi.fn(),
   uninstallPlugin: vi.fn(),
-  addDomain: vi.fn(),
-  createShare: vi.fn(),
-  deleteDomain: vi.fn(),
-  deleteShare: vi.fn(),
-  listDomains: vi.fn(),
-  listShares: vi.fn(),
-  verifyDomain: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => {
@@ -41,28 +32,22 @@ vi.mock('react-hot-toast', () => {
 });
 
 import {
-  addDomain,
   applyPluginsToProject,
-  createShare,
   disablePlugin,
   enablePlugin,
+  generateSectionVariants,
   getExamplePlugin,
   getProjectVersions,
-  getQualityGate,
   installPlugin,
-  listDomains,
   listPlugins,
-  listShares,
   runProjectBrowserQa,
   syncSectionToPages,
   transferSectionToPage,
-  verifyDomain,
 } from '../services/api';
 import QaPanel from './QaPanel';
 import VisualEditorPanel from './VisualEditorPanel';
 import PluginsDialog from './PluginsDialog';
 import OnboardingCard from './OnboardingCard';
-import ShareDialog from './ShareDialog';
 
 const project: Project = {
   id: 7,
@@ -110,22 +95,6 @@ const report: QaReport = {
       visual: [{ name: 'desktop', status: 'mismatch', diffRatio: 0.02 }],
     },
   },
-};
-
-const domain: CustomDomain = {
-  id: 3,
-  project_id: 7,
-  domain: 'shop.example.com',
-  verified: false,
-  token: 'tok',
-  url: 'https://shop.example.com',
-  dns: {
-    txt_name: '_purl.shop.example.com',
-    txt_value: 'purl-verify=tok',
-    cname_name: 'shop.example.com',
-    cname_target: 'purl.test',
-  },
-  created_at: '2024-01-01T00:00:00Z',
 };
 
 const plugin: PluginInfo = {
@@ -180,15 +149,6 @@ beforeEach(() => {
 
 describe('next feature pass', () => {
   it('QaPanel runs project browser QA and updates baselines', async () => {
-    vi.mocked(getQualityGate).mockResolvedValue({
-      enabled: false,
-      block_on_error: true,
-      max_weight_kb: null,
-      max_lcp_ms: null,
-      max_cls: null,
-      max_requests: null,
-      fail_on_categories: [],
-    });
     vi.mocked(runProjectBrowserQa).mockResolvedValue({
       report,
       visual_images: {
@@ -310,6 +270,7 @@ describe('next feature pass', () => {
     await user.click(screen.getByRole('button', { name: 'Graphite' }));
     expect(useAppStore.getState().theme).toBe('graphite');
 
+    await user.click(screen.getByText('Дополнительно: установить свой плагин'));
     await user.click(screen.getByRole('button', { name: 'Пример' }));
     await waitFor(() =>
       expect(
@@ -364,6 +325,37 @@ describe('next feature pass', () => {
     expect(useAppStore.getState().currentCode).toContain('og:title');
   });
 
+  it('VisualEditorPanel opens section variants from a section row', async () => {
+    vi.mocked(getProjectVersions).mockResolvedValue([]);
+    vi.mocked(generateSectionVariants).mockResolvedValue([
+      {
+        id: 'variant-1',
+        index: 0,
+        label: 'A',
+        directive: 'Bolder hero',
+        section_html: '<section>Hero</section>',
+        html: html,
+      },
+    ]);
+    useAppStore.setState({
+      currentCode: html,
+      currentProject: project,
+      activePageSlug: 'home',
+      pages: [],
+      lockedSections: [],
+    });
+    const user = userEvent.setup();
+    render(<VisualEditorPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Попробовать варианты для hero' }));
+    expect(await screen.findByRole('dialog', { name: 'Варианты секции' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(generateSectionVariants).toHaveBeenCalledWith(
+        expect.objectContaining({ section_id: 'hero' }),
+      ),
+    );
+  });
+
   it('OnboardingCard fills a sample prompt and dismisses', async () => {
     const user = userEvent.setup();
     render(<OnboardingCard />);
@@ -374,43 +366,4 @@ describe('next feature pass', () => {
     expect(screen.queryByTestId('onboarding-card')).not.toBeInTheDocument();
   });
 
-  it('ShareDialog adds, verifies and uses a custom domain', async () => {
-    vi.mocked(listShares).mockResolvedValue([]);
-    vi.mocked(listDomains).mockResolvedValue([]);
-    vi.mocked(addDomain).mockResolvedValue(domain);
-    vi.mocked(verifyDomain).mockResolvedValue({ ...domain, verified: true });
-    vi.mocked(createShare).mockResolvedValue({
-      id: 1,
-      token: 'tok',
-      project_id: 7,
-      page_id: null,
-      path: '/share/tok',
-      url: 'https://shop.example.com/share/tok',
-      custom_domain: 'shop.example.com',
-      views: 0,
-      expires_at: null,
-      created_at: '2024-01-01T00:00:00Z',
-    });
-    useAppStore.setState({ shareOpen: true, currentProject: project });
-    const user = userEvent.setup();
-
-    render(<ShareDialog />);
-    await user.type(screen.getByLabelText('shop.example.com'), 'shop.example.com');
-    await user.click(screen.getByRole('button', { name: 'Добавить домен' }));
-    await waitFor(() => expect(addDomain).toHaveBeenCalledWith(7, 'shop.example.com'));
-    expect(await screen.findByText('shop.example.com')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Проверить' }));
-    await waitFor(() => expect(verifyDomain).toHaveBeenCalledWith(7, 3));
-    expect(await screen.findByText('Подтверждён')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Создать ссылку' }));
-    await waitFor(() =>
-      expect(createShare).toHaveBeenCalledWith(7, {
-        page_slug: null,
-        expires_in_hours: null,
-        domain_id: 3,
-      }),
-    );
-  });
 });

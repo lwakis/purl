@@ -37,6 +37,7 @@ test('preset chips are one tab stop and respond to arrow keys', async ({ page })
   const auto = page.getByRole('radio', { name: 'Авто' });
   const swiss = page.getByRole('radio', { name: 'Швейцарский' });
   await expect(auto).toBeVisible();
+  await expect(swiss).toBeVisible();
 
   // Roving tabindex: the selected chip is the row's only tab stop, so Tab
   // leaves the group instead of stepping through every preset.
