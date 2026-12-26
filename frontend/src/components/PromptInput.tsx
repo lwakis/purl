@@ -206,7 +206,7 @@ export default function PromptInput() {
             isGenerating
               ? 'bg-primary-600 text-white shadow-cta animate-safelight-breathe'
               : prompt.trim()
-                ? 'bg-primary-600 text-white shadow-cta hover:bg-primary-500 active:scale-[0.98]'
+                ? 'bg-primary-600 text-white shadow-cta hover:bg-primary-700 active:scale-[0.98]'
                 : 'bg-surface-800 text-surface-500 border-line cursor-not-allowed'
           }`}
         >
@@ -272,7 +272,7 @@ export default function PromptInput() {
             type="button"
             onClick={() => void handleImportUrl()}
             disabled={!url.trim() || importing || isGenerating}
-            className="px-3 py-2 rounded-lg text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+            className="px-3 py-2 rounded-lg text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
           >
             {importing ? t('prompt.importing') : t('prompt.importUrl')}
           </button>

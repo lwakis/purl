@@ -483,7 +483,7 @@ export default function SiteStructurePanel() {
             type="button"
             onClick={() => void handleSave()}
             disabled={busy}
-            className="px-3 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+            className="px-3 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
           >
             {busy ? t('ds.saving') : t('structure.save')}
           </button>

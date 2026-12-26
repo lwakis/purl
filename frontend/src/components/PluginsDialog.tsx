@@ -433,7 +433,7 @@ export default function PluginsDialog() {
               type="button"
               onClick={() => void handleInstall()}
               disabled={busy || !manifestText.trim()}
-              className="px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+              className="px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
             >
               {busy ? t('plugins.installing') : t('plugins.install')}
             </button>

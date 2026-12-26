@@ -739,7 +739,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
                 onClick={handleSend}
                 disabled={!message.trim() || isGenerating || !currentCode}
                 aria-label={t('app.sendAria')}
-                className="w-9 h-9 flex items-center justify-center rounded-full bg-primary-600 text-white shadow-cta hover:bg-primary-500 active:scale-[0.98] transition-all disabled:bg-surface-700 disabled:text-surface-500 disabled:shadow-none disabled:cursor-not-allowed focus-ring"
+                className="w-9 h-9 flex items-center justify-center rounded-full bg-primary-600 text-white shadow-cta hover:bg-primary-700 active:scale-[0.98] transition-all disabled:bg-surface-700 disabled:text-surface-500 disabled:shadow-none disabled:cursor-not-allowed focus-ring"
               >
                 <ArrowUpIcon className="w-4 h-4" />
               </button>

@@ -235,6 +235,13 @@ export default function QaPanel() {
     visual?: QaVisualEntry[];
   };
   const visuals = browserChecks.visual ?? [];
+  const design = qaReport?.design;
+  const designVerdictKey =
+    design?.verdict === 'needs-work'
+      ? 'needsWork'
+      : design?.verdict === 'strong'
+        ? 'strong'
+        : 'solid';
 
   return (
     <div
@@ -323,7 +330,7 @@ export default function QaPanel() {
               type="button"
               onClick={handleFix}
               disabled={isGenerating}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
             >
               <SparklesIcon className="w-3.5 h-3.5" />
               {t('qa.fixWithAi')}
@@ -369,6 +376,75 @@ export default function QaPanel() {
                 <span>CLS {browserChecks.performance.cls ?? 0}</span>
                 <span>{Math.round((browserChecks.performance.transferBytes ?? 0) / 1024)} KB</span>
                 <span>{browserChecks.performance.requests ?? 0} req</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {design && (
+          <div className="mb-4 rounded-lg bg-surface-800 border border-line p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="exposure-label text-surface-500">{t('qa.designTitle')}</p>
+              <span
+                className={`text-[11px] ${
+                  design.score >= 85
+                    ? 'text-status-success'
+                    : design.score >= 70
+                      ? 'text-status-warning'
+                      : 'text-status-error'
+                }`}
+              >
+                {t('qa.designScore', { score: design.score })} ·{' '}
+                {t(`qa.designVerdict.${designVerdictKey}` as never)}
+              </span>
+            </div>
+            <p className="text-[11px] text-surface-500">
+              {t('qa.designMetrics', {
+                sections: design.metrics?.sections ?? 0,
+                cta: design.metrics?.cta ?? 0,
+                fontFamilies: design.metrics?.font_families ?? 0,
+                colors: design.metrics?.colors ?? 0,
+              })}
+            </p>
+            {design.strengths.length > 0 && (
+              <div>
+                <p className="exposure-label text-surface-500 mb-1">{t('qa.designStrengths')}</p>
+                <ul className="space-y-0.5 text-xs text-surface-300">
+                  {design.strengths.slice(0, 6).map((strength, index) => (
+                    <li key={`${strength}-${index}`}>• {strength}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {design.issues.length > 0 && (
+              <div>
+                <p className="exposure-label text-surface-500 mb-1">{t('qa.designIssues')}</p>
+                <ul className="space-y-1 text-xs">
+                  {design.issues.slice(0, 8).map((issue, index) => (
+                    <li
+                      key={`${issue.category}-${issue.message}-${index}`}
+                      className="rounded-md bg-surface-900 border border-line px-2 py-1.5"
+                    >
+                      <span
+                        className={`exposure-label mr-1 ${
+                          issue.severity === 'error'
+                            ? 'text-status-error'
+                            : issue.severity === 'warning'
+                              ? 'text-status-warning'
+                              : 'text-surface-500'
+                        }`}
+                      >
+                        {issue.severity}
+                      </span>
+                      <span className="text-surface-200">{issue.message}</span>
+                      {issue.fix && (
+                        <p className="text-[11px] text-surface-500 mt-0.5">
+                          {t('qa.designFix')}: {issue.fix}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
           </div>

@@ -124,7 +124,7 @@ export default function TokenGate({ onSubmit }: TokenGateProps) {
                 pending
                   ? 'cursor-progress bg-primary-600/80 text-surface-50 shadow-cta'
                   : canSubmit
-                    ? 'bg-primary-600 text-surface-50 shadow-cta hover:bg-primary-500 active:scale-[0.99]'
+                    ? 'bg-primary-600 text-surface-50 shadow-cta hover:bg-primary-700 active:scale-[0.99]'
                     : 'cursor-not-allowed border border-line bg-surface-800 text-surface-500'
               }`}
             >

@@ -32,6 +32,7 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 from app.config import settings
+from app.services.design_critique_service import critique_design
 from app.services.design_system_service import (
     normalize_design_system,
     validate_contrast,
@@ -653,10 +654,12 @@ async def run_qa(
     issues = _dedupe(static_issues + browser_issues + vision_issues)
     score = _score(issues)
     passed = not any(issue['severity'] == 'error' for issue in issues)
+    design = critique_design(html, design_system=design_system)
     report = {
         'score': score,
         'passed': passed,
         'issues': issues,
+        'design': design,
         'checks': {
             'static': summary,
             'browser': {
@@ -681,6 +684,11 @@ async def run_qa(
                 'visual': browser_payload.get('visual', []),
             },
             'vision': vision_meta,
+            'design': {
+                'score': design['score'],
+                'verdict': design['verdict'],
+                'issues': len(design['issues']),
+            },
         },
         'duration_ms': int((time.perf_counter() - started) * 1000),
     }
@@ -868,16 +876,28 @@ def auto_fix_html(html: str) -> tuple[str, list[str]]:
 
 
 def qa_prompt_block(report: dict) -> str:
-    """Render QA issues as an additive prompt block for auto-repair."""
+    """Render QA and design-critique issues as an additive prompt block for auto-repair."""
     issues = [
         issue for issue in report.get('issues', []) if issue.get('severity') in ('error', 'warning')
     ]
-    if not issues:
-        return ''
-    lines = [
-        'AUTOMATED QA FOUND THESE ISSUES — fix every one while preserving the design:',
+    design_issues = [
+        issue
+        for issue in (report.get('design') or {}).get('issues', [])
+        if issue.get('severity') in ('error', 'warning')
     ]
-    for issue in issues[:12]:
-        selector = f' [{issue["selector"]}]' if issue.get('selector') else ''
-        lines.append(f'- ({issue["severity"]}/{issue["category"]}){selector} {issue["message"]}')
+    if not issues and not design_issues:
+        return ''
+    lines: list[str] = []
+    if issues:
+        lines.append('AUTOMATED QA FOUND THESE ISSUES — fix every one while preserving the design:')
+        for issue in issues[:12]:
+            selector = f' [{issue["selector"]}]' if issue.get('selector') else ''
+            lines.append(
+                f'- ({issue["severity"]}/{issue["category"]}){selector} {issue["message"]}'
+            )
+    if design_issues:
+        lines.append('DESIGN CRITIQUE — improve these while keeping the same concept:')
+        for issue in design_issues[:8]:
+            fix = f' Fix: {issue["fix"]}' if issue.get('fix') else ''
+            lines.append(f'- ({issue["severity"]}/{issue["category"]}) {issue["message"]}{fix}')
     return '\n'.join(lines)

@@ -189,7 +189,7 @@ export default function TemplatesGallery() {
               type="button"
               onClick={() => void handleSaveTemplate()}
               disabled={!templateName.trim() || savingTemplate}
-              className="px-2.5 py-1.5 rounded-md text-xs bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+              className="px-2.5 py-1.5 rounded-md text-xs bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
             >
               {savingTemplate ? t('templates.saving') : t('templates.saveCurrent')}
             </button>
@@ -258,7 +258,7 @@ export default function TemplatesGallery() {
                     type="button"
                     onClick={() => void handleUse(template.slug)}
                     disabled={using !== null}
-                    className="flex-1 px-2 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+                    className="flex-1 px-2 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
                   >
                     {using === template.slug ? t('templates.using') : t('templates.use')}
                   </button>

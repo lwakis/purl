@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Deterministic offline design critique in QA (`design_critique_service.py`): hierarchy, typography, palette, layout, responsive rules, CTA and polish checks produce a score, verdict, strengths, concrete issues and suggested fixes in `report.design`, `checks.design`, the QA prompt block and the QA panel — no extra LLM call required.
+- Playwright visual regression for all six shell themes (`frontend/e2e/themes.spec.ts` + snapshots) and an end-to-end plugins flow covering theme switching, connecting the SEO plugin and applying it to the project (`frontend/e2e/plugins.spec.ts`).
+- Self-hosted fonts via Fontsource (`@fontsource-variable/inter-tight`, `@fontsource/jetbrains-mono`), removing the runtime Google Fonts dependency and making visual tests deterministic offline.
 - Structured generation pipeline: page spec, design plan, design-system resolution, automated QA and one automatic repair pass.
 - Automated design QA (static checks + Playwright/axe-core browser QA, optional vision critique) with a QA panel and "fix with AI".
 - Automatic continuation for truncated model responses.
@@ -43,6 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Primary buttons meet WCAG AA contrast in the dark and amber themes (`primary-600` darkened, hover uses `primary-700`), fixing the landing and command-palette axe scans.
+- Playwright config uses 4 workers and a 90s timeout so Vite's cold start no longer trips the first navigation.
 - Autosave now persists the design system, QA report and site plan, keeps the home page as the project's current code when editing other pages, and avoids redundant save loops.
 - API client handles empty/204 responses on delete operations; project/page deletion cleans up share links and deployments.
 - Export escaping for JSX text/attributes, custom CSS properties, Vue/Svelte/Astro templates and Tailwind config; section replacement preserves `data-purl-section` markers and unwraps nested documents.

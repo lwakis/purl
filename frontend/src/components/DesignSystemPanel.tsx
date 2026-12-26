@@ -467,7 +467,7 @@ export default function DesignSystemPanel() {
                 type="button"
                 onClick={() => void handleSave()}
                 disabled={!currentProject || busy !== null}
-                className="px-2.5 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+                className="px-2.5 py-1.5 rounded-md bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
               >
                 {busy === 'save' ? t('ds.saving') : t('ds.save')}
               </button>

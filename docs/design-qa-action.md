@@ -5,7 +5,9 @@ static checks (doctype, lang, viewport, headings, labels, alt text, placeholder
 copy, broken anchor links, render-blocking scripts) plus headless Chromium checks
 (horizontal overflow at 320/375/768/1024/1440, axe-core WCAG A/AA, broken
 images, failed fonts, tap targets, runtime errors, performance budget and
-optional visual-regression baselines).
+optional visual-regression baselines). Reports also include a deterministic
+offline design critique (score, verdict, strengths, issues and suggested fixes)
+under `design`.
 
 ## Usage
 

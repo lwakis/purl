@@ -278,7 +278,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
               type="button"
               onClick={() => void handleCreate()}
               disabled={saving || !form.name.trim() || !form.fragment.trim()}
-              className="px-3 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+              className="px-3 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
             >
               {saving ? t('preset.saving') : t('preset.save')}
             </button>

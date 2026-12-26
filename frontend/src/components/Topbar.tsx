@@ -163,7 +163,7 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
             onClick={handleNewProject}
             className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors focus-ring ${
               isEmpty
-                ? 'bg-primary-600 text-white shadow-cta hover:bg-primary-500 active:bg-primary-700'
+                ? 'bg-primary-600 text-white shadow-cta hover:bg-primary-700 active:bg-primary-700'
                 : 'border border-line text-surface-200 hover:border-line-strong hover:text-surface-100 hover:bg-surface-800 active:bg-surface-700'
             }`}
             title={t('topbar.newProject')}

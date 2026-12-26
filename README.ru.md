@@ -31,6 +31,7 @@
 - **Итерации в чате.** «Сделай кнопки крупнее», «переключи на тёмную тему». Purl переписывает страницу, и предпросмотр обновляется.
 - **React-экспорт.** Превращает готовую страницу в готовый Vite + React-проект — скачивается zip с `App.jsx`, `main.jsx`, `package.json`, `index.html` и README; дальше достаточно `npm install && npm run dev`.
 - **Структурированный пайплайн с QA.** Генерация идёт по этапам план → спецификация → дизайн-система → код → автоматический QA (статические проверки плюс браузерные проверки Playwright/axe-core, битые ссылки/шрифты, performance-бюджет и проектные baseline-скриншоты для визуальной регрессии) → опциональное автоисправление; каждый этап стримится через SSE. Панель QA запускает браузерные проверки, показывает baseline/текущий/diff-скриншоты и позволяет утвердить baseline; настраиваемый quality gate может блокировать экспорт/деплой, а детерминированное автоисправление закрывает типовые замечания по доступности и безопасности.
+- **Дизайн-критика.** QA включает детерминированную офлайн-критику дизайна — иерархия, типографика, палитра, композиция, адаптивность, CTA и полировка — со score, вердиктом, сильными сторонами, конкретными замечаниями и предложенными исправлениями в панели QA. Дополнительный вызов LLM не нужен, всё работает и в mock-режиме.
 - **Многостраничные сайты и дизайн-системы.** Генерация небольшого многостраничного сайта, редактирование страниц по отдельности, копирование секций между страницами и синхронизация общего header/footer на все страницы, извлечение токенов из HTML или публичного URL, фиксация дизайн-системы проекта и экспорт бандлов Tailwind/shadcn/Figma variables. Встроенный Figma-плагин (`figma-plugin/`) синхронизирует токены в Figma Variables и Paint Styles.
 - **Шаблоны, свои пресеты и инспектор элементов.** Стартовые шаблоны, собственные стилевые пресеты, клик по элементу предпросмотра для правки текста/стиля, перегенерация отдельной секции, undo/redo правок кода и семантический diff по секциям.
 - **Экспорт в разные форматы, шаринг и деплой.** Экспорт в HTML, React, Vue, Svelte, Astro, Tailwind или бандл Figma/DESIGN.md (с опциональной проверкой реальной сборкой `npm run build`); публичные ссылки на весь сайт или страницу, деплой всех страниц в Netlify или GitHub Pages и импорт/экспорт архивов проектов.
@@ -180,7 +181,7 @@ in-memory: rate limiter · TTL cache
 
 | Слой | Технология |
 |---|---|
-| Фронтенд | React 19, TypeScript 7, Vite 8, Tailwind CSS, zustand, react-syntax-highlighter |
+| Фронтенд | React 19, TypeScript 7, Vite 8, Tailwind CSS, zustand, react-syntax-highlighter, self-hosted Inter Tight / JetBrains Mono через Fontsource |
 | Бэкенд | Python >= 3.13, FastAPI, SQLAlchemy 2 (async), uvicorn |
 | База данных | SQLite через aiosqlite |
 | Стриминг | Server-Sent Events (SSE) |
@@ -217,7 +218,7 @@ purl/
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
-│   ├── e2e/                 # Playwright: smoke, клавиатура и axe-аудит
+│   ├── e2e/                 # Playwright: smoke, клавиатура, axe-аудит, визуальные регрессии тем и поток плагинов
 │   ├── qa/                  # скрипты браузерного QA и проверки JSX
 │   └── package.json
 ├── figma-plugin/            # Figma-плагин синхронизации дизайн-системы Purl
@@ -459,10 +460,13 @@ uv run ruff format .    # format
 # Frontend (from frontend/)
 npx vitest run          # run the test suite
 npm run build           # type-check (tsc -b) and build
-npm run test:e2e        # end-to-end smoke, клавиатура и WCAG A/AA
+npm run test:e2e        # end-to-end smoke, клавиатура, WCAG A/AA,
+                        # визуальные регрессии тем и поток плагинов
                         # (Playwright + axe); сам поднимает backend (mock)
                         # и Vite на :8000/:5173
                         #   first run: npx playwright install chromium
+npx playwright test e2e/themes.spec.ts --update-snapshots
+                        # перегенерировать скриншоты тем после намеренного изменения UI
 
 # Repo root
 pre-commit install             # once, to enable hooks

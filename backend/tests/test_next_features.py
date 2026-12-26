@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from app.services.design_critique_service import critique_design
 from app.services.mock_provider import _mock_generate_html
 from app.services.plugin_service import BUILTIN_PLUGINS, apply_plugins_to_html
 from app.services.qa_service import run_qa
@@ -50,6 +51,32 @@ async def test_mock_generic_follows_design_system_and_has_section_markers():
     messages = ' '.join(issue['message'] for issue in report['issues'])
     assert 'Design-system colors not found' not in messages
     assert 'Design-system font not referenced' not in messages
+
+
+def test_design_critique_scores_weak_and_strong_pages():
+    weak = critique_design(
+        '<!DOCTYPE html><html><head><style>body{font-family:Arial;color:#111}</style></head>'
+        '<body><div>Hello</div></body></html>'
+    )
+    assert weak['score'] < 50
+    assert weak['verdict'] == 'needs-work'
+    assert any(issue['category'] == 'conversion' for issue in weak['issues'])
+    assert any(issue['category'] == 'responsive' for issue in weak['issues'])
+
+    strong = critique_design(_mock_generate_html('Landing page for a coffee shop'))
+    assert strong['score'] >= 80
+    assert strong['verdict'] in ('strong', 'solid')
+    assert strong['strengths']
+    assert strong['metrics']['h1'] == 1
+
+
+@pytest.mark.asyncio
+async def test_qa_report_includes_design_critique():
+    report = await run_qa(_HTML, use_browser=False, use_vision=False)
+    assert report['design']['score'] >= 0
+    assert report['design']['verdict'] in ('strong', 'solid', 'needs-work')
+    assert report['checks']['design']['score'] == report['design']['score']
+    assert report['checks']['design']['issues'] == len(report['design']['issues'])
 
 
 def test_project_browser_qa_baselines_and_visual_images(client, create_project, monkeypatch):

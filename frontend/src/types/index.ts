@@ -311,10 +311,26 @@ export interface QaBaselineInfo {
   updated_at: string;
 }
 
+export interface QaDesignIssue {
+  severity: 'error' | 'warning' | 'info';
+  category: string;
+  message: string;
+  fix?: string;
+}
+
+export interface QaDesignCritique {
+  score: number;
+  verdict: 'strong' | 'solid' | 'needs-work' | string;
+  strengths: string[];
+  issues: QaDesignIssue[];
+  metrics: Record<string, number>;
+}
+
 export interface QaReport {
   score: number;
   passed: boolean;
   issues: QaIssue[];
+  design?: QaDesignCritique;
   checks?: Record<string, unknown>;
   duration_ms?: number;
 }

@@ -26,9 +26,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // Vite's dev server compiles on demand; too many parallel workers can starve
+  // the first navigation and trip the page-load timeout.
+  workers: process.env.CI ? 1 : 4,
   reporter: [['list'], ['html', { open: 'never' }]],
-  timeout: 60_000,
+  timeout: 90_000,
   expect: { timeout: 15_000 },
 
   use: {
@@ -49,7 +51,7 @@ export default defineConfig({
     {
       // Mock mode: every provider key is forced empty so no real LLM call can
       // escape, even when backend/.env defines provider-specific keys.
-      command: 'uv run uvicorn app.main:app --port 8000',
+      command: 'uv run --no-sync uvicorn app.main:app --port 8000',
       cwd: '../backend',
       url: 'http://localhost:8000/health',
       // Never reuse a dev backend: it may have real provider keys configured.

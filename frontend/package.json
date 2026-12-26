@@ -14,6 +14,8 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fontsource-variable/inter-tight": "^6.0.0",
+    "@fontsource/jetbrains-mono": "^6.0.0",
     "@heroicons/react": "^2.1.5",
     "@tailwindcss/typography": "^0.5.13",
     "react": "^19.0.0",

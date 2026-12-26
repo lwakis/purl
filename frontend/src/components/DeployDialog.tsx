@@ -209,7 +209,7 @@ export default function DeployDialog() {
                 type="button"
                 onClick={() => void handleDeploy()}
                 disabled={busy}
-                className="w-full px-3 py-2 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-40 focus-ring"
+                className="w-full px-3 py-2 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
               >
                 {busy ? t('deploy.deploying') : t('deploy.deploy')}
               </button>

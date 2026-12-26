@@ -727,7 +727,7 @@ export default function PreviewPanel() {
                     type="button"
                     onClick={handleFixError}
                     disabled={isGenerating}
-                    className="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white border border-transparent shadow-cta hover:bg-primary-500 active:scale-[0.98] transition-colors focus-ring disabled:bg-surface-800 disabled:text-surface-500 disabled:border-line disabled:shadow-none disabled:cursor-not-allowed"
+                    className="inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white border border-transparent shadow-cta hover:bg-primary-700 active:scale-[0.98] transition-colors focus-ring disabled:bg-surface-800 disabled:text-surface-500 disabled:border-line disabled:shadow-none disabled:cursor-not-allowed"
                   >
                     {t('preview.errorFix')}
                   </button>

@@ -179,7 +179,7 @@ export default function ElementInspector() {
           type="button"
           onClick={handleApply}
           disabled={busy !== null}
-          className="flex-1 px-2.5 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-500 disabled:opacity-50 focus-ring"
+          className="flex-1 px-2.5 py-1.5 rounded-md font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50 focus-ring"
         >
           {busy === 'apply' ? t('inspector.applying') : t('inspector.apply')}
         </button>

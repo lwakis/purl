@@ -85,6 +85,20 @@ const report: QaReport = {
   score: 88,
   passed: true,
   issues: [],
+  design: {
+    score: 84,
+    verdict: 'solid',
+    strengths: ['Clear H1 heading'],
+    issues: [
+      {
+        severity: 'warning',
+        category: 'typography',
+        message: 'No explicit line-height',
+        fix: 'Set line-height around 1.5-1.7',
+      },
+    ],
+    metrics: { sections: 4, cta: 2, font_families: 2, colors: 8 },
+  },
   checks: {
     browser: {
       available: true,
@@ -199,6 +213,8 @@ describe('next feature pass', () => {
         update_baseline: false,
       }),
     );
+    expect(await screen.findByText('Дизайн-критика')).toBeInTheDocument();
+    expect(screen.getByText('No explicit line-height')).toBeInTheDocument();
     expect(await screen.findByText('Визуальная регрессия')).toBeInTheDocument();
     expect(screen.getByText('Отличается')).toBeInTheDocument();
     expect(screen.getByAltText('Скриншот current для desktop')).toBeInTheDocument();

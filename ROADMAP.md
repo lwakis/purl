@@ -60,12 +60,15 @@ What's in the repo right now:
 - [x] Versioned releases and changelogs (release workflow; tags `v0.1.0`–`v0.9.0` published)
 - [x] Open-source documentation (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY)
 - [x] Automated WCAG 2.1 A/AA scans (axe-core + Playwright) and keyboard/focus regression tests for the landing, workspace, command palette and mobile chat dialog
+- [x] Visual regression for all six shell themes and an end-to-end plugins flow (theme switch, connect a plugin, apply to project)
+- [x] Self-hosted UI fonts (Inter Tight, JetBrains Mono) via Fontsource — no runtime Google Fonts dependency
 - [x] Token usage display (`GET /api/usage` keyed by session; in-memory per-session token counts shown in the header — purely informational for self-hosted users who pay for their own LLM API; mock mode reports zero)
 
 ### P0 — generation quality and control
 
 - [x] Structured pipeline — deterministic page spec, design plan, design-system resolution, code generation and automated QA with one automatic repair pass
 - [x] Automated design QA — static checks (a11y, responsive, SEO, structure, contrast) plus Playwright + axe-core browser QA, optional vision critique, scoring and a QA panel with "fix with AI"
+- [x] Deterministic offline design critique — hierarchy, typography, palette, layout, responsive, CTA and polish checks with score, verdict, strengths, issues and suggested fixes in the QA panel
 - [x] Streaming continuation — truncated model responses are continued automatically instead of being cut off
 - [x] Design system per project — tokens (colors, fonts, spacing, radii), extraction from HTML or URL, DESIGN.md / tokens.json / Tailwind / Figma variables / shadcn exports, contrast validation and a design-system panel
 - [x] Section-level editing — section markers, deterministic element patching (text/styles) via the element inspector, and section regeneration

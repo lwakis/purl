@@ -31,6 +31,7 @@ Flagship features:
 - **Iterate by chat.** "Make the buttons bigger", "switch to a dark theme". Purl rewrites the page and the preview updates.
 - **React export.** Turn a finished page into a ready-to-run Vite + React project — download a zip with `App.jsx`, `main.jsx`, `package.json`, `index.html` and a README; `npm install && npm run dev` is all it takes.
 - **Structured pipeline with QA.** Generation runs plan → spec → design system → code → automated QA (static checks plus Playwright/axe-core browser checks, broken links/fonts, performance budget and project-scoped visual-regression baselines) → optional auto-repair, with every stage streamed over SSE. The QA panel runs browser checks, shows baseline/current/diff screenshots and lets you approve baselines; a configurable quality gate can block export/deploy, and deterministic auto-fix resolves common accessibility/security findings.
+- **Design critique.** QA includes a deterministic, offline design critique — hierarchy, typography, palette, layout, responsive rules, CTA and polish — with a score, verdict, strengths, concrete issues and suggested fixes shown in the QA panel. It needs no extra LLM call and works in mock mode.
 - **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, copy sections between pages or sync a shared header/footer to every page, extract tokens from HTML or a public URL, lock a project's design system, and export Tailwind/shadcn/Figma variable bundles. The bundled Figma plugin (`figma-plugin/`) syncs tokens into Figma Variables and Paint Styles.
 - **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style, regenerate a single section, and undo/redo code changes with a section-level semantic diff.
 - **Multi-format export, sharing and deploy.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, deploy all pages to Netlify or GitHub Pages, and import/export project archives.
@@ -180,7 +181,7 @@ in-memory: rate limiter · TTL cache
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS, zustand, react-syntax-highlighter |
+| Frontend | React 19, TypeScript 7, Vite 8, Tailwind CSS, zustand, react-syntax-highlighter, self-hosted Inter Tight / JetBrains Mono via Fontsource |
 | Backend | Python >= 3.13, FastAPI, SQLAlchemy 2 (async), uvicorn |
 | Database | SQLite via aiosqlite |
 | Streaming | Server-Sent Events (SSE) |
@@ -217,7 +218,7 @@ purl/
 │   │   ├── styles/          # global CSS
 │   │   ├── test/            # vitest setup and helpers
 │   │   └── types/           # shared TypeScript types
-│   ├── e2e/                 # Playwright smoke, keyboard and axe a11y tests
+│   ├── e2e/                 # Playwright smoke, keyboard, axe a11y, theme visual regression and plugin flow tests
 │   ├── qa/                  # browser QA and JSX validation scripts
 │   └── package.json
 ├── figma-plugin/            # Figma plugin: Purl design-system sync
@@ -459,10 +460,13 @@ uv run ruff format .    # format
 # Frontend (from frontend/)
 npx vitest run          # run the test suite
 npm run build           # type-check (tsc -b) and build
-npm run test:e2e        # end-to-end smoke, keyboard and WCAG A/AA scans
+npm run test:e2e        # end-to-end smoke, keyboard, WCAG A/AA scans,
+                        # theme visual regressions and plugin flow
                         # (Playwright + axe), auto-starts backend (mock mode)
                         # and Vite on :8000/:5173
                         #   first run: npx playwright install chromium
+npx playwright test e2e/themes.spec.ts --update-snapshots
+                        # regenerate theme screenshots after an intentional UI change
 
 # Repo root
 pre-commit install             # once, to enable hooks
