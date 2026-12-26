@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Presentation export (PNG/PDF/deck) waits for `DOMContentLoaded` instead of `load`, so an unreachable external font stylesheet cannot hang the renderer.
 - Primary buttons meet WCAG AA contrast in the dark and amber themes (`primary-600` darkened, hover uses `primary-700`), fixing the landing and command-palette axe scans.
 - Playwright config uses 4 workers and a 90s timeout so Vite's cold start no longer trips the first navigation.
 - Autosave now persists the design system, QA report and site plan, keeps the home page as the project's current code when editing other pages, and avoids redundant save loops.
@@ -109,6 +110,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- Frontend dependencies updated to clear `npm audit` findings (Vite dev-server RCE, parse5 DoS, semver ReDoS and postcss-selector-parser complexity); `npm audit` now reports 0 vulnerabilities.
 - URL import and design-system extraction validate every redirect hop and the connected peer address (SSRF and DNS-rebinding protection) and cap response bodies.
 - Project archive import/export sanitizes page slugs and prevents path traversal; duplicate slugs return 409.
 - MCP share-link creation resolves page slugs and validates content and expiry.

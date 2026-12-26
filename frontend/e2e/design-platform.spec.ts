@@ -35,8 +35,12 @@ test('review mode pins a comment on the preview', async ({ page }) => {
   await expect(overlay).toBeVisible();
   await overlay.click({ position: { x: 120, y: 120 } });
   await page.getByPlaceholder('Что здесь изменить?').fill('Сделать заголовок короче');
+  await page.getByLabel('Важность').selectOption('high');
+  await page.getByLabel('Категория').selectOption('accessibility');
   await page.getByRole('button', { name: 'Добавить комментарий' }).click();
-  await expect(page.getByRole('button', { name: /Комментарий в/ })).toBeVisible();
+  const pin = page.getByRole('button', { name: /Комментарий в/ });
+  await expect(pin).toBeVisible();
+  await expect(pin).toHaveAttribute('title', /Высокая/);
 });
 
 test('asset library uploads an image', async ({ page }) => {
@@ -64,6 +68,25 @@ test('asset library uploads an image', async ({ page }) => {
     buffer: png,
   });
   await expect(dialog.getByText('hero.png')).toBeVisible({ timeout: 15_000 });
+});
+
+test('exports a multi-page PDF deck', async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
+  await page.goto('/');
+  await page.getByTestId('prompt-input').fill('Лендинг для HR-SaaS');
+  const projectCreated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/projects') && response.request().method() === 'POST',
+    { timeout: 30_000 },
+  );
+  await page.getByTestId('generate-button').click();
+  await projectCreated;
+  await expect(page.getByTestId('preview-iframe')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Deck/ }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('presentation-deck.pdf');
 });
 
 test('accessibility overlay highlights issues in the preview', async ({ page }) => {

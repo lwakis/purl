@@ -30,7 +30,7 @@ try {
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
   });
-  await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+  await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 15000 });
   await page.evaluate(() =>
     Promise.race([
       document.fonts?.ready || Promise.resolve(),
