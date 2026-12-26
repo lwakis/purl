@@ -8,13 +8,14 @@ import json
 import logging
 from collections.abc import AsyncGenerator, Sequence
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import Asset, Project, ProjectPage, async_session_factory
+from app.database import Asset, CustomSection, Project, ProjectPage, async_session_factory, get_db
 from app.models import (
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
@@ -76,6 +77,7 @@ from app.services.provider_catalog import list_providers
 from app.services.qa_service import auto_fix_html, run_qa
 from app.services.rate_limiter import rate_limiter
 from app.services.section_library_service import (
+    insert_section_html,
     insert_section_template,
     list_section_templates,
 )
@@ -782,29 +784,78 @@ async def api_section_variants(req: SectionVariantsRequest, request: Request):
 
 
 @router.post('/sections/library')
-async def api_section_library(req: SectionLibraryRequest, request: Request):
-    """List built-in section templates rendered with the project tokens."""
+async def api_section_library(
+    req: SectionLibraryRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """List built-in and project custom section templates."""
     rate_key, limit = _get_rate_limit_key(request)
     result = rate_limiter.check(rate_key, limit)
     if not result.allowed:
         return _rate_limit_error(int(result.reset_time))
-    return {'templates': list_section_templates(req.design_system)}
+    templates = list_section_templates(req.design_system)
+    if req.project_id:
+        rows = (
+            (
+                await db.execute(
+                    select(CustomSection)
+                    .where(CustomSection.project_id == req.project_id)
+                    .order_by(CustomSection.id.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        templates.extend(
+            {
+                'id': f'custom-{row.id}',
+                'name': row.name,
+                'description': row.description,
+                'category': row.category,
+                'html': row.html,
+                'custom': True,
+            }
+            for row in rows
+        )
+    return {'templates': templates}
 
 
 @router.post('/sections/insert')
-async def api_section_insert(req: SectionInsertRequest, request: Request):
-    """Insert a section template into the page."""
+async def api_section_insert(
+    req: SectionInsertRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """Insert a built-in or custom section template into the page."""
     rate_key, limit = _get_rate_limit_key(request)
     result = rate_limiter.check(rate_key, limit)
     if not result.allowed:
         return _rate_limit_error(int(result.reset_time))
     try:
-        code = insert_section_template(
-            req.code,
-            req.template_id,
-            after_section_id=req.after_section_id,
-            design_system=req.design_system,
-        )
+        if req.template_id.startswith('custom-'):
+            if not req.project_id:
+                raise ValueError('project_id is required for custom sections')
+            try:
+                section_id = int(req.template_id.split('-', 1)[1])
+            except ValueError:
+                raise ValueError('Unknown section template') from None
+            section = await db.get(CustomSection, section_id)
+            if section is None or section.project_id != req.project_id:
+                raise HTTPException(status_code=404, detail='Section not found')
+            code = insert_section_html(
+                req.code,
+                section.html,
+                req.template_id,
+                after_section_id=req.after_section_id,
+            )
+        else:
+            code = insert_section_template(
+                req.code,
+                req.template_id,
+                after_section_id=req.after_section_id,
+                design_system=req.design_system,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     return {'code': code, 'template_id': req.template_id}

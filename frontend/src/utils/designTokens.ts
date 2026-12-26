@@ -1,5 +1,32 @@
 import type { DesignSystem } from '../types';
 
+export function createDefaultDesignSystem(): DesignSystem {
+  return {
+    name: 'Brand',
+    source: 'manual',
+    locked: false,
+    tokens: {
+      colors: {
+        background: '#F7F5F0',
+        surface: '#FFFFFF',
+        text: '#171614',
+        muted: '#6B665E',
+        primary: '#D8492F',
+        accent: '#F06A52',
+        border: '#E4DFD5',
+      },
+      fonts: { display: 'Space Grotesk', body: 'DM Sans', google_fonts: [] },
+      spacing: ['4px', '8px', '16px', '24px', '32px', '48px', '64px'],
+      radii: ['0px', '8px', '16px'],
+      shadows: [],
+      type_scale: {},
+    },
+    components: [],
+    notes: '',
+    brand_kit: { logo_data_url: '', logo_alt: '', palette: [] },
+  };
+}
+
 export function designTokensCss(designSystem: DesignSystem | null | undefined): string {
   if (!designSystem) return '';
   const tokens = designSystem.tokens;

@@ -7,10 +7,12 @@ import {
   exportDesignSystem,
   extractDesignSystem,
   importDesignSystem,
+  importDesignSystemCss,
   saveProjectAsPreset,
   updateDesignSystem,
 } from '../services/api';
-import { designTokensCss } from '../utils/designTokens';
+import { createDefaultDesignSystem, designTokensCss } from '../utils/designTokens';
+import { contrastRatio, derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
 import type { DesignSystem } from '../types';
 
@@ -42,148 +44,6 @@ const CONTRAST_PAIRS: [string, string][] = [
   ['accent', 'background'],
 ];
 
-function parseHex(value: string): [number, number, number] | null {
-  const hex = value.trim().replace('#', '');
-  if (!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(hex)) return null;
-  const full =
-    hex.length === 3
-      ? hex
-          .split('')
-          .map((ch) => ch + ch)
-          .join('')
-      : hex;
-  return [
-    parseInt(full.slice(0, 2), 16),
-    parseInt(full.slice(2, 4), 16),
-    parseInt(full.slice(4, 6), 16),
-  ];
-}
-
-function luminance(rgb: [number, number, number]): number {
-  const channels = rgb.map((value) => {
-    const channel = value / 255;
-    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-}
-
-function contrastRatio(foreground: string, background: string): number | null {
-  const fg = parseHex(foreground);
-  const bg = parseHex(background);
-  if (!fg || !bg) return null;
-  const l1 = luminance(fg);
-  const l2 = luminance(bg);
-  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-}
-
-function rgbToHex(rgb: [number, number, number]): string {
-  return `#${rgb
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase()}`;
-}
-
-function mixHex(a: string, b: string, ratio: number): string {
-  const first = parseHex(a);
-  const second = parseHex(b);
-  if (!first || !second) return a;
-  return rgbToHex([
-    Math.round(first[0] * (1 - ratio) + second[0] * ratio),
-    Math.round(first[1] * (1 - ratio) + second[1] * ratio),
-    Math.round(first[2] * (1 - ratio) + second[2] * ratio),
-  ]);
-}
-
-function saturation(rgb: [number, number, number]): number {
-  const max = Math.max(...rgb) / 255;
-  const min = Math.min(...rgb) / 255;
-  if (max === min) return 0;
-  const lightness = (max + min) / 2;
-  return lightness > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min);
-}
-
-function extractPaletteFromDataUrl(dataUrl: string): Promise<string[]> {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const size = 48;
-        canvas.width = size;
-        canvas.height = size;
-        const context = canvas.getContext('2d');
-        if (!context) {
-          reject(new Error('Canvas unavailable'));
-          return;
-        }
-        context.drawImage(image, 0, 0, size, size);
-        const data = context.getImageData(0, 0, size, size).data;
-        const buckets = new Map<string, { count: number; r: number; g: number; b: number }>();
-        for (let index = 0; index < data.length; index += 4) {
-          if (data[index + 3] < 128) continue;
-          const r = data[index];
-          const g = data[index + 1];
-          const b = data[index + 2];
-          const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
-          const entry = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
-          entry.count += 1;
-          entry.r += r;
-          entry.g += g;
-          entry.b += b;
-          buckets.set(key, entry);
-        }
-        const colors = Array.from(buckets.values())
-          .sort((a, b) => b.count - a.count)
-          .slice(0, 12)
-          .map(
-            (entry) =>
-              [
-                Math.round(entry.r / entry.count),
-                Math.round(entry.g / entry.count),
-                Math.round(entry.b / entry.count),
-              ] as [number, number, number],
-          );
-        if (!colors.length) {
-          reject(new Error('No colors found'));
-          return;
-        }
-        resolve(colors.map(rgbToHex));
-      } catch (err) {
-        reject(err);
-      }
-    };
-    image.onerror = () => reject(new Error('Image failed to load'));
-    image.src = dataUrl;
-  });
-}
-
-function emptyDesignSystem(): DesignSystem {
-  return {
-    name: 'Brand',
-    source: 'manual',
-    locked: false,
-    tokens: {
-      colors: {
-        background: '#F7F5F0',
-        surface: '#FFFFFF',
-        text: '#171614',
-        muted: '#6B665E',
-        primary: '#D8492F',
-        accent: '#F06A52',
-        border: '#E4DFD5',
-      },
-      fonts: { display: 'Space Grotesk', body: 'DM Sans', google_fonts: [] },
-      spacing: ['4px', '8px', '16px', '24px', '32px', '48px', '64px'],
-      radii: ['0px', '8px', '16px'],
-      shadows: [],
-      type_scale: {},
-    },
-    components: [],
-    notes: '',
-    brand_kit: { logo_data_url: '', logo_alt: '', palette: [] },
-  };
-}
-
 export default function DesignSystemPanel() {
   const { t } = useT();
   const {
@@ -196,7 +56,7 @@ export default function DesignSystemPanel() {
     setPages,
     setCurrentCode,
   } = useAppStore();
-  const [draft, setDraft] = useState<DesignSystem>(designSystem ?? emptyDesignSystem());
+  const [draft, setDraft] = useState<DesignSystem>(designSystem ?? createDefaultDesignSystem());
   const [url, setUrl] = useState('');
   const [presetName, setPresetName] = useState('');
   const [componentDraft, setComponentDraft] = useState('');
@@ -204,7 +64,7 @@ export default function DesignSystemPanel() {
 
   useEffect(() => {
     if (designSystemOpen) {
-      const next = designSystem ? structuredClone(designSystem) : emptyDesignSystem();
+      const next = designSystem ? structuredClone(designSystem) : createDefaultDesignSystem();
       if (!next.brand_kit) next.brand_kit = { logo_data_url: '', logo_alt: '', palette: [] };
       setDraft(next);
       setPresetName(designSystem?.name ? `${designSystem.name} preset` : '');
@@ -390,35 +250,8 @@ export default function DesignSystemPanel() {
     setBusy('palette');
     try {
       const palette = await extractPaletteFromDataUrl(logo);
-      const analyzed = palette
-        .map((hex) => {
-          const rgb = parseHex(hex);
-          return rgb ? { hex, lum: luminance(rgb), sat: saturation(rgb) } : null;
-        })
-        .filter((item): item is { hex: string; lum: number; sat: number } => item !== null);
-      if (!analyzed.length) throw new Error('No colors found');
-      const sorted = [...analyzed].sort((a, b) => a.lum - b.lum);
-      const darkest = sorted[0].hex;
-      const lightest = sorted[sorted.length - 1].hex;
-      const bySaturation = [...analyzed].sort((a, b) => b.sat - a.sat);
-      const primary = bySaturation[0]?.hex || draft.tokens.colors.primary;
-      const accent = bySaturation.find((item) => item.hex !== primary)?.hex || primary;
-      let background = lightest;
-      let text = darkest;
-      if ((contrastRatio(text, background) ?? 0) < 4.5) {
-        background = '#F7F5F0';
-        text = '#171614';
-      }
-      const colors = {
-        ...draft.tokens.colors,
-        background,
-        surface: mixHex(background, '#FFFFFF', 0.6),
-        text,
-        muted: mixHex(text, background, 0.55),
-        primary,
-        accent,
-        border: mixHex(background, text, 0.14),
-      };
+      if (!palette.length) throw new Error('No colors found');
+      const colors = derivePaletteTokens(palette, draft.tokens.colors);
       setDraft((prev) => ({
         ...prev,
         tokens: { ...prev.tokens, colors },
@@ -470,19 +303,24 @@ export default function DesignSystemPanel() {
     if (!file || !currentProject) return;
     const reader = new FileReader();
     reader.onload = () => {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(String(reader.result || ''));
-      } catch {
-        toast.error(t('ds.figmaInvalid'));
-        return;
-      }
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        toast.error(t('ds.figmaInvalid'));
-        return;
-      }
+      const raw = String(reader.result || '');
+      const isJson = file.name.toLowerCase().endsWith('.json');
       setBusy('figma');
-      importDesignSystem(currentProject.id, parsed as Record<string, unknown>)
+      const request = isJson
+        ? (() => {
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(raw);
+            } catch {
+              return Promise.reject(new Error(t('ds.figmaInvalid')));
+            }
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+              return Promise.reject(new Error(t('ds.figmaInvalid')));
+            }
+            return importDesignSystem(currentProject.id, parsed as Record<string, unknown>);
+          })()
+        : importDesignSystemCss(currentProject.id, raw);
+      request
         .then((imported) => {
           setDesignSystem(imported);
           setDraft(structuredClone(imported));
@@ -875,7 +713,7 @@ export default function DesignSystemPanel() {
             <label className="block text-[11px] text-surface-400">
               <input
                 type="file"
-                accept="application/json,.json"
+                accept="application/json,.json,.css,.js,.cjs,.mjs"
                 aria-label={t('ds.importFigma')}
                 disabled={!currentProject || busy !== null}
                 onChange={(event) => handleImportFigma(event.target.files?.[0])}

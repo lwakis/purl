@@ -436,6 +436,16 @@ export async function exportPresentation(
   return blob;
 }
 
+export async function exportPresentationDeck(
+  pages: { title: string; html: string }[],
+): Promise<Blob> {
+  const { blob } = await requestBlob('/api/export/presentation-deck', {
+    method: 'POST',
+    body: JSON.stringify({ pages }),
+  });
+  return blob;
+}
+
 export async function importDesignSystem(
   projectId: number,
   payload: Record<string, unknown>,
@@ -443,6 +453,14 @@ export async function importDesignSystem(
   const data = await request<{ design_system: DesignSystem }>(
     `/api/projects/${projectId}/design-system/import`,
     { method: 'POST', body: JSON.stringify({ payload }) },
+  );
+  return data.design_system;
+}
+
+export async function importDesignSystemCss(projectId: number, css: string): Promise<DesignSystem> {
+  const data = await request<{ design_system: DesignSystem }>(
+    `/api/projects/${projectId}/design-system/import-css`,
+    { method: 'POST', body: JSON.stringify({ css }) },
   );
   return data.design_system;
 }
@@ -475,10 +493,14 @@ export async function generateVariants(data: {
 
 export async function listSectionTemplates(
   designSystem?: DesignSystem | null,
+  projectId?: number | null,
 ): Promise<SectionTemplate[]> {
   const response = await request<{ templates: SectionTemplate[] }>('/api/sections/library', {
     method: 'POST',
-    body: JSON.stringify({ design_system: designSystem ?? null }),
+    body: JSON.stringify({
+      design_system: designSystem ?? null,
+      project_id: projectId ?? null,
+    }),
   });
   return response.templates;
 }
@@ -486,7 +508,11 @@ export async function listSectionTemplates(
 export async function insertSectionTemplate(
   code: string,
   templateId: string,
-  options?: { afterSectionId?: string | null; designSystem?: DesignSystem | null },
+  options?: {
+    afterSectionId?: string | null;
+    designSystem?: DesignSystem | null;
+    projectId?: number | null;
+  },
 ): Promise<string> {
   const response = await request<{ code: string }>('/api/sections/insert', {
     method: 'POST',
@@ -495,9 +521,56 @@ export async function insertSectionTemplate(
       template_id: templateId,
       after_section_id: options?.afterSectionId ?? null,
       design_system: options?.designSystem ?? null,
+      project_id: options?.projectId ?? null,
     }),
   });
   return response.code;
+}
+
+export async function listCustomSections(projectId: number): Promise<SectionTemplate[]> {
+  const response = await request<{
+    sections: Array<{
+      id: number;
+      name: string;
+      description: string;
+      category: string;
+      html: string;
+    }>;
+  }>(`/api/projects/${projectId}/sections`);
+  return response.sections.map((section) => ({
+    id: `custom-${section.id}`,
+    name: section.name,
+    description: section.description,
+    category: section.category,
+    html: section.html,
+    custom: true,
+  }));
+}
+
+export async function createCustomSection(
+  projectId: number,
+  data: { name: string; description?: string; category?: string; html: string },
+): Promise<SectionTemplate> {
+  const section = await request<{
+    id: number;
+    name: string;
+    description: string;
+    category: string;
+    html: string;
+  }>(`/api/projects/${projectId}/sections`, { method: 'POST', body: JSON.stringify(data) });
+  return {
+    id: `custom-${section.id}`,
+    name: section.name,
+    description: section.description,
+    category: section.category,
+    html: section.html,
+    custom: true,
+  };
+}
+
+export async function deleteCustomSection(projectId: number, sectionId: string): Promise<void> {
+  const numericId = sectionId.replace(/^custom-/, '');
+  await request<void>(`/api/projects/${projectId}/sections/${numericId}`, { method: 'DELETE' });
 }
 
 export async function extractContent(code: string): Promise<ContentItem[]> {
@@ -571,6 +644,8 @@ export async function createComment(
     selector?: string | null;
     text: string;
     author?: string;
+    severity?: 'low' | 'medium' | 'high';
+    category?: string;
   },
 ): Promise<ReviewComment> {
   return request<ReviewComment>(`/api/projects/${projectId}/comments`, {
@@ -582,7 +657,12 @@ export async function createComment(
 export async function updateComment(
   projectId: number,
   commentId: number,
-  data: { text?: string; status?: 'open' | 'resolved' },
+  data: {
+    text?: string;
+    status?: 'open' | 'resolved';
+    severity?: 'low' | 'medium' | 'high';
+    category?: string;
+  },
 ): Promise<ReviewComment> {
   return request<ReviewComment>(`/api/projects/${projectId}/comments/${commentId}`, {
     method: 'PUT',

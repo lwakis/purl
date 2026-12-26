@@ -203,6 +203,9 @@ export default function QaPanel() {
         selector: issue.selector ?? null,
         text,
         author: 'Design QA',
+        severity:
+          issue.severity === 'error' ? 'high' : issue.severity === 'warning' ? 'medium' : 'low',
+        category: issue.category || 'general',
       });
       setReviewComments([...reviewComments, created]);
       setReviewMode(true);

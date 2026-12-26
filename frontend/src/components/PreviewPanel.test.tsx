@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PreviewPanel from './PreviewPanel';
 import { useAppStore } from '../store/appStore';
+import { exportPresentationDeck } from '../services/api';
 import toast from 'react-hot-toast';
 
 const { iterateMock } = vi.hoisted(() => ({ iterateMock: vi.fn() }));
@@ -21,6 +22,14 @@ vi.mock('../hooks/useGeneration', () => ({
     isGenerating: false,
     status: '',
   }),
+}));
+
+vi.mock('../services/api', () => ({
+  exportPresentation: vi.fn(),
+  exportPresentationDeck: vi.fn(),
+  patchElement: vi.fn(),
+  reorderSections: vi.fn(),
+  saveProjectVersion: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -273,6 +282,48 @@ describe('PreviewPanel', () => {
     const srcDoc = iframe.getAttribute('srcdoc') ?? '';
     expect(srcDoc).toContain('purl:preview-error');
     expect(srcDoc).toContain('unhandledrejection');
+  });
+
+  it('exports a multi-page PDF deck with the current page code', async () => {
+    vi.mocked(exportPresentationDeck).mockResolvedValue(new Blob(['pdf']));
+    const createObjectURL = vi.fn(() => 'blob:deck');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    useAppStore.setState({
+      currentCode: '<html>home</html>',
+      activePageSlug: 'home',
+      pages: [
+        {
+          id: 1,
+          project_id: 7,
+          slug: 'home',
+          title: 'Home',
+          html: '<html>old</html>',
+          order: 0,
+          is_home: true,
+        },
+        {
+          id: 2,
+          project_id: 7,
+          slug: 'about',
+          title: 'About',
+          html: '<html>about</html>',
+          order: 1,
+          is_home: false,
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<PreviewPanel />);
+    await user.click(
+      screen.getByRole('button', { name: /Экспорт многостраничной PDF-презентации/ }),
+    );
+    await waitFor(() => {
+      expect(exportPresentationDeck).toHaveBeenCalledWith([
+        { title: 'Home', html: '<html>home</html>' },
+        { title: 'About', html: '<html>about</html>' },
+      ]);
+    });
   });
 });
 

@@ -260,6 +260,8 @@ def _public_comment_to_dict(comment: ReviewComment) -> dict:
         'text': comment.text,
         'author': comment.author,
         'status': comment.status,
+        'severity': comment.severity or 'medium',
+        'category': comment.category or 'general',
         'created_at': comment.created_at,
     }
 
@@ -310,6 +312,8 @@ async def create_public_comment(
         text=req.text.strip(),
         author=req.author.strip() or 'Guest',
         status='open',
+        severity=req.severity,
+        category=req.category.strip()[:32] or 'general',
     )
     db.add(comment)
     await db.flush()

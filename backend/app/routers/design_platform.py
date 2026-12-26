@@ -10,9 +10,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import Asset, Project, ReviewComment, async_session_factory, get_db
+from app.database import (
+    Asset,
+    CustomSection,
+    Project,
+    ReviewComment,
+    async_session_factory,
+    get_db,
+)
 from app.models import (
     AssetCreate,
+    CustomSectionCreate,
     ReviewCommentCreate,
     ReviewCommentUpdate,
     VariantRequest,
@@ -69,6 +77,8 @@ def _comment_to_dict(comment: ReviewComment) -> dict:
         'text': comment.text,
         'author': comment.author,
         'status': comment.status,
+        'severity': comment.severity or 'medium',
+        'category': comment.category or 'general',
         'created_at': comment.created_at,
         'updated_at': comment.updated_at,
     }
@@ -203,6 +213,8 @@ async def create_comment(
         text=req.text,
         author=req.author,
         status='open',
+        severity=req.severity,
+        category=req.category.strip()[:32] or 'general',
     )
     db.add(comment)
     await db.flush()
@@ -225,6 +237,10 @@ async def update_comment(
         comment.text = req.text
     if req.status is not None:
         comment.status = req.status
+    if req.severity is not None:
+        comment.severity = req.severity
+    if req.category is not None:
+        comment.category = req.category.strip()[:32] or 'general'
     await db.flush()
     await db.refresh(comment)
     return _comment_to_dict(comment)
@@ -241,6 +257,83 @@ async def delete_comment(
     if comment is None or comment.project_id != project_id:
         raise HTTPException(status_code=404, detail='Comment not found')
     await db.delete(comment)
+    await db.flush()
+    return Response(status_code=204)
+
+
+# ── Custom section library ───────────────────────────────────────────────────
+
+
+def _custom_section_to_dict(section: CustomSection) -> dict:
+    return {
+        'id': section.id,
+        'project_id': section.project_id,
+        'name': section.name,
+        'description': section.description,
+        'category': section.category,
+        'html': section.html,
+        'created_at': section.created_at,
+    }
+
+
+@router.get('/projects/{project_id}/sections')
+async def list_custom_sections(
+    project_id: int,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    await _get_project_or_404(db, project_id)
+    rows = (
+        (
+            await db.execute(
+                select(CustomSection)
+                .where(CustomSection.project_id == project_id)
+                .order_by(CustomSection.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {'sections': [_custom_section_to_dict(row) for row in rows]}
+
+
+@router.post('/projects/{project_id}/sections', status_code=201)
+async def create_custom_section(
+    project_id: int,
+    req: CustomSectionCreate,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    await _get_project_or_404(db, project_id)
+    count = len(
+        (await db.execute(select(CustomSection.id).where(CustomSection.project_id == project_id)))
+        .scalars()
+        .all()
+    )
+    if count >= 100:
+        raise HTTPException(status_code=422, detail='Section library is full (max 100 sections)')
+    section = CustomSection(
+        project_id=project_id,
+        name=req.name.strip()[:120],
+        description=req.description.strip()[:300],
+        category=req.category.strip()[:32] or 'custom',
+        html=req.html,
+    )
+    db.add(section)
+    await db.flush()
+    await db.refresh(section)
+    return _custom_section_to_dict(section)
+
+
+@router.delete('/projects/{project_id}/sections/{section_id}', status_code=204)
+async def delete_custom_section(
+    project_id: int,
+    section_id: int,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    await _get_project_or_404(db, project_id)
+    section = await db.get(CustomSection, section_id)
+    if section is None or section.project_id != project_id:
+        raise HTTPException(status_code=404, detail='Section not found')
+    await db.delete(section)
     await db.flush()
     return Response(status_code=204)
 

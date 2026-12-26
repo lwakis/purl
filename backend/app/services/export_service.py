@@ -872,9 +872,56 @@ _FORMATS = {
 }
 
 
+def build_deck_html(pages: list[dict]) -> str:
+    """Build one printable HTML document with a slide per page section."""
+    if not pages:
+        raise ValueError('Deck needs at least one page')
+    styles: list[str] = []
+    links: list[str] = []
+    slides: list[str] = []
+    for page in pages:
+        html = str(page.get('html') or '')
+        if not html.strip():
+            continue
+        soup = BeautifulSoup(html, 'html.parser')
+        for style in soup.find_all('style'):
+            text = style.get_text('\n', strip=False)
+            if text.strip() and text not in styles:
+                styles.append(text)
+        for link in soup.find_all('link', rel=lambda value: value and 'stylesheet' in value):
+            href = link.get('href')
+            if href and str(href) not in links:
+                links.append(str(href))
+        sections = split_sections(html)
+        if sections:
+            slides.extend(
+                f'<section class="purl-slide">{section["html"]}</section>' for section in sections
+            )
+        else:
+            body = soup.body
+            inner = body.decode_contents() if body is not None else str(soup)
+            slides.append(f'<section class="purl-slide">{inner}</section>')
+    if not slides:
+        raise ValueError('Deck has no content')
+    deck_css = (
+        '@page { size: 1440px 900px; margin: 0; }\n'
+        'html, body { margin: 0; padding: 0; background: #fff; }\n'
+        '.purl-slide { width: 1440px; height: 900px; overflow: hidden; '
+        'page-break-after: always; break-after: page; position: relative; }\n'
+        '.purl-slide:last-child { page-break-after: auto; break-after: auto; }\n'
+    )
+    head = (
+        '<meta charset="utf-8">'
+        + ''.join(f'<link rel="stylesheet" href="{escape(href)}">' for href in links)
+        + ''.join(f'<style>{style}</style>' for style in styles)
+        + f'<style>{deck_css}</style>'
+    )
+    return f'<!DOCTYPE html><html><head>{head}</head><body>{"".join(slides)}</body></html>'
+
+
 def render_presentation(html: str, fmt: str = 'png', full_page: bool = True) -> bytes:
-    """Render a page to a full-page PNG or PDF with headless Chromium."""
-    if fmt not in ('png', 'pdf'):
+    """Render a page to a full-page PNG, PDF or slide deck PDF with headless Chromium."""
+    if fmt not in ('png', 'pdf', 'deck'):
         raise ValueError(f'Unsupported presentation format: {fmt}')
     if not _PRESENTATION_SCRIPT.is_file():
         raise RuntimeError('Presentation renderer is unavailable')
@@ -883,7 +930,7 @@ def render_presentation(html: str, fmt: str = 'png', full_page: bool = True) -> 
         raise RuntimeError('Node.js is required for presentation export')
     with tempfile.TemporaryDirectory() as tmp:
         html_path = Path(tmp) / 'page.html'
-        out_path = Path(tmp) / f'presentation.{fmt}'
+        out_path = Path(tmp) / ('presentation.pdf' if fmt == 'deck' else f'presentation.{fmt}')
         html_path.write_text(html, encoding='utf-8')
         completed = subprocess.run(
             [
@@ -903,6 +950,11 @@ def render_presentation(html: str, fmt: str = 'png', full_page: bool = True) -> 
             detail = (completed.stderr or completed.stdout or 'render failed').strip()[:400]
             raise RuntimeError(detail)
         return out_path.read_bytes()
+
+
+def render_presentation_deck(pages: list[dict]) -> bytes:
+    """Render project pages as a multi-slide PDF deck."""
+    return render_presentation(build_deck_html(pages), 'deck', False)
 
 
 def build_export(

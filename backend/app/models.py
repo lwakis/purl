@@ -95,6 +95,7 @@ class SectionVariantsRequest(BaseModel):
 
 class SectionLibraryRequest(BaseModel):
     design_system: dict | None = None
+    project_id: int | None = None
 
 
 class SectionInsertRequest(BaseModel):
@@ -102,6 +103,14 @@ class SectionInsertRequest(BaseModel):
     template_id: str = Field(..., min_length=1, max_length=80)
     after_section_id: str | None = Field(None, max_length=80)
     design_system: dict | None = None
+    project_id: int | None = None
+
+
+class CustomSectionCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    description: str = Field('', max_length=300)
+    category: str = Field('custom', max_length=32)
+    html: str = Field(..., min_length=1, max_length=200_000)
 
 
 class ContentEdit(BaseModel):
@@ -165,6 +174,10 @@ class DesignSystemImportRequest(BaseModel):
     payload: dict = Field(..., description='Figma Variables / Tokens Studio JSON document')
 
 
+class DesignSystemCssImportRequest(BaseModel):
+    css: str = Field(..., min_length=1, max_length=200_000)
+
+
 class DesignSystemUpdate(BaseModel):
     design_system: dict
 
@@ -177,6 +190,15 @@ class PresentationExportRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=200_000)
     format: Literal['png', 'pdf'] = 'png'
     full_page: bool = True
+
+
+class DeckPage(BaseModel):
+    title: str = Field('Page', max_length=200)
+    html: str = Field(..., min_length=1, max_length=200_000)
+
+
+class PresentationDeckRequest(BaseModel):
+    pages: list[DeckPage] = Field(..., min_length=1, max_length=50)
 
 
 class ExportRequest(BaseModel):
@@ -498,11 +520,15 @@ class ReviewCommentCreate(BaseModel):
     selector: str | None = Field(None, max_length=500)
     text: str = Field(..., min_length=1, max_length=2000)
     author: str = Field('Designer', max_length=120)
+    severity: Literal['low', 'medium', 'high'] = 'medium'
+    category: str = Field('general', max_length=32)
 
 
 class ReviewCommentUpdate(BaseModel):
     text: str | None = Field(None, min_length=1, max_length=2000)
     status: Literal['open', 'resolved'] | None = None
+    severity: Literal['low', 'medium', 'high'] | None = None
+    category: str | None = Field(None, max_length=32)
 
 
 class PublicReviewCommentCreate(BaseModel):
@@ -511,6 +537,8 @@ class PublicReviewCommentCreate(BaseModel):
     y: float = Field(50.0, ge=0, le=100)
     text: str = Field(..., min_length=1, max_length=1000)
     author: str = Field('Guest', max_length=80)
+    severity: Literal['low', 'medium', 'high'] = 'medium'
+    category: str = Field('general', max_length=32)
 
 
 class AssetCreate(BaseModel):

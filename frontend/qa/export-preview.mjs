@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const [file, out, formatArg = 'png', fullPageArg = 'true'] = process.argv.slice(2);
-const format = formatArg === 'pdf' ? 'pdf' : 'png';
+const format = formatArg === 'deck' ? 'deck' : formatArg === 'pdf' ? 'pdf' : 'png';
 const fullPage = fullPageArg !== 'false';
 
 if (!file || !out) {
@@ -38,7 +38,16 @@ try {
     ]),
   );
   await page.waitForTimeout(150);
-  if (format === 'pdf') {
+  if (format === 'deck') {
+    await page.pdf({
+      path: out,
+      width: '1440px',
+      height: '900px',
+      printBackground: true,
+      margin: { top: '0', bottom: '0', left: '0', right: '0' },
+      preferCSSPageSize: true,
+    });
+  } else if (format === 'pdf') {
     await page.pdf({
       path: out,
       format: 'A4',

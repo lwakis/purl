@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import Project, get_db
-from app.models import ExportRequest, PresentationExportRequest
+from app.models import ExportRequest, PresentationDeckRequest, PresentationExportRequest
 from app.services.export_build_service import verify_export_build
-from app.services.export_service import build_export, render_presentation
+from app.services.export_service import build_export, render_presentation, render_presentation_deck
 from app.services.qa_service import evaluate_quality_gate, run_qa
 from app.services.rate_limiter import rate_limiter
 from app.utils import client_ip_from_request
@@ -119,4 +119,30 @@ async def api_export_presentation(req: PresentationExportRequest, request: Reque
         headers={
             'Content-Disposition': f'attachment; filename="presentation.{req.format}"',
         },
+    )
+
+
+@router.post('/export/presentation-deck')
+async def api_export_presentation_deck(req: PresentationDeckRequest, request: Request):
+    """Render project pages as a multi-slide PDF deck."""
+    rate_key = client_ip_from_request(request)
+    result = rate_limiter.check(rate_key, settings.rate_limit_per_hour)
+    if not result.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail='Rate limit exceeded. Try again later.',
+            headers={'Retry-After': str(int(result.reset_time))},
+        )
+    try:
+        content = await asyncio.to_thread(
+            render_presentation_deck, [page.model_dump() for page in req.pages]
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    return Response(
+        content=content,
+        media_type='application/pdf',
+        headers={'Content-Disposition': 'attachment; filename="presentation-deck.pdf"'},
     )

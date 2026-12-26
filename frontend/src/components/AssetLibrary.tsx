@@ -9,14 +9,18 @@ import {
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
+  applyDesignSystem,
   createAsset,
   deleteAsset,
   listAssets,
   patchElement,
   saveProjectVersion,
+  updateDesignSystem,
 } from '../services/api';
+import { createDefaultDesignSystem } from '../utils/designTokens';
+import { derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
-import type { Asset } from '../types';
+import type { Asset, DesignSystem } from '../types';
 
 const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 
@@ -41,6 +45,10 @@ export default function AssetLibrary() {
     activePageSlug,
     pages,
     upsertPage,
+    designSystem,
+    setDesignSystem,
+    setPages,
+    setCurrentCode,
   } = useAppStore();
 
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -49,6 +57,8 @@ export default function AssetLibrary() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [tab, setTab] = useState<'assets' | 'moodboard'>('assets');
   const [noteDraft, setNoteDraft] = useState('');
+  const [paletteBusy, setPaletteBusy] = useState(false);
+  const [moodboardPalette, setMoodboardPalette] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -162,6 +172,48 @@ export default function AssetLibrary() {
     (asset) => (asset.kind || 'asset') === (tab === 'moodboard' ? 'reference' : 'asset'),
   );
 
+  const handleMoodboardPalette = async () => {
+    if (!currentProject || paletteBusy) return;
+    const references = assets.filter((asset) => (asset.kind || 'asset') === 'reference');
+    if (!references.length) {
+      toast.error(t('assets.paletteEmpty'));
+      return;
+    }
+    setPaletteBusy(true);
+    try {
+      const results = await Promise.allSettled(
+        references.map((asset) => extractPaletteFromDataUrl(asset.data_url)),
+      );
+      const palette = Array.from(
+        new Set(results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))),
+      ).slice(0, 12);
+      if (!palette.length) throw new Error('No colors found');
+      setMoodboardPalette(palette);
+      const base = designSystem ?? createDefaultDesignSystem();
+      const colors = derivePaletteTokens(palette, base.tokens.colors);
+      const next: DesignSystem = {
+        ...base,
+        tokens: { ...base.tokens, colors },
+        brand_kit: {
+          logo_data_url: base.brand_kit?.logo_data_url || '',
+          logo_alt: base.brand_kit?.logo_alt || '',
+          palette,
+        },
+      };
+      const saved = await updateDesignSystem(currentProject.id, next);
+      setDesignSystem(saved);
+      const applied = await applyDesignSystem(currentProject.id, saved);
+      setDesignSystem(applied.design_system);
+      if (applied.pages.length) setPages(applied.pages);
+      if (applied.current_code) setCurrentCode(applied.current_code, { history: true });
+      toast.success(t('assets.paletteApplied'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('assets.paletteFailed'));
+    } finally {
+      setPaletteBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-surface-950/70 p-4"
@@ -213,6 +265,18 @@ export default function AssetLibrary() {
             {tab === 'moodboard' && (
               <p className="text-[11px] text-surface-500 mb-2">{t('assets.moodboardHint')}</p>
             )}
+            {tab === 'moodboard' && moodboardPalette.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                {moodboardPalette.map((color) => (
+                  <span
+                    key={color}
+                    title={color}
+                    className="w-4 h-4 rounded border border-line"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 mb-4">
               {tab === 'moodboard' && (
                 <input
@@ -223,6 +287,16 @@ export default function AssetLibrary() {
                   aria-label={t('assets.notePlaceholder')}
                   className="flex-1 min-w-[12rem] rounded-md bg-surface-800 border border-line px-2.5 py-1.5 text-xs text-surface-100 placeholder:text-surface-500 focus-ring"
                 />
+              )}
+              {tab === 'moodboard' && (
+                <button
+                  type="button"
+                  onClick={() => void handleMoodboardPalette()}
+                  disabled={paletteBusy || visibleAssets.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+                >
+                  {paletteBusy ? t('assets.paletteBusy') : t('assets.paletteFromMoodboard')}
+                </button>
               )}
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-primary-600 text-white hover:bg-primary-700 cursor-pointer focus-ring">
                 <ArrowUpTrayIcon className="w-3.5 h-3.5" />

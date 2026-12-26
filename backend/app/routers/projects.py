@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import (
     Asset,
     ChatMessage,
+    CustomSection,
     Deployment,
     Project,
     ProjectPage,
@@ -438,6 +439,7 @@ async def delete_project(
     await db.execute(delete(Deployment).where(Deployment.project_id == project_id))
     await db.execute(delete(ReviewComment).where(ReviewComment.project_id == project_id))
     await db.execute(delete(Asset).where(Asset.project_id == project_id))
+    await db.execute(delete(CustomSection).where(CustomSection.project_id == project_id))
     await db.delete(project)
     await db.flush()
     return None

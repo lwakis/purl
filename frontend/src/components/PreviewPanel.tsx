@@ -19,6 +19,7 @@ import VisualEditorPanel from './VisualEditorPanel';
 import ReviewOverlay from './ReviewOverlay';
 import {
   exportPresentation,
+  exportPresentationDeck,
   patchElement,
   reorderSections,
   saveProjectVersion,
@@ -518,7 +519,7 @@ export default function PreviewPanel() {
   // Runtime errors reported by the error guard inside the preview. Distinct
   // messages only, bounded: this is a caption for the failure, not a log.
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
-  const [presentationBusy, setPresentationBusy] = useState<'png' | 'pdf' | null>(null);
+  const [presentationBusy, setPresentationBusy] = useState<'png' | 'pdf' | 'deck' | null>(null);
   const [a11yOverlay, setA11yOverlay] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -751,6 +752,32 @@ export default function PreviewPanel() {
     }
   };
 
+  const handlePresentationDeck = async () => {
+    if (!currentCode || presentationBusy) return;
+    setPresentationBusy('deck');
+    try {
+      const deckPages =
+        pages.length > 0
+          ? pages.map((page) => ({
+              title: page.title,
+              html: page.slug === activePageSlug ? currentCode : page.html,
+            }))
+          : [{ title: currentProject?.name || 'Page', html: currentCode }];
+      const blob = await exportPresentationDeck(deckPages);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'presentation-deck.pdf';
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(t('preview.deckExported'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('preview.exportFailed'));
+    } finally {
+      setPresentationBusy(null);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full animate-fade-in">
       {generationError && (
@@ -838,6 +865,17 @@ export default function PreviewPanel() {
             >
               <ArrowDownTrayIcon className="w-3.5 h-3.5" />
               PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePresentationDeck()}
+              disabled={presentationBusy !== null}
+              title={t('preview.exportDeck')}
+              aria-label={`${t('preview.deck')} — ${t('preview.exportDeck')}`}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              {t('preview.deck')}
             </button>
           </div>
           {editMode && (

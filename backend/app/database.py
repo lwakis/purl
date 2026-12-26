@@ -97,6 +97,10 @@ def migrate_schema(sync_conn: Connection) -> None:
         },
         'plugins': {'enabled': 'BOOLEAN DEFAULT 1', 'builtin': 'BOOLEAN DEFAULT 0'},
         'assets': {'note': 'TEXT', 'kind': "VARCHAR(20) DEFAULT 'asset'"},
+        'review_comments': {
+            'severity': "VARCHAR(16) DEFAULT 'medium'",
+            'category': "VARCHAR(32) DEFAULT 'general'",
+        },
     }
     for table, columns in additions.items():
         if table not in tables:
@@ -353,6 +357,8 @@ class ReviewComment(Base):
     text = Column(Text, nullable=False)
     author = Column(String(120), nullable=False, default='Designer')
     status = Column(String(16), nullable=False, default='open')
+    severity = Column(String(16), nullable=False, default='medium')
+    category = Column(String(32), nullable=False, default='general')
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -377,6 +383,21 @@ class Asset(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
     project = relationship('Project', back_populates='assets')
+
+
+# ── Custom sections ──────────────────────────────────────────────────────────
+
+
+class CustomSection(Base):
+    __tablename__ = 'custom_sections'
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    description = Column(String(300), nullable=False, default='')
+    category = Column(String(32), nullable=False, default='custom')
+    html = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
 # ── CacheEntry ───────────────────────────────────────────────────────────────

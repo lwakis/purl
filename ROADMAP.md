@@ -72,6 +72,11 @@ What's in the repo right now:
 - [x] Design-critique hotspots — critique issues carry element selectors, highlight in the preview and pin comments at the real element position
 - [x] Brand lock indicator in the topbar when the project design system is locked
 - [x] Figma Variables import — `POST /api/projects/{id}/design-system/import` merges Figma Variables / Tokens Studio JSON and Purl `tokens.json` into the project design system
+- [x] CSS and Tailwind token import — `POST /api/projects/{id}/design-system/import-css` parses shadcn/ui CSS variables and Tailwind config blocks
+- [x] Moodboard palette — derive a palette from moodboard reference images and apply it to the brand kit and tokens
+- [x] Review comment severity and category — editable metadata on review comments, included in fix prompts and handoff exports
+- [x] Custom section library — save sections from the current page, list them with built-in templates and insert or delete them
+- [x] Multi-page PDF deck — render every page section as a slide in one PDF from the preview header
 - [x] Accessibility overlay in the preview — highlights missing alt text, unlabeled controls, empty links/buttons and low-contrast text
 - [x] Content audit — missing alt text, empty links/buttons, long headings, repeated CTA copy and Lorem ipsum placeholders
 - [x] Review → fix loop — “Fix in chat” per review comment and “Fix open (N)” for all open comments; comments resolve automatically after a successful iteration

@@ -252,18 +252,14 @@ def list_section_templates(design_system: dict | None = None) -> list[dict]:
     ]
 
 
-def insert_section_template(
+def insert_section_html(
     html: str,
+    fragment_html: str,
     template_id: str,
     *,
     after_section_id: str | None = None,
-    design_system: dict | None = None,
 ) -> str:
-    template = next((item for item in _TEMPLATES if item[0] == template_id), None)
-    if template is None:
-        raise ValueError(f'Unknown section template: {template_id}')
-    tokens = _tokens(design_system)
-    fragment = BeautifulSoup(template[4](tokens), 'html.parser')
+    fragment = BeautifulSoup(fragment_html, 'html.parser')
     node = fragment.find()
     if node is None:
         raise ValueError('Template is empty')
@@ -294,3 +290,22 @@ def insert_section_template(
         else:
             body.append(node)
     return str(soup)
+
+
+def insert_section_template(
+    html: str,
+    template_id: str,
+    *,
+    after_section_id: str | None = None,
+    design_system: dict | None = None,
+) -> str:
+    template = next((item for item in _TEMPLATES if item[0] == template_id), None)
+    if template is None:
+        raise ValueError(f'Unknown section template: {template_id}')
+    tokens = _tokens(design_system)
+    return insert_section_html(
+        html,
+        template[4](tokens),
+        template_id,
+        after_section_id=after_section_id,
+    )

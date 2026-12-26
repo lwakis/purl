@@ -904,6 +904,191 @@ def import_figma_variables(payload: dict, base: dict | None = None) -> dict:
     return normalize_design_system(merged)
 
 
+def _hsl_to_hex(hue: float, saturation: float, lightness: float) -> str:
+    h = (hue % 360) / 360
+    s = max(0.0, min(100.0, saturation)) / 100
+    light = max(0.0, min(100.0, lightness)) / 100
+    if s == 0:
+        value = round(light * 255)
+        return f'#{value:02X}{value:02X}{value:02X}'
+
+    def channel(p: float, q: float, t: float) -> float:
+        if t < 0:
+            t += 1
+        if t > 1:
+            t -= 1
+        if t < 1 / 6:
+            return p + (q - p) * 6 * t
+        if t < 1 / 2:
+            return q
+        if t < 2 / 3:
+            return p + (q - p) * (2 / 3 - t) * 6
+        return p
+
+    q = light * (1 + s) if light < 0.5 else light + s - light * s
+    p = 2 * light - q
+    r = round(channel(p, q, h + 1 / 3) * 255)
+    g = round(channel(p, q, h) * 255)
+    b = round(channel(p, q, h - 1 / 3) * 255)
+    return f'#{r:02X}{g:02X}{b:02X}'
+
+
+def _parse_css_color(value: str) -> str | None:
+    raw = value.strip().strip('"\'')
+    hex_value = normalize_hex(raw)
+    if hex_value:
+        return hex_value
+    hsl = re.search(
+        r'hsl\(\s*([\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%\s*\)',
+        raw,
+        re.IGNORECASE,
+    )
+    if hsl:
+        return _hsl_to_hex(float(hsl.group(1)), float(hsl.group(2)), float(hsl.group(3)))
+    triplet = re.fullmatch(r'([\d.]+)\s+([\d.]+)%\s+([\d.]+)%', raw)
+    if triplet:
+        return _hsl_to_hex(
+            float(triplet.group(1)), float(triplet.group(2)), float(triplet.group(3))
+        )
+    return None
+
+
+def _first_font_family(value: str) -> str:
+    first = value.split(',', 1)[0].strip().strip('"\'')
+    return first if first and not first.startswith('var(') else ''
+
+
+def import_design_system_css(text: str, base: dict | None = None) -> dict:
+    """Merge shadcn/ui CSS variables or a Tailwind config into a design system."""
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError('Expected CSS or Tailwind config text')
+    ds = normalize_design_system(base)
+    colors = dict(ds['tokens']['colors'])
+    fonts = dict(ds['tokens']['fonts'])
+    spacing = list(ds['tokens']['spacing'])
+    radii = list(ds['tokens']['radii'])
+    found = False
+
+    variables = {
+        name.lower(): re.sub(r'\s*!important\s*$', '', value.strip(), flags=re.IGNORECASE)
+        for name, value in _CSS_VAR_RE.findall(text)
+    }
+    color_aliases = {
+        '--background': 'background',
+        '--bg': 'background',
+        '--foreground': 'text',
+        '--fg': 'text',
+        '--card': 'surface',
+        '--surface': 'surface',
+        '--primary': 'primary',
+        '--accent': 'accent',
+        '--border': 'border',
+    }
+    for name, value in variables.items():
+        if name in color_aliases:
+            color = _parse_css_color(value)
+            if color:
+                colors[color_aliases[name]] = color
+                found = True
+        elif name == '--muted-foreground':
+            color = _parse_css_color(value)
+            if color:
+                colors['muted'] = color
+                found = True
+        elif name == '--muted':
+            color = _parse_css_color(value)
+            if color and '--muted-foreground' not in variables:
+                colors['muted'] = color
+                found = True
+        elif name.startswith('--color-'):
+            key = name[len('--color-') :]
+            color = _parse_css_color(value)
+            if color and key in colors:
+                colors[key] = color
+                found = True
+        elif name in ('--font-display', '--font-heading'):
+            family = _first_font_family(value)
+            if family:
+                fonts['display'] = family
+                found = True
+        elif name in ('--font-body', '--font-sans'):
+            family = _first_font_family(value)
+            if family:
+                fonts['body'] = family
+                found = True
+        elif name == '--radius':
+            if value:
+                radii[0] = value
+                found = True
+        elif name.startswith('--radius-'):
+            suffix = name[len('--radius-') :]
+            if suffix.isdigit() and value:
+                index = int(suffix) - 1
+                while len(radii) <= index:
+                    radii.append(value)
+                radii[index] = value
+                found = True
+        elif name.startswith('--space-'):
+            suffix = name[len('--space-') :]
+            if suffix.isdigit() and value:
+                index = int(suffix) - 1
+                while len(spacing) <= index:
+                    spacing.append(value)
+                spacing[index] = value
+                found = True
+
+    colors_block = re.search(r'colors\s*:\s*\{([^}]*)\}', text, re.DOTALL)
+    if colors_block:
+        for key, value in re.findall(
+            r'([A-Za-z0-9_-]+)\s*:\s*[\'"]([^\'"]+)[\'"]', colors_block.group(1)
+        ):
+            color = _parse_css_color(value)
+            if color and key in colors:
+                colors[key] = color
+                found = True
+    font_block = re.search(r'fontFamily\s*:\s*\{([^}]*)\}', text, re.DOTALL)
+    if font_block:
+        for key, value in re.findall(
+            r'(display|body|sans|heading)\s*:\s*\[\s*[\'"]([^\'"]+)[\'"]',
+            font_block.group(1),
+        ):
+            family = _first_font_family(value)
+            if not family:
+                continue
+            if key in ('display', 'heading'):
+                fonts['display'] = family
+            else:
+                fonts['body'] = family
+            found = True
+    radius_block = re.search(r'borderRadius\s*:\s*\{([^}]*)\}', text, re.DOTALL)
+    if radius_block:
+        values = re.findall(r'[\'"]([^\'"]+)[\'"]', radius_block.group(1))
+        if values:
+            radii = values[:12]
+            found = True
+    spacing_block = re.search(r'spacing\s*:\s*\{([^}]*)\}', text, re.DOTALL)
+    if spacing_block:
+        values = re.findall(r'[\'"]([^\'"]+)[\'"]', spacing_block.group(1))
+        if values:
+            spacing = values[:16]
+            found = True
+
+    if not found:
+        raise ValueError('No design tokens found in CSS or Tailwind config')
+    fonts['google_fonts'] = list(dict.fromkeys([fonts['display'], fonts['body']]))
+    merged = {
+        **ds,
+        'tokens': {
+            **ds['tokens'],
+            'colors': colors,
+            'fonts': fonts,
+            'spacing': spacing,
+            'radii': radii,
+        },
+    }
+    return normalize_design_system(merged)
+
+
 def figma_variables(design_system: dict | None) -> dict:
     """Return a Figma Variables-compatible JSON document (Tokens Studio style)."""
     ds = normalize_design_system(design_system)

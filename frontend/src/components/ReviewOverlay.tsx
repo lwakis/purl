@@ -4,13 +4,30 @@ import { CheckIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/react/
 import { useAppStore } from '../store/appStore';
 import { useGeneration } from '../hooks/useGeneration';
 import { createComment, deleteComment, listComments, updateComment } from '../services/api';
-import { useT } from '../i18n';
+import { useT, type TranslationKey } from '../i18n';
 import type { ReviewComment } from '../types';
 
 interface DraftPin {
   x: number;
   y: number;
 }
+
+const SEVERITIES = ['low', 'medium', 'high'] as const;
+const CATEGORIES = ['general', 'copy', 'visual', 'layout', 'accessibility', 'content'] as const;
+const SEVERITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
+const SEVERITY_LABELS: Record<string, TranslationKey> = {
+  low: 'review.severityLow',
+  medium: 'review.severityMedium',
+  high: 'review.severityHigh',
+};
+const CATEGORY_LABELS: Record<string, TranslationKey> = {
+  general: 'review.categoryGeneral',
+  copy: 'review.categoryCopy',
+  visual: 'review.categoryVisual',
+  layout: 'review.categoryLayout',
+  accessibility: 'review.categoryAccessibility',
+  content: 'review.categoryContent',
+};
 
 export default function ReviewOverlay() {
   const { t } = useT();
@@ -28,6 +45,8 @@ export default function ReviewOverlay() {
   const [draft, setDraft] = useState<DraftPin | null>(null);
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('Designer');
+  const [severity, setSeverity] = useState<'low' | 'medium' | 'high'>('medium');
+  const [category, setCategory] = useState('general');
   const [activeId, setActiveId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -70,6 +89,8 @@ export default function ReviewOverlay() {
     setDraft({ x, y });
     setActiveId(null);
     setText('');
+    setSeverity('medium');
+    setCategory('general');
   };
 
   const handleAdd = async () => {
@@ -82,6 +103,8 @@ export default function ReviewOverlay() {
         y: Number(draft.y.toFixed(2)),
         text: text.trim(),
         author: author.trim() || 'Designer',
+        severity,
+        category,
       });
       setReviewComments([...reviewComments, created]);
       setDraft(null);
@@ -109,6 +132,22 @@ export default function ReviewOverlay() {
     }
   };
 
+  const handleUpdateMeta = async (
+    comment: ReviewComment,
+    patch: { severity?: 'low' | 'medium' | 'high'; category?: string },
+  ) => {
+    if (!currentProject || busy) return;
+    setBusy(true);
+    try {
+      const updated = await updateComment(currentProject.id, comment.id, patch);
+      setReviewComments(reviewComments.map((item) => (item.id === updated.id ? updated : item)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('review.failed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleFixComment = (comment: ReviewComment) => {
     if (!currentCode || busy) return;
     setPendingReviewCommentIds([comment.id]);
@@ -120,7 +159,9 @@ export default function ReviewOverlay() {
 
   const handleFixOpen = () => {
     if (!currentCode || busy) return;
-    const open = visible.filter((item) => item.status === 'open');
+    const open = visible
+      .filter((item) => item.status === 'open')
+      .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9));
     if (!open.length) return;
     setPendingReviewCommentIds(open.map((item) => item.id));
     setActiveId(null);
@@ -128,7 +169,9 @@ export default function ReviewOverlay() {
     toast(t('review.fixing'));
     void iterate(
       t('review.fixAllPrompt', {
-        comments: open.map((item) => `- ${item.text}`).join('\n'),
+        comments: open
+          .map((item) => `- [${item.severity}/${item.category}] ${item.text}`)
+          .join('\n'),
       }),
     );
   };
@@ -185,11 +228,16 @@ export default function ReviewOverlay() {
             x: Math.round(comment.x),
             y: Math.round(comment.y),
           })}
+          title={`${t(SEVERITY_LABELS[comment.severity] ?? 'review.severityMedium')} · ${t(CATEGORY_LABELS[comment.category] ?? 'review.categoryGeneral')}`}
           style={{ left: `${comment.x}%`, top: `${comment.y}%` }}
           className={`absolute -translate-x-1/2 -translate-y-full flex items-center justify-center w-6 h-6 rounded-full border text-[10px] font-mono shadow-overlay focus-ring ${
             comment.status === 'resolved'
               ? 'bg-surface-800 border-line text-surface-400'
-              : 'bg-primary-600 border-primary-500 text-white'
+              : comment.severity === 'high'
+                ? 'bg-primary-600 border-status-error text-white'
+                : comment.severity === 'low'
+                  ? 'bg-surface-800 border-line text-surface-200'
+                  : 'bg-primary-600 border-primary-500 text-white'
           }`}
         >
           {comment.id}
@@ -211,6 +259,40 @@ export default function ReviewOverlay() {
             autoFocus
             className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-xs text-surface-100 placeholder:text-surface-500 focus-ring resize-y"
           />
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <label className="block">
+              <span className="block text-[10px] text-surface-500 mb-1">
+                {t('review.severity')}
+              </span>
+              <select
+                value={severity}
+                onChange={(event) => setSeverity(event.target.value as 'low' | 'medium' | 'high')}
+                className="w-full rounded-md bg-surface-900 border border-line px-2 py-1 text-xs text-surface-100 focus-ring"
+              >
+                {SEVERITIES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(SEVERITY_LABELS[item])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="block text-[10px] text-surface-500 mb-1">
+                {t('review.category')}
+              </span>
+              <select
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                className="w-full rounded-md bg-surface-900 border border-line px-2 py-1 text-xs text-surface-100 focus-ring"
+              >
+                {CATEGORIES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(CATEGORY_LABELS[item])}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           <label className="block mt-2">
             <span className="block text-[10px] text-surface-500 mb-1">{t('review.author')}</span>
             <input
@@ -260,6 +342,38 @@ export default function ReviewOverlay() {
             </button>
           </div>
           <p className="text-xs text-surface-200 whitespace-pre-wrap">{active.text}</p>
+          <div className="grid grid-cols-2 gap-2 mt-2">
+            <select
+              aria-label={t('review.severity')}
+              value={active.severity || 'medium'}
+              disabled={busy}
+              onChange={(event) =>
+                void handleUpdateMeta(active, {
+                  severity: event.target.value as 'low' | 'medium' | 'high',
+                })
+              }
+              className="w-full rounded-md bg-surface-900 border border-line px-2 py-1 text-[11px] text-surface-200 focus-ring"
+            >
+              {SEVERITIES.map((item) => (
+                <option key={item} value={item}>
+                  {t(SEVERITY_LABELS[item])}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t('review.category')}
+              value={active.category || 'general'}
+              disabled={busy}
+              onChange={(event) => void handleUpdateMeta(active, { category: event.target.value })}
+              className="w-full rounded-md bg-surface-900 border border-line px-2 py-1 text-[11px] text-surface-200 focus-ring"
+            >
+              {CATEGORIES.map((item) => (
+                <option key={item} value={item}>
+                  {t(CATEGORY_LABELS[item])}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="flex flex-wrap items-center gap-1.5 mt-2">
             <button
               type="button"

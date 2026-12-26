@@ -540,3 +540,197 @@ def test_content_audit_reports_copy_and_accessibility_issues(client):
     assert 'Repeated CTA text' in messages
     assert 'Lorem ipsum' in messages
     assert all(item['category'] in ('accessibility', 'copy') for item in issues)
+
+
+def test_review_comment_severity_and_category(client, create_project):
+    project = create_project()
+    project_id = project['id']
+    created = client.post(
+        f'/api/projects/{project_id}/comments',
+        json={
+            'page_slug': 'home',
+            'x': 10,
+            'y': 20,
+            'text': 'Fix contrast',
+            'severity': 'high',
+            'category': 'accessibility',
+        },
+    )
+    assert created.status_code == 201, created.text
+    comment = created.json()
+    assert comment['severity'] == 'high'
+    assert comment['category'] == 'accessibility'
+
+    updated = client.put(
+        f'/api/projects/{project_id}/comments/{comment["id"]}',
+        json={'severity': 'low', 'category': 'copy'},
+    )
+    assert updated.status_code == 200
+    assert updated.json()['severity'] == 'low'
+    assert updated.json()['category'] == 'copy'
+
+    invalid = client.post(
+        f'/api/projects/{project_id}/comments',
+        json={'text': 'Bad severity', 'severity': 'urgent'},
+    )
+    assert invalid.status_code == 422
+
+
+def test_custom_section_library_round_trip(client, create_project):
+    project = create_project()
+    project_id = project['id']
+    section_html = '<section data-purl-section="quote-band"><h2>Client quote</h2></section>'
+    created = client.post(
+        f'/api/projects/{project_id}/sections',
+        json={
+            'name': 'Quote band',
+            'description': 'Saved from the current page',
+            'category': 'social-proof',
+            'html': section_html,
+        },
+    )
+    assert created.status_code == 201, created.text
+    section = created.json()
+    assert section['name'] == 'Quote band'
+
+    listed = client.get(f'/api/projects/{project_id}/sections')
+    assert [item['id'] for item in listed.json()['sections']] == [section['id']]
+
+    library = client.post(
+        '/api/sections/library',
+        json={'project_id': project_id, 'design_system': None},
+    )
+    assert library.status_code == 200, library.text
+    templates = library.json()['templates']
+    custom = next(item for item in templates if item['id'] == f'custom-{section["id"]}')
+    assert custom['custom'] is True
+    assert custom['html'] == section_html
+
+    code = (
+        '<!DOCTYPE html><html><body>'
+        '<section data-purl-section="hero"><h1>Hi</h1></section>'
+        '<footer data-purl-section="footer"><p>Footer</p></footer>'
+        '</body></html>'
+    )
+    inserted = client.post(
+        '/api/sections/insert',
+        json={
+            'code': code,
+            'template_id': f'custom-{section["id"]}',
+            'after_section_id': 'hero',
+            'project_id': project_id,
+        },
+    )
+    assert inserted.status_code == 200, inserted.text
+    updated = inserted.json()['code']
+    assert 'data-purl-section="quote-band"' in updated
+    assert updated.index('quote-band') < updated.index('footer')
+
+    deleted = client.delete(f'/api/projects/{project_id}/sections/{section["id"]}')
+    assert deleted.status_code == 204
+    assert client.get(f'/api/projects/{project_id}/sections').json()['sections'] == []
+
+
+def test_design_system_css_and_tailwind_import(client, create_project):
+    project = create_project()
+    project_id = project['id']
+    css = (
+        ':root {\n'
+        '  --background: 0 0% 100%;\n'
+        '  --foreground: 222 47% 11%;\n'
+        '  --card: #F7F5F0;\n'
+        '  --primary: 12 80% 52%;\n'
+        '  --muted-foreground: #6B665E;\n'
+        '  --border: #E4DFD5;\n'
+        '  --radius: 0.75rem;\n'
+        '  --font-display: "Fraunces", serif;\n'
+        '  --font-sans: "Manrope", sans-serif;\n'
+        '}\n'
+    )
+    resp = client.post(
+        f'/api/projects/{project_id}/design-system/import-css',
+        json={'css': css},
+    )
+    assert resp.status_code == 200, resp.text
+    ds = resp.json()['design_system']
+    assert ds['tokens']['colors']['background'] == '#FFFFFF'
+    assert ds['tokens']['colors']['text'] == '#0F1729'
+    assert ds['tokens']['colors']['surface'] == '#F7F5F0'
+    assert ds['tokens']['colors']['primary'] == '#E74A23'
+    assert ds['tokens']['colors']['muted'] == '#6B665E'
+    assert ds['tokens']['radii'][0] == '0.75rem'
+    assert ds['tokens']['fonts']['display'] == 'Fraunces'
+    assert ds['tokens']['fonts']['body'] == 'Manrope'
+
+    tailwind = (
+        'export default { theme: { extend: { '
+        "colors: { primary: '#123456', background: '#FAFAF7' }, "
+        "fontFamily: { display: ['Sora', 'sans-serif'], body: ['Inter', 'sans-serif'] }, "
+        "borderRadius: { DEFAULT: '4px', lg: '12px' }, "
+        "spacing: { sm: '6px', md: '12px' } "
+        '} } };'
+    )
+    tw = client.post(
+        f'/api/projects/{project_id}/design-system/import-css',
+        json={'css': tailwind},
+    )
+    assert tw.status_code == 200, tw.text
+    tw_ds = tw.json()['design_system']
+    assert tw_ds['tokens']['colors']['primary'] == '#123456'
+    assert tw_ds['tokens']['colors']['background'] == '#FAFAF7'
+    assert tw_ds['tokens']['fonts']['display'] == 'Sora'
+    assert tw_ds['tokens']['fonts']['body'] == 'Inter'
+    assert tw_ds['tokens']['radii'][:2] == ['4px', '12px']
+    assert tw_ds['tokens']['spacing'][:2] == ['6px', '12px']
+
+    invalid = client.post(
+        f'/api/projects/{project_id}/design-system/import-css',
+        json={'css': 'body { color: red; }'},
+    )
+    assert invalid.status_code == 422
+
+
+def test_presentation_deck_endpoint(client, monkeypatch):
+    import app.routers.export as export_router
+
+    captured = {}
+
+    def fake_deck(pages):
+        captured['pages'] = pages
+        return b'DECKPDF'
+
+    monkeypatch.setattr(export_router, 'render_presentation_deck', fake_deck)
+    resp = client.post(
+        '/api/export/presentation-deck',
+        json={
+            'pages': [
+                {'title': 'Home', 'html': '<html><body><section>Home</section></body></html>'},
+                {'title': 'About', 'html': '<html><body><section>About</section></body></html>'},
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.headers['content-type'] == 'application/pdf'
+    assert resp.content == b'DECKPDF'
+    assert [page['title'] for page in captured['pages']] == ['Home', 'About']
+
+
+def test_build_deck_html_splits_sections():
+    from app.services.export_service import build_deck_html
+
+    deck = build_deck_html(
+        [
+            {
+                'title': 'Home',
+                'html': (
+                    '<!DOCTYPE html><html><head><style>.hero{color:#111}</style></head><body>'
+                    '<section data-purl-section="hero"><h1>Hi</h1></section>'
+                    '<footer data-purl-section="footer"><p>Footer</p></footer>'
+                    '</body></html>'
+                ),
+            }
+        ]
+    )
+    assert deck.count('class="purl-slide"') == 2
+    assert '.hero{color:#111}' in deck
+    assert 'page-break-after: always' in deck

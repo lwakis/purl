@@ -11,7 +11,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import Asset, ProjectPage, ReviewComment, get_db
-from app.models import DesignSystemExtractRequest, DesignSystemImportRequest, DesignSystemUpdate
+from app.models import (
+    DesignSystemCssImportRequest,
+    DesignSystemExtractRequest,
+    DesignSystemImportRequest,
+    DesignSystemUpdate,
+)
 from app.routers.projects import _dumps, _get_project_or_404, _loads, _page_to_dict
 from app.services.design_system_service import (
     UrlExtractionError,
@@ -21,6 +26,7 @@ from app.services.design_system_service import (
     extract_from_url,
     figma_frames,
     figma_variables,
+    import_design_system_css,
     import_figma_variables,
     normalize_design_system,
     shadcn_css,
@@ -104,6 +110,24 @@ async def import_project_design_system(
     project = await _get_project_or_404(db, project_id)
     try:
         imported = import_figma_variables(req.payload, base=_loads(project.design_system))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    project.design_system = _dumps(imported)
+    await db.flush()
+    await db.refresh(project)
+    return {'design_system': imported}
+
+
+@router.post('/{project_id}/design-system/import-css')
+async def import_project_design_system_css(
+    project_id: int,
+    req: DesignSystemCssImportRequest,
+    db: AsyncSession = Depends(get_db),  # noqa: B008
+):
+    """Import shadcn/ui CSS variables or a Tailwind config into the design system."""
+    project = await _get_project_or_404(db, project_id)
+    try:
+        imported = import_design_system_css(req.css, base=_loads(project.design_system))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     project.design_system = _dumps(imported)
@@ -197,7 +221,8 @@ def _handoff_markdown(
         lines += ['## Review comments', '']
         for comment in comments:
             lines.append(
-                f'- [{comment.status}] ({comment.x:.0f}%, {comment.y:.0f}%) '
+                f'- [{comment.status}/{comment.severity or "medium"}/'
+                f'{comment.category or "general"}] ({comment.x:.0f}%, {comment.y:.0f}%) '
                 f'{comment.author}: {comment.text}'
             )
         lines.append('')

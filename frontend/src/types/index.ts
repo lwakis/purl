@@ -459,6 +459,7 @@ export interface SectionTemplate {
   description: string;
   category: string;
   html: string;
+  custom?: boolean;
 }
 
 export interface ContentItem {
@@ -499,6 +500,8 @@ export interface ReviewComment {
   text: string;
   author: string;
   status: 'open' | 'resolved';
+  severity: 'low' | 'medium' | 'high';
+  category: string;
   created_at?: string;
   updated_at?: string;
 }

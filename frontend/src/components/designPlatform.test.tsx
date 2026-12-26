@@ -12,6 +12,8 @@ vi.mock('../services/api', () => ({
   applyContent: vi.fn(),
   listSectionTemplates: vi.fn(),
   insertSectionTemplate: vi.fn(),
+  createCustomSection: vi.fn(),
+  deleteCustomSection: vi.fn(),
   saveProjectVersion: vi.fn(),
   listComments: vi.fn(),
   createComment: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock('../services/api', () => ({
   saveProjectAsPreset: vi.fn(),
   updateDesignSystem: vi.fn(),
   importDesignSystem: vi.fn(),
+  importDesignSystemCss: vi.fn(),
   updateProject: vi.fn(),
   transferSection: vi.fn(),
   listPlugins: vi.fn(),
@@ -42,6 +45,11 @@ vi.mock('../services/sse', () => ({
   connectSectionSSE: vi.fn(),
 }));
 
+vi.mock('../utils/palette', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../utils/palette')>();
+  return { ...actual, extractPaletteFromDataUrl: vi.fn() };
+});
+
 vi.mock('react-hot-toast', () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast };
@@ -49,10 +57,13 @@ vi.mock('react-hot-toast', () => {
 
 import {
   applyContent,
+  applyDesignSystem,
   auditContent,
   createComment,
+  createCustomSection,
   extractContent,
   generateSectionVariants,
+  importDesignSystemCss,
   insertSectionTemplate,
   listSectionTemplates,
   generateVariants,
@@ -61,8 +72,10 @@ import {
   listPlugins,
   patchElement,
   updateComment,
+  updateDesignSystem,
   updateProject,
 } from '../services/api';
+import { extractPaletteFromDataUrl } from '../utils/palette';
 import VariantsDialog from './VariantsDialog';
 import ReviewOverlay from './ReviewOverlay';
 import AssetLibrary from './AssetLibrary';
@@ -120,6 +133,8 @@ const comment: ReviewComment = {
   text: 'Make the headline shorter',
   author: 'Client',
   status: 'open',
+  severity: 'medium',
+  category: 'copy',
 };
 
 const asset: Asset = {
@@ -574,5 +589,156 @@ describe('design platform features', () => {
     expect(screen.getByText('Плагины запуска')).toBeInTheDocument();
     expect(screen.getByText('Бренд-кит')).toBeInTheDocument();
     expect(screen.getByText('SEO и соцсети')).toBeInTheDocument();
+  });
+
+  it('ReviewOverlay creates and updates comment severity and category', async () => {
+    vi.mocked(listComments).mockResolvedValue([]);
+    vi.mocked(createComment).mockResolvedValue({
+      ...comment,
+      id: 6,
+      text: 'Check contrast',
+      severity: 'high',
+      category: 'accessibility',
+    });
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+    const overlay = screen.getByTestId('review-overlay');
+    vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(overlay, { clientX: 250, clientY: 100 });
+    await user.type(await screen.findByPlaceholderText('Что здесь изменить?'), 'Check contrast');
+    await user.selectOptions(screen.getByLabelText('Важность'), 'high');
+    await user.selectOptions(screen.getByLabelText('Категория'), 'accessibility');
+    await user.click(screen.getByRole('button', { name: 'Добавить комментарий' }));
+    await waitFor(() => {
+      expect(createComment).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          text: 'Check contrast',
+          severity: 'high',
+          category: 'accessibility',
+        }),
+      );
+    });
+  });
+
+  it('ReviewOverlay updates severity from the active comment card', async () => {
+    vi.mocked(listComments).mockResolvedValue([comment]);
+    vi.mocked(updateComment).mockResolvedValue({ ...comment, severity: 'high' });
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+    await user.click(await screen.findByRole('button', { name: 'Комментарий в 10%, 20%' }));
+    await user.selectOptions(screen.getByLabelText('Важность'), 'high');
+    await waitFor(() => {
+      expect(updateComment).toHaveBeenCalledWith(7, 5, { severity: 'high' });
+    });
+  });
+
+  it('AssetLibrary extracts a moodboard palette into the brand kit', async () => {
+    vi.mocked(listAssets).mockResolvedValue([
+      { ...asset, id: 10, kind: 'reference', note: 'Warm paper texture' },
+    ]);
+    vi.mocked(extractPaletteFromDataUrl).mockResolvedValue(['#112233', '#F0F0F0', '#D8492F']);
+    vi.mocked(updateDesignSystem).mockImplementation(async (_id, next) => next);
+    vi.mocked(applyDesignSystem).mockImplementation(async (_id, next) => ({
+      design_system: next,
+      pages: [],
+      current_code: null,
+    }));
+    useAppStore.setState({
+      assetsOpen: true,
+      currentProject: project,
+      designSystem,
+    });
+    const user = userEvent.setup();
+    render(<AssetLibrary />);
+    await user.click(screen.getByRole('tab', { name: 'Мудборд' }));
+    expect(await screen.findByText('Warm paper texture')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Палитра из мудборда' }));
+    await waitFor(() => {
+      expect(updateDesignSystem).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          brand_kit: expect.objectContaining({
+            palette: ['#112233', '#F0F0F0', '#D8492F'],
+          }),
+        }),
+      );
+    });
+    expect(applyDesignSystem).toHaveBeenCalled();
+  });
+
+  it('SectionLibraryDialog saves a section from the current page', async () => {
+    vi.mocked(listSectionTemplates).mockResolvedValue([]);
+    vi.mocked(createCustomSection).mockResolvedValue({
+      id: 'custom-1',
+      name: 'Hero',
+      description: 'Hero',
+      category: 'custom',
+      html: '<section data-purl-section="hero"><h1>Hero</h1></section>',
+      custom: true,
+    });
+    useAppStore.setState({ currentProject: project, designSystem });
+    const user = userEvent.setup();
+    render(
+      <SectionLibraryDialog
+        code={'<html><body><section data-purl-section="hero"><h1>Hero</h1></section></body></html>'}
+        onApply={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByLabelText('Название секции')).toHaveValue('Hero');
+    await user.click(screen.getByRole('button', { name: 'Сохранить в библиотеку' }));
+    await waitFor(() => {
+      expect(createCustomSection).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          name: 'Hero',
+          html: expect.stringContaining('data-purl-section="hero"'),
+        }),
+      );
+    });
+  });
+
+  it('DesignSystemPanel imports CSS tokens', async () => {
+    vi.mocked(importDesignSystemCss).mockResolvedValue({
+      ...designSystem,
+      tokens: {
+        ...designSystem.tokens,
+        colors: { ...designSystem.tokens.colors, primary: '#123456' },
+      },
+    });
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+    const input = screen.getByLabelText(/Импорт токенов/);
+    const file = new File([':root { --primary: #123456; }'], 'theme.css', { type: 'text/css' });
+    await user.upload(input, file);
+    await waitFor(() => {
+      expect(importDesignSystemCss).toHaveBeenCalledWith(7, ':root { --primary: #123456; }');
+    });
   });
 });
