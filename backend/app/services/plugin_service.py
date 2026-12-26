@@ -48,6 +48,7 @@ _POSTPROCESS = {
     'localbusiness',
     'netlifyforms',
     'pwa',
+    'motion',
 }
 
 # Design add-ons shape the visual result; launch add-ons prepare a page for
@@ -752,6 +753,7 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'entrance animation per section, and @media (prefers-reduced-motion: reduce) '
             'disabling non-essential motion.'
         ),
+        'postprocess': ['motion'],
     },
 ]
 
@@ -1479,6 +1481,24 @@ def _apply_performance(soup: BeautifulSoup) -> None:
             iframe['loading'] = 'lazy'
 
 
+def _apply_motion(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    if soup.find('style', attrs={'data-purl-plugin': slug}) is not None:
+        return
+    style = soup.new_tag('style')
+    style['data-purl-plugin'] = slug
+    style.string = (
+        '@media (prefers-reduced-motion: no-preference){'
+        '[data-purl-section]{animation:purl-rise .5s ease-out both}'
+        '@keyframes purl-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}'
+        'a,button{transition:transform .2s ease-out,opacity .2s ease-out}'
+        'a:hover,button:hover{transform:translateY(-1px)}'
+        '}'
+        '@media (prefers-reduced-motion: reduce){*,*::before,*::after{'
+        'animation:none!important;transition:none!important}}'
+    )
+    head.append(style)
+
+
 def _apply_rtl(html_tag: Any, lang: str) -> None:
     existing = str(html_tag.get('lang') or '').strip().lower()
     if not existing or (lang in _RTL_LANGS and existing.split('-')[0] not in _RTL_LANGS):
@@ -1602,6 +1622,8 @@ def apply_plugins_to_html(
                 _apply_netlifyforms(soup, slug)
             elif step == 'pwa':
                 _apply_pwa(soup, head, slug)
+            elif step == 'motion':
+                _apply_motion(soup, head, slug)
         _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
         _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
     output = str(soup)

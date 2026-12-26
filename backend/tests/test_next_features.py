@@ -365,6 +365,8 @@ async def test_builtin_plugin_transforms_are_idempotent():
     assert 'dir="ltr"' in once
     assert 'purl-consent' in once
     assert 'rel="noopener noreferrer"' in once
+    assert 'purl-rise' in once
+    assert 'prefers-reduced-motion: reduce' in once
     assert apply_plugins_to_html(once, plugins, prompt='Landing page for a coffee shop') == once
 
     rtl_manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'rtl-ready')
