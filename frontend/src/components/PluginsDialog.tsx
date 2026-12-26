@@ -70,6 +70,16 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.motionPresets.description',
     category: 'plugins.catalog.motionPresets.category',
   },
+  'component-library': {
+    name: 'plugins.catalog.componentLibrary.name',
+    description: 'plugins.catalog.componentLibrary.description',
+    category: 'plugins.catalog.componentLibrary.category',
+  },
+  'icon-library': {
+    name: 'plugins.catalog.iconLibrary.name',
+    description: 'plugins.catalog.iconLibrary.description',
+    category: 'plugins.catalog.iconLibrary.category',
+  },
   pwa: {
     name: 'plugins.catalog.pwa.name',
     description: 'plugins.catalog.pwa.description',

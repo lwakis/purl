@@ -176,6 +176,23 @@ def test_patch_element_supports_responsive_overrides():
     assert 'font-size: 1.5rem' not in again
 
 
+def test_patch_element_supports_hover_and_focus_states():
+    html = '<!DOCTYPE html><html><head></head><body><a class="cta">Go</a></body></html>'
+    patched = patch_element(
+        html,
+        'a.cta',
+        {'states': {'hover': {'background-color': '#111'}, 'focus': {'outline': '2px solid #111'}}},
+    )
+    assert 'a.cta:hover { background-color: #111 }' in patched
+    assert 'a.cta:focus-visible { outline: 2px solid #111 }' in patched
+    assert 'data-purl-states="a.cta"' in patched
+
+    again = patch_element(patched, 'a.cta', {'states': {'hover': {'color': '#fff'}}})
+    assert again.count('data-purl-states="a.cta"') == 1
+    assert 'a.cta:hover { color: #fff }' in again
+    assert 'background-color: #111' not in again
+
+
 def test_project_tags_and_favorite_round_trip(client, create_project):
     project = create_project()
     project_id = project['id']

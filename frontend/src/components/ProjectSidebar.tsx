@@ -11,6 +11,8 @@ import {
   ChevronRightIcon,
   ArrowDownTrayIcon,
   ArrowUpTrayIcon,
+  StarIcon,
+  TagIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
@@ -44,12 +46,24 @@ export default function ProjectSidebar() {
     setPages,
     setActivePageSlug,
   } = useAppStore();
-  const { projects, loading, remove, search, setSearch, page, setPage, totalPages, fetchProjects } =
-    useProjects();
+  const {
+    projects,
+    loading,
+    remove,
+    update,
+    search,
+    setSearch,
+    page,
+    setPage,
+    totalPages,
+    fetchProjects,
+  } = useProjects();
   const { t } = useT();
   const [versionsOpen, setVersionsOpen] = useState<number | null>(null);
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  const [tagEditId, setTagEditId] = useState<number | null>(null);
+  const [tagDraft, setTagDraft] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
@@ -132,6 +146,41 @@ export default function ProjectSidebar() {
       }
     },
     [fetchProjects, t],
+  );
+
+  const handleToggleFavorite = useCallback(
+    async (e: React.MouseEvent, project: Project) => {
+      e.stopPropagation();
+      const next = !project.favorite;
+      const updated = await update(project.id, { favorite: next });
+      if (updated && currentProject?.id === project.id) {
+        setCurrentProject({ ...currentProject, favorite: next });
+      }
+    },
+    [update, currentProject, setCurrentProject],
+  );
+
+  const startTagEdit = useCallback((e: React.MouseEvent, project: Project) => {
+    e.stopPropagation();
+    setTagEditId(project.id);
+    setTagDraft((project.tags ?? []).join(', '));
+  }, []);
+
+  const saveTags = useCallback(
+    async (project: Project) => {
+      const tags = tagDraft
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .slice(0, 10);
+      const updated = await update(project.id, { tags });
+      if (updated && currentProject?.id === project.id) {
+        setCurrentProject({ ...currentProject, tags });
+      }
+      setTagEditId(null);
+      setTagDraft('');
+    },
+    [tagDraft, update, currentProject, setCurrentProject],
   );
 
   const toggleVersions = useCallback(
@@ -321,6 +370,32 @@ export default function ProjectSidebar() {
                     </button>
                     <div className="flex items-center gap-1 flex-shrink-0">
                       <button
+                        onClick={(e) => void handleToggleFavorite(e, project)}
+                        className={`p-1.5 rounded-md border transition-colors focus-ring ${
+                          project.favorite
+                            ? 'text-amber-400 bg-amber-500/10 border-amber-500/40'
+                            : 'text-surface-400 border-line opacity-60 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-surface-100 hover:bg-surface-900/50 hover:border-line-strong'
+                        }`}
+                        aria-label={
+                          project.favorite ? t('sidebar.unfavorite') : t('sidebar.favorite')
+                        }
+                        aria-pressed={Boolean(project.favorite)}
+                        title={project.favorite ? t('sidebar.unfavorite') : t('sidebar.favorite')}
+                      >
+                        <StarIcon
+                          className="w-3.5 h-3.5"
+                          fill={project.favorite ? 'currentColor' : 'none'}
+                        />
+                      </button>
+                      <button
+                        onClick={(e) => startTagEdit(e, project)}
+                        className="p-1.5 rounded-md border border-line text-surface-400 opacity-60 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-surface-100 hover:bg-surface-900/50 hover:border-line-strong transition-colors focus-ring"
+                        aria-label={t('sidebar.editTags')}
+                        title={t('sidebar.editTags')}
+                      >
+                        <TagIcon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
                         onClick={(e) => toggleVersions(e, project.id)}
                         className={`p-1.5 rounded-md border transition-colors focus-ring ${
                           versionsOpen === project.id
@@ -357,6 +432,48 @@ export default function ProjectSidebar() {
                       </button>
                     </div>
                   </div>
+
+                  {tagEditId === project.id ? (
+                    <div className="mx-3 mb-3 flex items-center gap-1.5">
+                      <input
+                        autoFocus
+                        type="text"
+                        value={tagDraft}
+                        onChange={(event) => setTagDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') void saveTags(project);
+                          if (event.key === 'Escape') {
+                            setTagEditId(null);
+                            setTagDraft('');
+                          }
+                        }}
+                        placeholder={t('sidebar.tagsPlaceholder')}
+                        aria-label={t('sidebar.tagsPlaceholder')}
+                        className="min-w-0 flex-1 px-2 py-1 rounded-md bg-surface-900 border border-line text-xs text-surface-100 placeholder:text-surface-500 focus:border-primary-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void saveTags(project)}
+                        className="px-2 py-1 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 focus-ring"
+                      >
+                        {t('sidebar.tagsSave')}
+                      </button>
+                    </div>
+                  ) : (
+                    project.tags &&
+                    project.tags.length > 0 && (
+                      <div className="mx-3 mb-2 flex flex-wrap gap-1">
+                        {project.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-1.5 py-0.5 rounded bg-surface-900 border border-line text-[10px] text-surface-400"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )
+                  )}
 
                   {versionsOpen === project.id && (
                     <div className="mx-3 mb-3 p-2 space-y-0.5 rounded-md bg-surface-900/50 border border-line-subtle animate-fade-in">

@@ -158,6 +158,7 @@ export interface SelectedElement {
   text: string;
   selector: string;
   outerHTML?: string;
+  alt?: string | null;
   styles?: Record<string, string>;
   rect?: { width: number; height: number };
   sectionId?: string | null;

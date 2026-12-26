@@ -74,6 +74,87 @@ function contrastRatio(foreground: string, background: string): number | null {
   return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
+function rgbToHex(rgb: [number, number, number]): string {
+  return `#${rgb
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()}`;
+}
+
+function mixHex(a: string, b: string, ratio: number): string {
+  const first = parseHex(a);
+  const second = parseHex(b);
+  if (!first || !second) return a;
+  return rgbToHex([
+    Math.round(first[0] * (1 - ratio) + second[0] * ratio),
+    Math.round(first[1] * (1 - ratio) + second[1] * ratio),
+    Math.round(first[2] * (1 - ratio) + second[2] * ratio),
+  ]);
+}
+
+function saturation(rgb: [number, number, number]): number {
+  const max = Math.max(...rgb) / 255;
+  const min = Math.min(...rgb) / 255;
+  if (max === min) return 0;
+  const lightness = (max + min) / 2;
+  return lightness > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min);
+}
+
+function extractPaletteFromDataUrl(dataUrl: string): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const size = 48;
+        canvas.width = size;
+        canvas.height = size;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Canvas unavailable'));
+          return;
+        }
+        context.drawImage(image, 0, 0, size, size);
+        const data = context.getImageData(0, 0, size, size).data;
+        const buckets = new Map<string, { count: number; r: number; g: number; b: number }>();
+        for (let index = 0; index < data.length; index += 4) {
+          if (data[index + 3] < 128) continue;
+          const r = data[index];
+          const g = data[index + 1];
+          const b = data[index + 2];
+          const key = `${r >> 4}-${g >> 4}-${b >> 4}`;
+          const entry = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+          entry.count += 1;
+          entry.r += r;
+          entry.g += g;
+          entry.b += b;
+          buckets.set(key, entry);
+        }
+        const colors = Array.from(buckets.values())
+          .sort((a, b) => b.count - a.count)
+          .slice(0, 12)
+          .map(
+            (entry) =>
+              [
+                Math.round(entry.r / entry.count),
+                Math.round(entry.g / entry.count),
+                Math.round(entry.b / entry.count),
+              ] as [number, number, number],
+          );
+        if (!colors.length) {
+          reject(new Error('No colors found'));
+          return;
+        }
+        resolve(colors.map(rgbToHex));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    image.onerror = () => reject(new Error('Image failed to load'));
+    image.src = dataUrl;
+  });
+}
+
 function emptyDesignSystem(): DesignSystem {
   return {
     name: 'Brand',
@@ -116,6 +197,7 @@ export default function DesignSystemPanel() {
   const [draft, setDraft] = useState<DesignSystem>(designSystem ?? emptyDesignSystem());
   const [url, setUrl] = useState('');
   const [presetName, setPresetName] = useState('');
+  const [componentDraft, setComponentDraft] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
@@ -153,6 +235,23 @@ export default function DesignSystemPanel() {
     setDraft((prev) => ({
       ...prev,
       tokens: { ...prev.tokens, colors: { ...prev.tokens.colors, [key]: value } },
+    }));
+  };
+
+  const addComponent = () => {
+    const value = componentDraft.trim();
+    if (!value) return;
+    setDraft((prev) => ({
+      ...prev,
+      components: Array.from(new Set([...(prev.components || []), value])).slice(0, 40),
+    }));
+    setComponentDraft('');
+  };
+
+  const removeComponent = (name: string) => {
+    setDraft((prev) => ({
+      ...prev,
+      components: (prev.components || []).filter((item) => item !== name),
     }));
   };
 
@@ -281,6 +380,58 @@ export default function DesignSystemPanel() {
       }
     };
     reader.readAsText(file);
+  };
+
+  const handleGeneratePalette = async () => {
+    const logo = draft.brand_kit?.logo_data_url;
+    if (!logo) return;
+    setBusy('palette');
+    try {
+      const palette = await extractPaletteFromDataUrl(logo);
+      const analyzed = palette
+        .map((hex) => {
+          const rgb = parseHex(hex);
+          return rgb ? { hex, lum: luminance(rgb), sat: saturation(rgb) } : null;
+        })
+        .filter((item): item is { hex: string; lum: number; sat: number } => item !== null);
+      if (!analyzed.length) throw new Error('No colors found');
+      const sorted = [...analyzed].sort((a, b) => a.lum - b.lum);
+      const darkest = sorted[0].hex;
+      const lightest = sorted[sorted.length - 1].hex;
+      const bySaturation = [...analyzed].sort((a, b) => b.sat - a.sat);
+      const primary = bySaturation[0]?.hex || draft.tokens.colors.primary;
+      const accent = bySaturation.find((item) => item.hex !== primary)?.hex || primary;
+      let background = lightest;
+      let text = darkest;
+      if ((contrastRatio(text, background) ?? 0) < 4.5) {
+        background = '#F7F5F0';
+        text = '#171614';
+      }
+      const colors = {
+        ...draft.tokens.colors,
+        background,
+        surface: mixHex(background, '#FFFFFF', 0.6),
+        text,
+        muted: mixHex(text, background, 0.55),
+        primary,
+        accent,
+        border: mixHex(background, text, 0.14),
+      };
+      setDraft((prev) => ({
+        ...prev,
+        tokens: { ...prev.tokens, colors },
+        brand_kit: {
+          logo_data_url: logo,
+          logo_alt: prev.brand_kit?.logo_alt || prev.name,
+          palette,
+        },
+      }));
+      toast.success(t('ds.paletteGenerated'));
+    } catch {
+      toast.error(t('ds.paletteFailed'));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleExtractCode = async () => {
@@ -483,6 +634,52 @@ export default function DesignSystemPanel() {
             </div>
           </div>
 
+          <div>
+            <p className="exposure-label text-surface-500 mb-1.5">{t('ds.componentsTitle')}</p>
+            <div className="flex flex-wrap gap-1.5 mb-1.5">
+              {(draft.components || []).map((component) => (
+                <span
+                  key={component}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-800 border border-line text-[11px] text-surface-300"
+                >
+                  {component}
+                  <button
+                    type="button"
+                    onClick={() => removeComponent(component)}
+                    aria-label={t('ds.removeComponent', { name: component })}
+                    className="text-surface-500 hover:text-status-error focus-ring"
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                value={componentDraft}
+                onChange={(event) => setComponentDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    addComponent();
+                  }
+                }}
+                placeholder={t('ds.componentsPlaceholder')}
+                aria-label={t('ds.componentsPlaceholder')}
+                className="flex-1 min-w-0 rounded-md bg-surface-800 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+              />
+              <button
+                type="button"
+                onClick={addComponent}
+                disabled={!componentDraft.trim()}
+                className="px-2.5 py-1.5 rounded-md bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+              >
+                {t('ds.addComponent')}
+              </button>
+            </div>
+          </div>
+
           <div className="border-t border-line pt-3 space-y-2">
             <p className="exposure-label text-surface-500">{t('ds.brandKit')}</p>
             <div className="flex items-center gap-2">
@@ -506,6 +703,26 @@ export default function DesignSystemPanel() {
                 />
               </label>
             </div>
+            {draft.brand_kit?.logo_data_url && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleGeneratePalette()}
+                  disabled={busy !== null}
+                  className="px-2 py-1 rounded-md bg-surface-800 border border-line text-[11px] text-surface-200 hover:border-line-strong disabled:opacity-40 focus-ring"
+                >
+                  {busy === 'palette' ? t('ds.generatingPalette') : t('ds.paletteFromLogo')}
+                </button>
+                {(draft.brand_kit.palette || []).map((color) => (
+                  <span
+                    key={color}
+                    title={color}
+                    className="w-4 h-4 rounded border border-line"
+                    style={{ backgroundColor: color }}
+                  />
+                ))}
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <label className="block">
                 <span className="block text-surface-400 mb-1">{t('ds.logoAlt')}</span>

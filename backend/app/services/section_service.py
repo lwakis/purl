@@ -345,6 +345,8 @@ def patch_element(html: str, selector: str, changes: dict) -> str:
     - ``text``: replace the element's text content
     - ``attributes``: set (or remove with ``None``) HTML attributes
     - ``styles``: merge inline CSS declarations
+    - ``responsive``: per-breakpoint CSS overrides
+    - ``states``: ``hover`` / ``focus`` pseudo-class CSS rules
     - ``html``: replace inner HTML
     """
     soup = BeautifulSoup(html, 'html.parser')
@@ -409,6 +411,34 @@ def patch_element(html: str, selector: str, changes: dict) -> str:
             style_tag = soup.new_tag('style')
             style_tag['data-purl-responsive'] = selector
             style_tag.string = '\n'.join(rules)
+            head = soup.head
+            if head is None:
+                head = soup.new_tag('head')
+                soup.insert(0, head)
+            head.append(style_tag)
+    states = changes.get('states')
+    if isinstance(states, dict):
+        pseudos = {'hover': ':hover', 'focus': ':focus-visible'}
+        state_rules: list[str] = []
+        for name, declarations in states.items():
+            pseudo = pseudos.get(str(name))
+            if not pseudo or not isinstance(declarations, dict):
+                continue
+            body = _format_style(
+                {
+                    str(key).lower(): str(value).strip()
+                    for key, value in declarations.items()
+                    if value is not None and str(value).strip()
+                }
+            )
+            if body:
+                state_rules.append(f'{selector}{pseudo} {{ {body} }}')
+        if state_rules:
+            for existing in soup.find_all('style', attrs={'data-purl-states': selector}):
+                existing.decompose()
+            style_tag = soup.new_tag('style')
+            style_tag['data-purl-states'] = selector
+            style_tag.string = '\n'.join(state_rules)
             head = soup.head
             if head is None:
                 head = soup.new_tag('head')

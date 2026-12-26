@@ -76,7 +76,9 @@ What's in the repo right now:
 - [x] Design handoff zip — HANDOFF.md, DESIGN.md, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets
 - [x] Design-system contrast checker and curated font pairings
 - [x] Responsive element overrides for mobile/tablet/desktop and a visual-diff slider in version comparison
-- [x] Design/Launch plugin groups with Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking add-ons
+- [x] Design/Launch plugin groups with Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets (with deterministic motion postprocess), Component Library, Icon & Illustration Library and Forms & Booking add-ons
+- [x] Project favorites and tags in the sidebar, drag-and-drop section reordering in the visual editor, hover/focus state editing, image alt-text editing and logo palette extraction
+- [x] Component-library editor in the design-system panel
 - [x] Streaming continuation — truncated model responses are continued automatically instead of being cut off
 - [x] Design system per project — tokens (colors, fonts, spacing, radii), extraction from HTML or URL, DESIGN.md / tokens.json / Tailwind / Figma variables / shadcn exports, contrast validation and a design-system panel
 - [x] Section-level editing — section markers, deterministic element patching (text/styles) via the element inspector, and section regeneration

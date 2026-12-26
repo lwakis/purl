@@ -17,9 +17,16 @@ const STYLE_FIELDS = [
   { key: 'padding', labelKey: 'inspector.padding', placeholder: '12px 20px' },
   { key: 'margin', labelKey: 'inspector.margin', placeholder: '0 0 16px' },
   { key: 'border-radius', labelKey: 'inspector.radius', placeholder: '8px' },
+  { key: 'width', labelKey: 'inspector.width', placeholder: '100%' },
+  { key: 'max-width', labelKey: 'inspector.maxWidth', placeholder: '72rem' },
+  { key: 'gap', labelKey: 'inspector.gap', placeholder: '16px' },
+  { key: 'border', labelKey: 'inspector.border', placeholder: '1px solid #E5E1D8' },
+  { key: 'box-shadow', labelKey: 'inspector.shadow', placeholder: '0 8px 30px rgba(0,0,0,.12)' },
+  { key: 'opacity', labelKey: 'inspector.opacity', placeholder: '1' },
 ] as const;
 
 const BREAKPOINTS = ['desktop', 'tablet', 'mobile'] as const;
+const STATES = ['default', 'hover', 'focus'] as const;
 
 export default function ElementInspector() {
   const { t } = useT();
@@ -39,20 +46,24 @@ export default function ElementInspector() {
   } = useAppStore();
 
   const [text, setText] = useState('');
+  const [alt, setAlt] = useState('');
   const [styles, setStyles] = useState<Record<string, string>>({});
   const [breakpoint, setBreakpoint] = useState<(typeof BREAKPOINTS)[number]>('desktop');
+  const [state, setState] = useState<(typeof STATES)[number]>('default');
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState<'apply' | 'section' | null>(null);
 
   useEffect(() => {
     if (!selectedElement) return;
     setText(selectedElement.text || '');
+    setAlt(selectedElement.alt ?? '');
     const initial: Record<string, string> = {};
     for (const field of STYLE_FIELDS) {
       initial[field.key] = selectedElement.styles?.[field.key] || '';
     }
     setStyles(initial);
     setBreakpoint('desktop');
+    setState('default');
     setInstruction('');
   }, [selectedElement]);
 
@@ -81,8 +92,13 @@ export default function ElementInspector() {
       }
       const changes: Record<string, unknown> = {};
       if (text !== (selectedElement.text || '')) changes.text = text;
+      if (selectedElement.tag === 'img' && alt !== (selectedElement.alt ?? '')) {
+        changes.attributes = { alt };
+      }
       if (Object.keys(styleChanges).length) {
-        if (breakpoint === 'desktop') {
+        if (state !== 'default') {
+          changes.states = { [state]: styleChanges };
+        } else if (breakpoint === 'desktop') {
           changes.styles = styleChanges;
         } else {
           changes.responsive = { [breakpoint]: styleChanges };
@@ -140,7 +156,7 @@ export default function ElementInspector() {
   return (
     <div
       data-testid="element-inspector"
-      className="absolute top-3 right-3 z-30 w-72 max-w-[calc(100%-1.5rem)] rounded-lg bg-surface-800 border border-line shadow-overlay p-3 text-xs text-surface-200"
+      className="absolute top-3 right-3 z-30 w-72 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-1.5rem)] overflow-y-auto rounded-lg bg-surface-800 border border-line shadow-overlay p-3 text-xs text-surface-200"
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <div className="min-w-0">
@@ -172,12 +188,46 @@ export default function ElementInspector() {
         />
       </label>
 
+      {selectedElement.tag === 'img' && (
+        <label className="block mb-2">
+          <span className="block text-surface-400 mb-1">{t('inspector.altText')}</span>
+          <input
+            type="text"
+            value={alt}
+            onChange={(event) => setAlt(event.target.value)}
+            placeholder={t('inspector.altPlaceholder')}
+            className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          />
+        </label>
+      )}
+
+      <label className="block mb-2">
+        <span className="block text-surface-400 mb-1">{t('inspector.state')}</span>
+        <select
+          value={state}
+          onChange={(event) => setState(event.target.value as (typeof STATES)[number])}
+          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+        >
+          {STATES.map((item) => (
+            <option key={item} value={item}>
+              {t(`inspector.state_${item}` as never)}
+            </option>
+          ))}
+        </select>
+        {state !== 'default' && (
+          <span className="block text-[10px] text-surface-500 mt-1">
+            {t('inspector.stateHint')}
+          </span>
+        )}
+      </label>
+
       <label className="block mb-2">
         <span className="block text-surface-400 mb-1">{t('inspector.breakpoint')}</span>
         <select
           value={breakpoint}
+          disabled={state !== 'default'}
           onChange={(event) => setBreakpoint(event.target.value as (typeof BREAKPOINTS)[number])}
-          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring"
+          className="w-full rounded-md bg-surface-900 border border-line px-2 py-1.5 text-surface-100 focus-ring disabled:opacity-50"
         >
           {BREAKPOINTS.map((item) => (
             <option key={item} value={item}>

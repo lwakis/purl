@@ -324,6 +324,43 @@ describe('design platform features', () => {
     });
   });
 
+  it('ElementInspector sends hover state and alt text edits', async () => {
+    vi.mocked(patchElement).mockResolvedValue('<html>patched</html>');
+    useAppStore.setState({
+      currentCode: '<html><img class="hero" alt="Old"></html>',
+      selectedElement: {
+        tag: 'img',
+        id: null,
+        classes: ['hero'],
+        text: '',
+        selector: 'img.hero',
+        alt: 'Old',
+        styles: {},
+      },
+    });
+    const user = userEvent.setup();
+    render(<ElementInspector />);
+
+    await user.selectOptions(screen.getByLabelText('Состояние'), 'hover');
+    const color = screen.getByLabelText('Цвет');
+    await user.clear(color);
+    await user.type(color, '#111111');
+    const alt = screen.getByLabelText('Alt-текст');
+    await user.clear(alt);
+    await user.type(alt, 'New alt');
+    await user.click(screen.getByRole('button', { name: 'Применить' }));
+    await waitFor(() => {
+      expect(patchElement).toHaveBeenCalledWith(
+        '<html><img class="hero" alt="Old"></html>',
+        'img.hero',
+        expect.objectContaining({
+          attributes: { alt: 'New alt' },
+          states: { hover: { color: '#111111' } },
+        }),
+      );
+    });
+  });
+
   it('CompareModal offers a visual diff slider', async () => {
     const user = userEvent.setup();
     render(

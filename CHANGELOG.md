@@ -12,8 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Design review comments: project/page-scoped pins on the preview with author, open/resolved status and CRUD endpoints (`/api/projects/{id}/comments`).
 - Project asset library: upload images, list/delete assets and replace the selected image in the preview (`/api/projects/{id}/assets`).
 - Design handoff export: `GET /api/projects/{id}/design-system/export?format=handoff` returns a zip with `HANDOFF.md`, `DESIGN.md`, tokens, Tailwind, Figma variables, shadcn theme, pages, comments and assets.
-- Design-system contrast checker and curated font pairings in the design-system panel.
-- Responsive element overrides: the inspector can patch mobile/tablet/desktop styles via `responsive` media-query rules.
+- Design-system contrast checker, curated font pairings, logo palette extraction (dominant colors mapped to background/text/primary/accent) and a component-library editor in the design-system panel.
+- Responsive element overrides: the inspector can patch mobile/tablet/desktop styles via `responsive` media-query rules, plus hover/focus pseudo-class rules (`states`), width/max-width/gap/border/shadow/opacity fields and image alt-text editing.
+- Project organization: favorite toggle and comma-separated tags in the projects sidebar, backed by `tags`/`favorite` fields on projects.
+- Drag-and-drop section reordering in the visual editor panel (alongside the existing preview drag-and-drop and keyboard move buttons).
+- Motion Presets plugin now applies a deterministic `motion` postprocess (subtle section entrance, hover transitions and a reduced-motion override) and the design catalog adds Component Library and Icon & Illustration Library plugins.
 - Visual diff mode in the version comparison modal (opacity slider over two sandboxed previews).
 - Design/Launch plugin groups plus new design add-ons: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
 - Publish menu in the topbar grouping Share, Deploy and Site structure; QA panel filter for Design vs Technical checks.

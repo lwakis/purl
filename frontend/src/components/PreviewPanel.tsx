@@ -153,6 +153,7 @@ const SELECT_GUARD = `<script>
       text: (el.textContent || '').trim().slice(0, 200),
       selector: buildSelector(el),
       outerHTML: (el.outerHTML || '').slice(0, 4000),
+      alt: el.getAttribute('alt'),
       styles: {
         color: computed.color,
         'background-color': computed.backgroundColor,
@@ -547,6 +548,7 @@ export default function PreviewPanel() {
         selector: el.selector,
       };
       if (typeof el.outerHTML === 'string') selected.outerHTML = el.outerHTML;
+      if (typeof el.alt === 'string' || el.alt === null) selected.alt = el.alt;
       if (el.styles && typeof el.styles === 'object') {
         selected.styles = Object.fromEntries(
           Object.entries(el.styles as Record<string, unknown>).filter(

@@ -241,6 +241,8 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
         'palette-contrast',
         'layout-grid',
         'motion-presets',
+        'component-library',
+        'icon-library',
     } <= ids
     assert 'netlify-forms' not in ids
     assert all(item['builtin'] for item in catalog)

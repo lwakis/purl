@@ -755,6 +755,72 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
         ),
         'postprocess': ['motion'],
     },
+    {
+        'id': 'component-library',
+        'name': 'Component Library',
+        'version': '1.0.0',
+        'description': 'Defines reusable buttons, cards, inputs and navigation with consistent states.',
+        'category': 'components',
+        'group': 'design',
+        'prompt': (
+            'Define a small reusable component set (button, card, input, nav, badge, modal) with '
+            'consistent class naming, default/hover/focus/disabled states and spacing. Reuse '
+            'these components across sections instead of one-off styles.'
+        ),
+        'presets': [
+            {
+                'name': 'Product UI kit',
+                'description': 'Buttons, cards, inputs and badges for a product landing page',
+                'swatch': ['#F8FAFC', '#0F172A', '#2563EB'],
+                'fragment': (
+                    'Build a compact product UI kit: primary/secondary buttons, feature cards, '
+                    'form inputs and status badges with shared radius, border and focus styles.'
+                ),
+            },
+            {
+                'name': 'Editorial kit',
+                'description': 'Article cards, pull quotes, tags and links for editorial layouts',
+                'swatch': ['#F7F3EA', '#1C1917', '#9A3412'],
+                'fragment': (
+                    'Build an editorial component kit: article cards, pull quotes, tag chips, '
+                    'byline rows and underlined links with consistent rhythm and states.'
+                ),
+            },
+        ],
+    },
+    {
+        'id': 'icon-library',
+        'name': 'Icon & Illustration Library',
+        'version': '1.0.0',
+        'description': 'Keeps icons and illustrations in one coherent stroke and color style.',
+        'category': 'imagery',
+        'group': 'design',
+        'prompt': (
+            'Use one consistent icon style (inline SVG, 1.5-2px stroke, 24px grid, currentColor) '
+            'and one coherent illustration style. Never mix emoji, filled and outline icons in '
+            'the same page.'
+        ),
+        'presets': [
+            {
+                'name': 'Outline icons',
+                'description': 'Minimal 1.5px outline icons with currentColor',
+                'swatch': ['#FFFFFF', '#111827', '#6366F1'],
+                'fragment': (
+                    'Use minimal outline SVG icons with 1.5px stroke, rounded caps and '
+                    'currentColor so they inherit text color.'
+                ),
+            },
+            {
+                'name': 'Duotone illustrations',
+                'description': 'Two-color geometric illustrations with a restrained palette',
+                'swatch': ['#FFF7ED', '#7C2D12', '#FB923C'],
+                'fragment': (
+                    'Use two-color geometric illustrations built from simple shapes in the brand '
+                    'primary and accent colors, with generous negative space.'
+                ),
+            },
+        ],
+    },
 ]
 
 _BUILTIN_BY_ID = {item['id']: item for item in BUILTIN_PLUGINS}

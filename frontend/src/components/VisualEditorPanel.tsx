@@ -39,6 +39,8 @@ export default function VisualEditorPanel() {
   const [targetPageSlug, setTargetPageSlug] = useState('');
   const [pageSectionId, setPageSectionId] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const sections = useMemo(() => splitSections(currentCode), [currentCode]);
   const sourceSections = useMemo(() => {
@@ -101,12 +103,11 @@ export default function VisualEditorPanel() {
     }
   };
 
-  const handleMove = async (index: number, direction: -1 | 1) => {
-    if (busy) return;
-    const target = index + direction;
-    if (target < 0 || target >= sections.length) return;
+  const moveSection = async (from: number, to: number) => {
+    if (busy || from === to) return;
+    if (to < 0 || to >= sections.length) return;
     const order = sections.map((section) => section.id);
-    [order[index], order[target]] = [order[target], order[index]];
+    [order[from], order[to]] = [order[to], order[from]];
     setBusy(true);
     try {
       const code = await reorderSections(currentCode, order);
@@ -117,6 +118,18 @@ export default function VisualEditorPanel() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleMove = (index: number, direction: -1 | 1) => {
+    void moveSection(index, index + direction);
+  };
+
+  const handleDrop = (targetIndex: number) => {
+    const from = dragIndex;
+    setDragIndex(null);
+    setDragOverIndex(null);
+    if (from === null || from === targetIndex) return;
+    void moveSection(from, targetIndex);
   };
 
   const handleToggleLock = (sectionId: string) => {
@@ -192,7 +205,34 @@ export default function VisualEditorPanel() {
           return (
             <li
               key={section.id}
-              className="flex items-center gap-1 rounded-md bg-surface-900 border border-line px-2 py-1.5"
+              draggable={!busy}
+              onDragStart={(event) => {
+                setDragIndex(index);
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', section.id);
+              }}
+              onDragOver={(event) => {
+                if (dragIndex === null) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                setDragOverIndex(index);
+              }}
+              onDragLeave={() => {
+                setDragOverIndex((current) => (current === index ? null : current));
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                handleDrop(index);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setDragOverIndex(null);
+              }}
+              className={`flex items-center gap-1 rounded-md bg-surface-900 border px-2 py-1.5 cursor-grab active:cursor-grabbing ${
+                dragOverIndex === index && dragIndex !== index
+                  ? 'border-primary-500'
+                  : 'border-line'
+              } ${dragIndex === index ? 'opacity-50' : ''}`}
             >
               <span className="flex-1 min-w-0">
                 <span className="block truncate text-surface-100">{section.title}</span>
