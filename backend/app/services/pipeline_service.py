@@ -21,6 +21,7 @@ import logging
 import re
 from collections.abc import AsyncGenerator, Sequence
 
+from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import settings
@@ -146,7 +147,37 @@ _RECIPE_LAYOUTS = {
 }
 
 
-def deterministic_spec(prompt: str, preset: str | None = None) -> dict:
+def brief_prompt_block(brief: dict | None) -> str:
+    """Render a structured design brief as an additive prompt section."""
+    if not isinstance(brief, dict):
+        return ''
+    lines: list[str] = []
+    for key, label in (
+        ('audience', 'Audience'),
+        ('goal', 'Goal'),
+        ('tone', 'Tone'),
+        ('avoid', 'Avoid'),
+        ('references', 'References'),
+    ):
+        value = brief.get(key)
+        if isinstance(value, str) and value.strip():
+            lines.append(f'- {label}: {value.strip()}')
+    must_have = brief.get('must_have')
+    if isinstance(must_have, list):
+        items = [str(item).strip() for item in must_have if str(item).strip()]
+        if items:
+            lines.append(f'- Must-have sections: {", ".join(items[:12])}')
+    moodboard = brief.get('moodboard')
+    if isinstance(moodboard, list):
+        notes = [str(item).strip() for item in moodboard if str(item).strip()]
+        if notes:
+            lines.append(f'- Moodboard references: {"; ".join(notes[:12])}')
+    if not lines:
+        return ''
+    return 'DESIGN BRIEF (honor these constraints):\n' + '\n'.join(lines)
+
+
+def deterministic_spec(prompt: str, preset: str | None = None, brief: dict | None = None) -> dict:
     """Build a complete, deterministic spec without calling an LLM."""
     recipe = detect_recipe(prompt)
     page_type = recipe.id if recipe else 'content'
@@ -163,15 +194,41 @@ def deterministic_spec(prompt: str, preset: str | None = None) -> dict:
             page_type, _RECIPE_SECTIONS['content']
         )
     ]
+    if isinstance(brief, dict):
+        must_have = brief.get('must_have')
+        if isinstance(must_have, list):
+            existing = {section['id'] for section in sections}
+            for item in must_have[:8]:
+                label = str(item).strip()
+                if not label:
+                    continue
+                section_id = re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')[:48]
+                if not section_id or section_id in existing:
+                    continue
+                existing.add(section_id)
+                sections.append(
+                    {
+                        'id': section_id,
+                        'type': 'section',
+                        'title': label[:80],
+                        'purpose': 'Required by the design brief',
+                        'content': '',
+                    }
+                )
     brand = _guess_brand(prompt)
     title = prompt.strip().splitlines()[0][:80] if prompt.strip() else 'Page'
+    audience = ''
+    goal = ''
+    if isinstance(brief, dict):
+        audience = str(brief.get('audience') or '')[:300]
+        goal = str(brief.get('goal') or '')[:300]
     spec = PageSpec(
         page_type=page_type,
         title=title,
         language=lang,
         brand=brand,
-        audience='',
-        goal='',
+        audience=audience,
+        goal=goal,
         layout=_RECIPE_LAYOUTS.get(page_type, _RECIPE_LAYOUTS['content']),
         sections=[SectionSpec(**section) for section in sections],
         interactions=['hover and focus states', 'mobile navigation', 'reduced-motion support'],
@@ -215,16 +272,19 @@ async def build_spec(
     model: str | None = None,
     design_system: dict | None = None,
     session_id: str | None = None,
+    brief: dict | None = None,
 ) -> dict:
     """Return a validated page spec (LLM when ready, deterministic fallback)."""
     provider = resolve_provider(model)
     if not provider.ready:
-        return deterministic_spec(prompt, preset)
+        return deterministic_spec(prompt, preset, brief)
 
     from app.recipes import recipe_fragment
 
+    brief_block = brief_prompt_block(brief)
     user_message = (
         f'Brief:\n{prompt}\n\n'
+        f'{brief_block}\n\n'
         f'{recipe_fragment(prompt)}\n\n'
         f'{design_system_prompt_block(design_system)}'
     )
@@ -258,7 +318,7 @@ async def build_spec(
                 return spec.model_dump()
         except (json.JSONDecodeError, ValidationError) as exc:
             logger.warning('Spec JSON invalid, using deterministic spec: %s', exc)
-    return deterministic_spec(prompt, preset)
+    return deterministic_spec(prompt, preset, brief)
 
 
 def spec_prompt_block(spec: dict) -> str:
@@ -367,10 +427,13 @@ async def generate_structured(
     skip_status: bool = False,
     plugins: Sequence[dict] = (),
     variant: int = 0,
+    brief: dict | None = None,
 ) -> AsyncGenerator[str]:
     """Structured fresh generation with spec, tokens, QA and optional repair."""
     provider = resolve_provider(model)
     st = status_texts(detect_lang(prompt))
+    brief_block = brief_prompt_block(brief)
+    effective_prompt = f'{prompt}\n\n{brief_block}' if brief_block else prompt
     if not skip_status:
         yield _sse_event('analysis', st['analysis'])
         await asyncio.sleep(0.3)
@@ -378,7 +441,12 @@ async def generate_structured(
         await asyncio.sleep(0.3)
 
     spec = await build_spec(
-        prompt, preset=preset, model=model, design_system=design_system, session_id=session_id
+        effective_prompt,
+        preset=preset,
+        model=model,
+        design_system=design_system,
+        session_id=session_id,
+        brief=brief,
     )
     yield _sse_event('spec', json.dumps(spec, ensure_ascii=False))
 
@@ -389,7 +457,7 @@ async def generate_structured(
     if plan:
         if provider.ready:
             chunks: list[str] = []
-            async for sse in stream_plan(provider, prompt):
+            async for sse in stream_plan(provider, effective_prompt):
                 if sse.startswith('data: '):
                     try:
                         payload = json.loads(sse[6:])
@@ -409,7 +477,7 @@ async def generate_structured(
     html = ''
     async for sse, complete in _collect_complete(
         _generate_code(
-            prompt,
+            effective_prompt,
             model=model,
             plan=(plan and not provider.ready),
             images=images,
@@ -527,6 +595,7 @@ async def iterate_structured(
     skip_status: bool = False,
     locked_sections: Sequence[str] = (),
     plugins: Sequence[dict] = (),
+    brief: dict | None = None,
 ) -> AsyncGenerator[str]:
     """Iteration with design-system context, plan events and QA."""
     provider = resolve_provider(model)
@@ -562,6 +631,9 @@ async def iterate_structured(
 
     ds = normalize_design_system(design_system, preset_id=preset) if design_system else None
     system_extra = design_system_prompt_block(ds) if ds else ''
+    brief_block = brief_prompt_block(brief)
+    if brief_block:
+        system_extra = f'{system_extra}\n\n{brief_block}'.strip()
 
     html = ''
     async for sse, complete in _collect_complete(
@@ -685,6 +757,7 @@ async def regenerate_section_stream(
     design_system: dict | None = None,
     session_id: str | None = None,
     plugins: Sequence[dict] = (),
+    brief: dict | None = None,
 ) -> AsyncGenerator[str]:
     """Regenerate a single section and splice it back into the document."""
     sections = split_sections(code)
@@ -718,6 +791,9 @@ async def regenerate_section_stream(
     plugin_block = plugin_prompt_block(plugins)
     if plugin_block:
         system += '\n\n' + plugin_block
+    brief_block = brief_prompt_block(brief)
+    if brief_block:
+        system += '\n\n' + brief_block
     index = target['index']
     previous = sections[index - 1]['title'] if index > 0 else None
     following = sections[index + 1]['title'] if index + 1 < len(sections) else None
@@ -758,6 +834,112 @@ async def regenerate_section_stream(
         'section', json.dumps({'id': section_id, 'html': new_section}, ensure_ascii=False)
     )
     yield _sse_event('complete', finalize_html(updated))
+
+
+_SECTION_VARIANT_DIRECTIVES: tuple[tuple[str, str], ...] = (
+    ('A', 'Keep the current hierarchy and tighten spacing and alignment.'),
+    ('B', 'Make the typography bolder and more editorial; increase headline contrast.'),
+    ('C', 'Try a card/panel treatment with a distinct background and stronger CTA.'),
+)
+
+
+def _apply_mock_section_variant(section_html: str, index: int, design_system: dict | None) -> str:
+    soup = BeautifulSoup(section_html, 'html.parser')
+    root = soup.find()
+    if root is None:
+        return section_html
+    letter = chr(ord('a') + index)
+    root['data-purl-variant'] = letter
+    if index == 0:
+        return str(soup)
+    ds = normalize_design_system(design_system) if design_system else None
+    colors = ds['tokens']['colors'] if ds else {}
+    surface = colors.get('surface') or '#F7F5F0'
+    primary = colors.get('primary') or '#D8492F'
+    style = soup.new_tag('style')
+    if index == 1:
+        style.string = (
+            f'[data-purl-variant="{letter}"]{{padding-block:1.5rem}}'
+            f'[data-purl-variant="{letter}"] h1,[data-purl-variant="{letter}"] h2'
+            '{letter-spacing:-0.02em}'
+        )
+    else:
+        style.string = (
+            f'[data-purl-variant="{letter}"]{{background:{surface};border-radius:24px;padding:2rem}}'
+            f'[data-purl-variant="{letter}"] a,[data-purl-variant="{letter}"] button'
+            f'{{background:{primary};color:#fff}}'
+        )
+    root.insert(0, style)
+    return str(soup)
+
+
+async def generate_section_variants(
+    code: str,
+    section_id: str,
+    instruction: str,
+    *,
+    count: int = 3,
+    model: str | None = None,
+    preset: str | None = None,
+    design_system: dict | None = None,
+    session_id: str | None = None,
+    plugins: Sequence[dict] = (),
+    brief: dict | None = None,
+) -> dict:
+    """Generate 2-3 alternative versions of one section."""
+    sections = split_sections(code)
+    if not any(section['id'] == section_id for section in sections):
+        raise ValueError(f'Section not found: {section_id}')
+    provider = resolve_provider(model)
+    variants: list[dict] = []
+    for index in range(max(2, min(count, 3))):
+        label, directive = _SECTION_VARIANT_DIRECTIVES[index % len(_SECTION_VARIANT_DIRECTIVES)]
+        variant_instruction = f'{instruction}\n\nVariant {label}: {directive}'
+        section_html = ''
+        updated_html = ''
+        async for sse in regenerate_section_stream(
+            code,
+            section_id,
+            variant_instruction,
+            model=model,
+            preset=preset,
+            design_system=design_system,
+            session_id=session_id,
+            plugins=plugins,
+            brief=brief,
+        ):
+            if not sse.startswith('data: '):
+                continue
+            try:
+                payload = json.loads(sse[6:])
+            except (json.JSONDecodeError, IndexError):
+                continue
+            if not isinstance(payload, dict):
+                continue
+            if payload.get('type') == 'section':
+                try:
+                    data = json.loads(payload.get('content') or '{}')
+                except (json.JSONDecodeError, TypeError):
+                    data = {}
+                section_html = str(data.get('html') or '')
+            elif payload.get('type') == 'complete':
+                updated_html = str(payload.get('content') or '')
+        if not section_html:
+            continue
+        if not provider.ready:
+            section_html = _apply_mock_section_variant(section_html, index, design_system)
+            updated_html = replace_section(code, section_id, section_html)
+        variants.append(
+            {
+                'id': f'variant-{index + 1}',
+                'index': index,
+                'label': label,
+                'directive': directive,
+                'section_html': section_html,
+                'html': updated_html,
+            }
+        )
+    return {'variants': variants}
 
 
 # ── Multi-page site generation ───────────────────────────────────────────────
@@ -835,11 +1017,15 @@ async def build_site_plan(
     model: str | None = None,
     design_system: dict | None = None,
     session_id: str | None = None,
+    brief: dict | None = None,
 ) -> dict:
     provider = resolve_provider(model)
     if not provider.ready:
         return deterministic_site_plan(prompt, preset)
-    user_message = f'Website brief:\n{prompt}\n\n{design_system_prompt_block(design_system)}'
+    brief_block = brief_prompt_block(brief)
+    user_message = (
+        f'Website brief:\n{prompt}\n\n{brief_block}\n\n{design_system_prompt_block(design_system)}'
+    )
     usage = UsageAccumulator()
     chunks: list[str] = []
     try:
@@ -919,14 +1105,21 @@ async def generate_site_stream(
     session_id: str | None = None,
     auto_qa: bool | None = None,
     plugins: Sequence[dict] = (),
+    brief: dict | None = None,
 ) -> AsyncGenerator[str]:
     """Generate a multi-page site sharing one design system and navigation."""
     st = status_texts(detect_lang(prompt))
+    brief_block = brief_prompt_block(brief)
     yield _sse_event('analysis', st['analysis'])
     await asyncio.sleep(0.2)
 
     site_plan = await build_site_plan(
-        prompt, preset=preset, model=model, design_system=design_system, session_id=session_id
+        prompt,
+        preset=preset,
+        model=model,
+        design_system=design_system,
+        session_id=session_id,
+        brief=brief,
     )
     yield _sse_event('site_plan', json.dumps(site_plan, ensure_ascii=False))
 
@@ -948,6 +1141,7 @@ async def generate_site_stream(
         )
         page_prompt = (
             f'{prompt}\n\n'
+            f'{brief_block}\n\n'
             f'This is the "{page["title"]}" page ({page["slug"]}) of a multi-page website '
             f'for {site_plan["brand"]}. Purpose: {page["purpose"]}. '
             f'Shared navigation: {nav_text}. Link navigation items to their .html files. '

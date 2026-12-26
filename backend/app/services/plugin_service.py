@@ -49,6 +49,8 @@ _POSTPROCESS = {
     'netlifyforms',
     'pwa',
     'motion',
+    'components',
+    'icons',
 }
 
 # Design add-ons shape the visual result; launch add-ons prepare a page for
@@ -767,6 +769,7 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'consistent class naming, default/hover/focus/disabled states and spacing. Reuse '
             'these components across sections instead of one-off styles.'
         ),
+        'postprocess': ['components'],
         'presets': [
             {
                 'name': 'Product UI kit',
@@ -800,6 +803,7 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'and one coherent illustration style. Never mix emoji, filled and outline icons in '
             'the same page.'
         ),
+        'postprocess': ['icons'],
         'presets': [
             {
                 'name': 'Outline icons',
@@ -1626,6 +1630,80 @@ def _apply_consent(soup: BeautifulSoup, head: Any, body: Any, lang: str, slug: s
         anchor['rel'] = ' '.join(item for item in rel if item)
 
 
+def _class_list(tag: Any) -> list[str]:
+    raw = tag.get('class') or []
+    if isinstance(raw, str):
+        return raw.split()
+    return [str(item) for item in raw]
+
+
+def _add_class(tag: Any, name: str) -> None:
+    classes = _class_list(tag)
+    if name not in classes:
+        classes.append(name)
+        tag['class'] = classes
+
+
+def _apply_components(soup: BeautifulSoup, head: Any, slug: str) -> None:
+    style = soup.find('style', attrs={'data-purl-plugin': slug})
+    if style is None:
+        style = soup.new_tag('style')
+        style['data-purl-plugin'] = slug
+        style.string = (
+            '.purl-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;'
+            'padding:.75rem 1.25rem;border-radius:var(--radius-2,8px);border:1px solid transparent;'
+            'background:var(--color-primary,#111);color:#fff;font:inherit;font-weight:600;'
+            'text-decoration:none;cursor:pointer;transition:transform .15s ease,opacity .15s ease}'
+            '.purl-btn:hover{opacity:.9}.purl-btn:focus-visible{outline:2px solid '
+            'var(--color-accent,var(--color-primary,#111));outline-offset:2px}'
+            '.purl-btn:disabled{opacity:.5;cursor:not-allowed}'
+            '.purl-card{border:1px solid var(--color-border,#e5e7eb);border-radius:var(--radius-2,12px);'
+            'background:var(--color-surface,#fff);padding:1.25rem}'
+            '.purl-input{width:100%;padding:.75rem;border:1px solid var(--color-border,#e5e7eb);'
+            'border-radius:var(--radius-2,8px);background:var(--color-surface,#fff);'
+            'color:var(--color-text,inherit);font:inherit}'
+            '.purl-input:focus-visible{outline:2px solid var(--color-primary,#111);outline-offset:1px}'
+            '.purl-badge{display:inline-flex;align-items:center;padding:.25rem .6rem;'
+            'border-radius:999px;border:1px solid var(--color-border,#e5e7eb);font-size:.75rem}'
+        )
+        head.append(style)
+    for tag in soup.find_all(['button', 'a']):
+        classes = {item.lower() for item in _class_list(tag)}
+        if tag.name == 'button' or classes & {'btn', 'button', 'cta', 'primary'}:
+            _add_class(tag, 'purl-btn')
+    for tag in soup.find_all(['input', 'textarea', 'select']):
+        if str(tag.get('type') or '').lower() not in {
+            'hidden',
+            'submit',
+            'button',
+            'checkbox',
+            'radio',
+        }:
+            _add_class(tag, 'purl-input')
+    for tag in soup.find_all(['article', 'div', 'li']):
+        classes = {item.lower() for item in _class_list(tag)}
+        if classes & {'card', 'feature', 'pricing-card', 'plan', 'testimonial'}:
+            _add_class(tag, 'purl-card')
+
+
+def _apply_icons(soup: BeautifulSoup, slug: str) -> None:
+    for svg in soup.find_all('svg'):
+        if svg.get('data-purl-plugin') == slug:
+            continue
+        svg['data-purl-plugin'] = slug
+        if not svg.get('stroke') and not svg.get('fill'):
+            svg['fill'] = 'none'
+            svg['stroke'] = 'currentColor'
+        if not svg.get('stroke-width'):
+            svg['stroke-width'] = '1.5'
+        if not svg.get('stroke-linecap'):
+            svg['stroke-linecap'] = 'round'
+        if not svg.get('stroke-linejoin'):
+            svg['stroke-linejoin'] = 'round'
+        if not svg.get('aria-hidden') and not svg.get('aria-label') and not svg.get('role'):
+            svg['aria-hidden'] = 'true'
+
+
 def _inject_snippet(
     soup: BeautifulSoup, parent: Any, snippet: str, slug: str, position: str
 ) -> None:
@@ -1690,6 +1768,10 @@ def apply_plugins_to_html(
                 _apply_pwa(soup, head, slug)
             elif step == 'motion':
                 _apply_motion(soup, head, slug)
+            elif step == 'components':
+                _apply_components(soup, head, slug)
+            elif step == 'icons':
+                _apply_icons(soup, slug)
         _inject_snippet(soup, head, str(manifest.get('head') or ''), slug, 'head')
         _inject_snippet(soup, body, str(manifest.get('body') or ''), slug, 'body')
     output = str(soup)

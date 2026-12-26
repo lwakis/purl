@@ -5,6 +5,7 @@ import { useAppStore } from '../store/appStore';
 import { patchElement, saveProjectVersion } from '../services/api';
 import { connectSectionSSE } from '../services/sse';
 import { useT } from '../i18n';
+import SectionVariantsDialog from './SectionVariantsDialog';
 
 const STYLE_FIELDS = [
   { key: 'color', labelKey: 'inspector.color', placeholder: '#171614' },
@@ -53,6 +54,7 @@ export default function ElementInspector() {
   const [state, setState] = useState<(typeof STATES)[number]>('default');
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState<'apply' | 'section' | null>(null);
+  const [variantsOpen, setVariantsOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedElement) return;
@@ -67,6 +69,7 @@ export default function ElementInspector() {
     setBreakpoint('desktop');
     setState('default');
     setInstruction('');
+    setVariantsOpen(false);
   }, [selectedElement]);
 
   if (!selectedElement) return null;
@@ -315,9 +318,27 @@ export default function ElementInspector() {
               {busy === 'section' ? t('inspector.regenerating') : t('inspector.regenerate')}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setVariantsOpen(true)}
+            disabled={busy !== null}
+            className="w-full mt-2 px-2.5 py-1.5 rounded-md font-medium bg-surface-800 border border-line text-surface-200 hover:border-line-strong disabled:opacity-50 focus-ring"
+          >
+            {t('inspector.variants')}
+          </button>
         </div>
       ) : (
         <p className="text-surface-500">{t('inspector.noSection')}</p>
+      )}
+
+      {variantsOpen && selectedElement.sectionId && (
+        <SectionVariantsDialog
+          code={currentCode}
+          sectionId={selectedElement.sectionId}
+          instruction={instruction.trim() || t('inspector.regenerateDefault')}
+          onApply={(html) => persistCode(html, `Variant for ${selectedElement.sectionId}`)}
+          onClose={() => setVariantsOpen(false)}
+        />
       )}
     </div>
   );

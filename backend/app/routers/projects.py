@@ -95,6 +95,7 @@ def _project_to_response(p: Project) -> ProjectResponse:
         quality_gate=_loads(p.quality_gate),
         tags=[str(item) for item in _loads_list(p.tags)],
         favorite=bool(p.favorite),
+        brief=_loads(p.brief),
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -173,6 +174,7 @@ async def create_project(
         quality_gate=_dumps(req.quality_gate),
         tags=_dumps([str(item) for item in req.tags]),
         favorite=bool(req.favorite),
+        brief=_dumps(req.brief),
     )
     db.add(project)
     await db.flush()
@@ -227,6 +229,7 @@ async def import_project(
             else []
         ),
         favorite=bool(payload.get('favorite')),
+        brief=_dumps(_dict_or_none(payload.get('brief'))),
     )
     db.add(project)
     await db.flush()
@@ -325,6 +328,7 @@ async def duplicate_project(
         quality_gate=source.quality_gate,
         tags=source.tags,
         favorite=source.favorite,
+        brief=source.brief,
     )
     db.add(project)
     await db.flush()
@@ -416,6 +420,8 @@ async def update_project(
         project.tags = _dumps([str(item) for item in (req.tags or [])])
     if 'favorite' in req.model_fields_set:
         project.favorite = bool(req.favorite)
+    if 'brief' in req.model_fields_set:
+        project.brief = _dumps(req.brief)
     await db.flush()
     await db.refresh(project)
     return _project_to_response(project)
@@ -822,6 +828,7 @@ async def export_project(
         'locked_sections': [str(item) for item in _loads_list(project.locked_sections)],
         'redirects': normalize_redirects(_loads_list(project.redirects)),
         'quality_gate': _loads(project.quality_gate),
+        'brief': _loads(project.brief),
         'versions': [
             {
                 'version_num': version.version_num,

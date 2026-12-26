@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CheckIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, SparklesIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
+import { useGeneration } from '../hooks/useGeneration';
 import { createComment, deleteComment, listComments, updateComment } from '../services/api';
 import { useT } from '../i18n';
 import type { ReviewComment } from '../types';
@@ -13,8 +14,17 @@ interface DraftPin {
 
 export default function ReviewOverlay() {
   const { t } = useT();
-  const { currentProject, activePageSlug, reviewMode, reviewComments, setReviewComments } =
-    useAppStore();
+  const {
+    currentProject,
+    activePageSlug,
+    reviewMode,
+    reviewComments,
+    setReviewComments,
+    setReviewMode,
+    setPendingReviewCommentIds,
+    currentCode,
+  } = useAppStore();
+  const { iterate } = useGeneration();
   const [draft, setDraft] = useState<DraftPin | null>(null);
   const [text, setText] = useState('');
   const [author, setAuthor] = useState('Designer');
@@ -99,6 +109,30 @@ export default function ReviewOverlay() {
     }
   };
 
+  const handleFixComment = (comment: ReviewComment) => {
+    if (!currentCode || busy) return;
+    setPendingReviewCommentIds([comment.id]);
+    setActiveId(null);
+    setReviewMode(false);
+    toast(t('review.fixing'));
+    void iterate(t('review.fixPrompt', { text: comment.text }));
+  };
+
+  const handleFixOpen = () => {
+    if (!currentCode || busy) return;
+    const open = visible.filter((item) => item.status === 'open');
+    if (!open.length) return;
+    setPendingReviewCommentIds(open.map((item) => item.id));
+    setActiveId(null);
+    setReviewMode(false);
+    toast(t('review.fixing'));
+    void iterate(
+      t('review.fixAllPrompt', {
+        comments: open.map((item) => `- ${item.text}`).join('\n'),
+      }),
+    );
+  };
+
   const handleDelete = async (comment: ReviewComment) => {
     if (!currentProject || busy) return;
     if (!window.confirm(t('review.deleteConfirm'))) return;
@@ -121,6 +155,23 @@ export default function ReviewOverlay() {
       onClick={handleOverlayClick}
       className="absolute inset-0 z-20 cursor-crosshair bg-surface-950/5"
     >
+      {visible.some((comment) => comment.status === 'open') && (
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            handleFixOpen();
+          }}
+          disabled={!currentCode || busy}
+          className="absolute top-2 right-2 z-30 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-surface-800 border border-line text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring shadow-overlay"
+        >
+          <SparklesIcon className="w-3.5 h-3.5" />
+          {t('review.fixOpen', {
+            count: visible.filter((comment) => comment.status === 'open').length,
+          })}
+        </button>
+      )}
+
       {visible.map((comment) => (
         <button
           key={comment.id}
@@ -209,7 +260,16 @@ export default function ReviewOverlay() {
             </button>
           </div>
           <p className="text-xs text-surface-200 whitespace-pre-wrap">{active.text}</p>
-          <div className="flex items-center gap-1.5 mt-2">
+          <div className="flex flex-wrap items-center gap-1.5 mt-2">
+            <button
+              type="button"
+              onClick={() => handleFixComment(active)}
+              disabled={!currentCode || busy}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40 focus-ring"
+            >
+              <SparklesIcon className="w-3 h-3" />
+              {t('review.fixInChat')}
+            </button>
             <button
               type="button"
               onClick={() => void handleToggleStatus(active)}

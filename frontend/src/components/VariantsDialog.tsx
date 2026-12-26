@@ -18,6 +18,7 @@ export default function VariantsDialog() {
     selectedModel,
     preset,
     designSystem,
+    brief,
     currentProject,
     sessionId,
     commitCode,
@@ -45,8 +46,8 @@ export default function VariantsDialog() {
   if (!variantsOpen) return null;
 
   const handleGenerate = async () => {
-    const brief = prompt.trim();
-    if (!brief) {
+    const promptText = prompt.trim();
+    if (!promptText) {
       toast.error(t('variants.noPrompt'));
       return;
     }
@@ -54,13 +55,14 @@ export default function VariantsDialog() {
     setVariants([]);
     try {
       const result = await generateVariants({
-        prompt: brief,
+        prompt: promptText,
         count,
         session_id: sessionId,
         model: selectedModel,
         preset,
         project_id: currentProject?.id ?? null,
         design_system: designSystem,
+        brief,
       });
       setVariants(result);
     } catch (err) {

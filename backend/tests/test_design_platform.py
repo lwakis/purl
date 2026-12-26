@@ -267,6 +267,189 @@ def test_public_share_review_comments(client, create_project):
     assert client.post('/api/share/missing/comments', json={'text': 'x'}).status_code == 404
 
 
+def test_section_library_lists_and_inserts_templates(client):
+    library = client.post(
+        '/api/sections/library',
+        json={'design_system': {'tokens': {'colors': {'primary': '#B4532A'}}}},
+    )
+    assert library.status_code == 200
+    templates = library.json()['templates']
+    assert len(templates) >= 6
+    assert any(item['id'] == 'pricing-tiers' for item in templates)
+    pricing = next(item for item in templates if item['id'] == 'pricing-tiers')
+    assert '#B4532A' in pricing['html']
+
+    code = (
+        '<!DOCTYPE html><html><body>'
+        '<section data-purl-section="hero"><h1>Hi</h1></section>'
+        '<footer data-purl-section="footer"><p>Footer</p></footer>'
+        '</body></html>'
+    )
+    inserted = client.post(
+        '/api/sections/insert',
+        json={
+            'code': code,
+            'template_id': 'pricing-tiers',
+            'after_section_id': 'hero',
+            'design_system': {'tokens': {'colors': {'primary': '#B4532A'}}},
+        },
+    )
+    assert inserted.status_code == 200, inserted.text
+    updated = inserted.json()['code']
+    assert 'data-purl-section="pricing-tiers"' in updated
+    assert updated.index('pricing-tiers') < updated.index('footer')
+    assert (
+        client.post(
+            '/api/sections/insert', json={'code': code, 'template_id': 'missing'}
+        ).status_code
+        == 400
+    )
+
+
+def test_content_extract_and_apply(client):
+    code = (
+        '<!DOCTYPE html><html><body>'
+        '<section data-purl-section="hero"><h1>Old headline</h1>'
+        '<p>Body <strong>bold</strong></p><a href="#">CTA</a></section>'
+        '</body></html>'
+    )
+    extracted = client.post('/api/content/extract', json={'code': code})
+    assert extracted.status_code == 200
+    items = extracted.json()['items']
+    assert any(item['text'] == 'Old headline' for item in items)
+    assert any(item['text'] == 'CTA' for item in items)
+    assert not any(item['text'] == 'Body bold' for item in items)
+    selector = next(item['selector'] for item in items if item['text'] == 'Old headline')
+    applied = client.post(
+        '/api/content/apply',
+        json={'code': code, 'edits': [{'selector': selector, 'text': 'New headline'}]},
+    )
+    assert applied.status_code == 200
+    body = applied.json()
+    assert body['updated'] == 1
+    assert 'New headline' in body['code']
+    assert 'Old headline' not in body['code']
+
+
+def test_presentation_export_endpoint(client, monkeypatch):
+    import app.routers.export as export_router
+
+    monkeypatch.setattr(
+        export_router,
+        'render_presentation',
+        lambda code, fmt, full_page: b'PNGDATA' if fmt == 'png' else b'PDFDATA',
+    )
+    png = client.post(
+        '/api/export/presentation',
+        json={'code': '<html><body>Hi</body></html>', 'format': 'png'},
+    )
+    assert png.status_code == 200
+    assert png.headers['content-type'] == 'image/png'
+    assert png.content == b'PNGDATA'
+    pdf = client.post(
+        '/api/export/presentation',
+        json={'code': '<html><body>Hi</body></html>', 'format': 'pdf'},
+    )
+    assert pdf.status_code == 200
+    assert pdf.headers['content-type'] == 'application/pdf'
+    assert pdf.content == b'PDFDATA'
+
+
+def test_section_variants_endpoint(client):
+    code = (
+        '<!DOCTYPE html><html><head></head><body>'
+        '<section data-purl-section="hero"><h1>Hi</h1><p>Text</p></section>'
+        '<footer data-purl-section="footer"><p>Footer</p></footer>'
+        '</body></html>'
+    )
+    resp = client.post(
+        '/api/sections/variants',
+        json={'code': code, 'section_id': 'hero', 'instruction': 'Make it bolder', 'count': 3},
+    )
+    assert resp.status_code == 200, resp.text
+    variants = resp.json()['variants']
+    assert len(variants) == 3
+    assert [item['label'] for item in variants] == ['A', 'B', 'C']
+    assert len({item['html'] for item in variants}) == 3
+    assert all('data-purl-variant' in item['html'] for item in variants)
+    assert all('footer' in item['html'] for item in variants)
+    missing = client.post(
+        '/api/sections/variants',
+        json={'code': code, 'section_id': 'missing', 'instruction': 'x'},
+    )
+    assert missing.status_code == 400
+
+
+def test_project_brief_round_trip_and_prompt_block(client, create_project):
+    from app.services.pipeline_service import brief_prompt_block, deterministic_spec
+
+    project = create_project()
+    brief = {
+        'audience': 'Independent coffee roasters',
+        'goal': 'Book wholesale tastings',
+        'tone': 'Warm and editorial',
+        'must_have': ['Pricing', 'Testimonials'],
+        'avoid': 'Stock photos',
+        'references': 'Morrow Coffee, Kinfolk',
+    }
+    updated = client.put(f'/api/projects/{project["id"]}', json={'brief': brief})
+    assert updated.status_code == 200
+    assert updated.json()['brief'] == brief
+    fetched = client.get(f'/api/projects/{project["id"]}').json()
+    assert fetched['brief']['audience'] == 'Independent coffee roasters'
+
+    block = brief_prompt_block(brief)
+    assert 'Audience: Independent coffee roasters' in block
+    assert 'Must-have sections: Pricing, Testimonials' in block
+    spec = deterministic_spec('Landing page for a coffee roastery', brief=brief)
+    assert spec['audience'] == 'Independent coffee roasters'
+    assert spec['goal'] == 'Book wholesale tastings'
+    assert any(section['title'] == 'Pricing' for section in spec['sections'])
+
+    moodboard_block = brief_prompt_block(
+        {**brief, 'moodboard': ['Warm paper texture', 'Editorial grid']}
+    )
+    assert 'Moodboard references: Warm paper texture; Editorial grid' in moodboard_block
+
+    client.post(
+        f'/api/projects/{project["id"]}/assets',
+        json={
+            'name': 'reference.png',
+            'mime': 'image/png',
+            'data_url': 'data:image/png;base64,iVBORw0KGgo=',
+            'note': 'Warm paper texture',
+            'kind': 'reference',
+        },
+    )
+    import asyncio
+
+    from app.routers.generate import _load_project_brief
+
+    loaded = asyncio.run(_load_project_brief(project['id']))
+    assert loaded is not None
+    assert loaded['moodboard'] == ['Warm paper texture']
+
+
+def test_design_system_prompt_includes_brand_kit_and_lock():
+    from app.services.design_system_service import design_system_prompt_block
+
+    block = design_system_prompt_block(
+        {
+            'name': 'Coffee',
+            'locked': True,
+            'tokens': {'colors': {'primary': '#B4532A'}},
+            'brand_kit': {
+                'logo_data_url': 'data:image/png;base64,iVBORw0KGgo=',
+                'logo_alt': 'Coffee logo',
+                'palette': ['#B4532A', '#FBF6EF'],
+            },
+        }
+    )
+    assert 'Brand palette: #B4532A, #FBF6EF' in block
+    assert 'Brand logo is provided (alt: "Coffee logo")' in block
+    assert 'tokens are locked' in block
+
+
 def test_project_tags_and_favorite_round_trip(client, create_project):
     project = create_project()
     project_id = project['id']

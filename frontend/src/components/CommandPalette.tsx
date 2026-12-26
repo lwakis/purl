@@ -19,7 +19,6 @@ import {
   GlobeAltIcon,
   MagnifyingGlassIcon,
   PlusIcon,
-  RocketLaunchIcon,
   ShareIcon,
   ShieldCheckIcon,
   SparklesIcon,
@@ -65,6 +64,7 @@ export default function CommandPalette() {
   const currentCode = useAppStore((s) => s.currentCode);
   const currentProject = useAppStore((s) => s.currentProject);
   const isGenerating = useAppStore((s) => s.isGenerating);
+  const workspaceView = useAppStore((s) => s.workspaceView);
   const setWorkspaceView = useAppStore((s) => s.setWorkspaceView);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
   const setLocale = useAppStore((s) => s.setLocale);
@@ -82,7 +82,6 @@ export default function CommandPalette() {
   const setAssetsOpen = useAppStore((s) => s.setAssetsOpen);
   const setReviewMode = useAppStore((s) => s.setReviewMode);
   const setShareOpen = useAppStore((s) => s.setShareOpen);
-  const setDeployOpen = useAppStore((s) => s.setDeployOpen);
   const setTheme = useAppStore((s) => s.setTheme);
 
   const [open, setOpen] = useState(false);
@@ -214,21 +213,25 @@ export default function CommandPalette() {
           icon: ArrowDownTrayIcon,
           run: handleDownload,
         },
-        {
-          id: 'stackblitz',
-          label: t('code.stackblitzTitle'),
-          keywords: [
-            'stackblitz',
-            'sandbox',
-            'playground',
-            'run',
-            'открыть',
-            'стекблиц',
-            'песочница',
-          ],
-          icon: BoltIcon,
-          run: handleStackBlitz,
-        },
+        ...(workspaceView === 'code'
+          ? [
+              {
+                id: 'stackblitz',
+                label: t('code.stackblitzTitle'),
+                keywords: [
+                  'stackblitz',
+                  'sandbox',
+                  'playground',
+                  'run',
+                  'открыть',
+                  'стекблиц',
+                  'песочница',
+                ],
+                icon: BoltIcon,
+                run: handleStackBlitz,
+              },
+            ]
+          : []),
         {
           id: 'copy',
           label: t('code.copyTitle'),
@@ -279,13 +282,6 @@ export default function CommandPalette() {
           icon: ShareIcon,
           run: () => setShareOpen(true),
         },
-        {
-          id: 'deploy',
-          label: t('topbar.deploy'),
-          keywords: ['deploy', 'publish', 'netlify', 'github', 'деплой', 'опубликовать'],
-          icon: RocketLaunchIcon,
-          run: () => setDeployOpen(true),
-        },
       );
     }
 
@@ -322,6 +318,7 @@ export default function CommandPalette() {
     t,
     locale,
     hasCode,
+    workspaceView,
     currentCode,
     currentProject,
     isGenerating,
@@ -343,7 +340,6 @@ export default function CommandPalette() {
     setAssetsOpen,
     setReviewMode,
     setShareOpen,
-    setDeployOpen,
     setTheme,
   ]);
 

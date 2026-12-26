@@ -558,3 +558,33 @@ def test_custom_domain_verification_and_share_link(client, create_project, monke
 
     assert client.delete(f'/api/projects/{project_id}/domains/{domain["id"]}').status_code == 204
     assert client.get(f'/api/projects/{project_id}/domains').json()['domains'] == []
+
+
+def test_component_and_icon_plugins_transform_html():
+    html = (
+        '<!DOCTYPE html><html lang="en"><head><title>Site</title></head><body>'
+        '<section data-purl-section="hero"><h1>Hi</h1>'
+        '<button type="button">Start</button>'
+        '<input type="email" placeholder="you@example.com">'
+        '<div class="card">Card</div>'
+        '<svg viewBox="0 0 24 24"><path d="M4 12h16"></path></svg>'
+        '</section></body></html>'
+    )
+    plugins = [
+        {
+            'slug': 'component-library',
+            'name': 'Components',
+            'manifest': {'postprocess': ['components']},
+        },
+        {'slug': 'icon-library', 'name': 'Icons', 'manifest': {'postprocess': ['icons']}},
+    ]
+    once = apply_plugins_to_html(html, plugins, prompt='Landing page')
+    assert 'purl-btn' in once
+    assert 'purl-input' in once
+    assert 'purl-card' in once
+    assert 'data-purl-plugin="component-library"' in once
+    assert 'data-purl-plugin="icon-library"' in once
+    assert 'stroke="currentColor"' in once
+    assert 'stroke-width="1.5"' in once
+    assert 'aria-hidden="true"' in once
+    assert apply_plugins_to_html(once, plugins, prompt='Landing page') == once

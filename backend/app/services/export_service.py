@@ -35,6 +35,10 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 _VALIDATE_SCRIPT = Path(
     os.environ.get('PURL_JSX_VALIDATOR') or _REPO_ROOT / 'frontend' / 'qa' / 'validate-jsx.mjs'
 )
+_PRESENTATION_SCRIPT = Path(
+    os.environ.get('PURL_PRESENTATION_SCRIPT')
+    or _REPO_ROOT / 'frontend' / 'qa' / 'export-preview.mjs'
+)
 
 _VOID_TAGS = {
     'area',
@@ -866,6 +870,39 @@ _FORMATS = {
     'tailwind': ('tailwind-project.zip', build_tailwind_project),
     'figma': ('figma-bundle.zip', build_figma_bundle),
 }
+
+
+def render_presentation(html: str, fmt: str = 'png', full_page: bool = True) -> bytes:
+    """Render a page to a full-page PNG or PDF with headless Chromium."""
+    if fmt not in ('png', 'pdf'):
+        raise ValueError(f'Unsupported presentation format: {fmt}')
+    if not _PRESENTATION_SCRIPT.is_file():
+        raise RuntimeError('Presentation renderer is unavailable')
+    node = shutil.which('node')
+    if not node:
+        raise RuntimeError('Node.js is required for presentation export')
+    with tempfile.TemporaryDirectory() as tmp:
+        html_path = Path(tmp) / 'page.html'
+        out_path = Path(tmp) / f'presentation.{fmt}'
+        html_path.write_text(html, encoding='utf-8')
+        completed = subprocess.run(
+            [
+                node,
+                str(_PRESENTATION_SCRIPT),
+                str(html_path),
+                str(out_path),
+                fmt,
+                'true' if full_page else 'false',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if completed.returncode != 0 or not out_path.exists():
+            detail = (completed.stderr or completed.stdout or 'render failed').strip()[:400]
+            raise RuntimeError(detail)
+        return out_path.read_bytes()
 
 
 def build_export(

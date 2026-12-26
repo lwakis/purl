@@ -129,6 +129,7 @@ async def api_variants(req: VariantRequest, request: Request):
             skip_status=True,
             plugins=plugins,
             variant=index,
+            brief=req.brief,
         ):
             if not event.startswith('data: '):
                 continue

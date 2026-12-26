@@ -20,11 +20,11 @@ import TemplatesGallery from './components/TemplatesGallery';
 import QaPanel from './components/QaPanel';
 import DesignSystemPanel from './components/DesignSystemPanel';
 import ShareDialog from './components/ShareDialog';
-import DeployDialog from './components/DeployDialog';
-import SiteStructurePanel from './components/SiteStructurePanel';
 import PluginsDialog from './components/PluginsDialog';
 import VariantsDialog from './components/VariantsDialog';
 import AssetLibrary from './components/AssetLibrary';
+import BriefPanel from './components/BriefPanel';
+import ContentPanel from './components/ContentPanel';
 import OnboardingCard from './components/OnboardingCard';
 import { useAutosave } from './hooks/useAutosave';
 import { useDeepLinks } from './hooks/useDeepLinks';
@@ -311,11 +311,11 @@ export default function App() {
       <QaPanel />
       <DesignSystemPanel />
       <ShareDialog />
-      <DeployDialog />
-      <SiteStructurePanel />
       <PluginsDialog />
       <VariantsDialog />
       <AssetLibrary />
+      <BriefPanel />
+      <ContentPanel />
     </div>
   );
 }

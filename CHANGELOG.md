@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Design brief: a structured brief (audience, goal, tone, must-have sections, avoid, references) stored on the project and threaded through generation, iteration, site generation and section variants. The Brief panel edits it in the workspace, deterministic specs add must-have sections, and the brief is part of the result-cache key.
+- Review → fix loop: every review comment has a “Fix in chat” action and the review overlay offers “Fix open (N)” to send all open comments to the chat; comments are resolved automatically after a successful iteration.
+- Section variants: `POST /api/sections/variants` returns 2–3 alternative versions of one section, and the element inspector opens a Section variants dialog to preview and apply one.
+- Presentation export: `POST /api/export/presentation` renders the current page to PNG or PDF through Playwright (`frontend/qa/export-preview.mjs`), with PNG/PDF buttons in the preview header.
+- Content panel: `POST /api/content/extract` and `/api/content/apply` edit page copy as a structured list of headings, paragraphs, links and buttons without touching markup.
+- Section library: eight built-in section templates (hero split, features grid, pricing tiers, testimonials, CTA band, FAQ, stats, footer) rendered with the project tokens, listed via `POST /api/sections/library` and inserted via `POST /api/sections/insert`; the visual editor panel opens the library with an “Add” button.
+- Brand lock and moodboard wiring: brand-kit logo and palette are included in the design-system prompt block, locked tokens/logo are preserved during generation, and moodboard reference notes are merged into the brief sent to generation, iteration and variants.
+- Component Library and Icon & Illustration Library plugins now apply deterministic postprocess steps (`components` injects reusable component CSS and classes; `icons` normalizes inline SVG stroke, fill and accessibility attributes).
 - Design variants: `POST /api/variants` generates 2–4 distinct directions from one brief (mock mode rotates handcrafted presets, real providers get an explicit variant directive) and the Variants dialog lets you preview and apply one.
 - Design review comments: project/page-scoped pins on the preview with author, open/resolved status and CRUD endpoints (`/api/projects/{id}/comments`). Share links can be opened with `?review=1` to inject a lightweight public comment widget backed by `/api/share/{token}/comments`, and the share dialog copies a review link in one click.
 - Project asset library: upload images, list/delete assets and replace the selected image in the preview (`/api/projects/{id}/assets`), plus a Moodboard tab for reference images with notes (`kind=reference`, included in handoff exports).
@@ -62,8 +70,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Purl is positioned as a design platform: the topbar now exposes Share directly, while Deploy and Site structure are removed from the main UI (the dialogs remain available in the codebase for advanced/self-hosted use). The pages bar no longer links to the site structure editor.
+- The command palette no longer offers Deploy, and StackBlitz only appears while the code view is active.
+- Quality gate, custom domains, launch add-ons and the custom plugin manifest editor are labelled as advanced/optional surfaces so the core design loop stays primary.
 - Built-in plugins are grouped into Design add-ons and Launch add-ons; the catalog now includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
-- The topbar exposes Share, Deploy and Site structure through a single Publish menu instead of separate buttons.
 - The QA panel can filter between Design and Technical checks while keeping all sections visible by default.
 
 ### Removed

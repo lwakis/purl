@@ -31,6 +31,11 @@ import type {
   VariantsResponse,
   ReviewComment,
   Asset,
+  ProjectBrief,
+  SectionVariant,
+  SectionVariantsResponse,
+  ContentItem,
+  SectionTemplate,
 } from '../types';
 import { t } from '../i18n';
 import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './instanceAuth';
@@ -109,6 +114,7 @@ export async function createProject(data: {
   session_id: string;
   preset?: string | null;
   design_system?: DesignSystem | null;
+  brief?: ProjectBrief | null;
   qa_report?: QaReport | null;
   site_plan?: SitePlan | null;
 }): Promise<Project> {
@@ -417,6 +423,18 @@ async function requestBlob(
   return { blob: await response.blob(), response };
 }
 
+export async function exportPresentation(
+  code: string,
+  format: 'png' | 'pdf',
+  fullPage = true,
+): Promise<Blob> {
+  const { blob } = await requestBlob('/api/export/presentation', {
+    method: 'POST',
+    body: JSON.stringify({ code, format, full_page: fullPage }),
+  });
+  return blob;
+}
+
 export async function exportDesignSystem(projectId: number, format: string): Promise<Blob> {
   const { blob } = await requestBlob(
     `/api/projects/${projectId}/design-system/export?format=${encodeURIComponent(format)}`,
@@ -434,8 +452,73 @@ export async function generateVariants(data: {
   preset?: string | null;
   project_id?: number | null;
   design_system?: DesignSystem | null;
+  brief?: ProjectBrief | null;
 }): Promise<DesignVariant[]> {
   const response = await request<VariantsResponse>('/api/variants', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  return response.variants;
+}
+
+export async function listSectionTemplates(
+  designSystem?: DesignSystem | null,
+): Promise<SectionTemplate[]> {
+  const response = await request<{ templates: SectionTemplate[] }>('/api/sections/library', {
+    method: 'POST',
+    body: JSON.stringify({ design_system: designSystem ?? null }),
+  });
+  return response.templates;
+}
+
+export async function insertSectionTemplate(
+  code: string,
+  templateId: string,
+  options?: { afterSectionId?: string | null; designSystem?: DesignSystem | null },
+): Promise<string> {
+  const response = await request<{ code: string }>('/api/sections/insert', {
+    method: 'POST',
+    body: JSON.stringify({
+      code,
+      template_id: templateId,
+      after_section_id: options?.afterSectionId ?? null,
+      design_system: options?.designSystem ?? null,
+    }),
+  });
+  return response.code;
+}
+
+export async function extractContent(code: string): Promise<ContentItem[]> {
+  const response = await request<{ items: ContentItem[] }>('/api/content/extract', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+  return response.items;
+}
+
+export async function applyContent(
+  code: string,
+  edits: { selector: string; text: string }[],
+): Promise<{ code: string; updated: number }> {
+  return request<{ code: string; updated: number }>('/api/content/apply', {
+    method: 'POST',
+    body: JSON.stringify({ code, edits }),
+  });
+}
+
+export async function generateSectionVariants(data: {
+  code: string;
+  section_id: string;
+  instruction?: string;
+  count?: number;
+  model?: string | null;
+  preset?: string | null;
+  design_system?: DesignSystem | null;
+  session_id?: string | null;
+  project_id?: number | null;
+  brief?: ProjectBrief | null;
+}): Promise<SectionVariant[]> {
+  const response = await request<SectionVariantsResponse>('/api/sections/variants', {
     method: 'POST',
     body: JSON.stringify(data),
   });

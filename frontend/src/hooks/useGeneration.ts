@@ -1,6 +1,12 @@
 import { useCallback } from 'react';
 import { connectGenerateSSE, connectIterateSSE, connectSiteSSE } from '../services/sse';
-import { createMessage, getPages, getUsage, saveProjectVersion } from '../services/api';
+import {
+  createMessage,
+  getPages,
+  getUsage,
+  saveProjectVersion,
+  updateComment,
+} from '../services/api';
 import { createSessionId, saveSession } from '../services/session';
 import { useAppStore } from '../store/appStore';
 import { useT } from '../i18n';
@@ -307,7 +313,7 @@ export function useGeneration() {
         void refreshUsage(sid);
       };
 
-      const { selectedModel, planOn, attachments, preset, currentProject, designSystem } =
+      const { selectedModel, planOn, attachments, preset, currentProject, designSystem, brief } =
         useAppStore.getState();
       // A fresh generation starts a new visual context: consume the current
       // attachments for this request only, so stale images never leak into
@@ -322,6 +328,7 @@ export function useGeneration() {
       };
       if (currentProject) extras.project_id = currentProject.id;
       if (designSystem) extras.design_system = designSystem;
+      if (brief) extras.brief = brief;
       await connectGenerateSSE(
         prompt,
         {
@@ -416,7 +423,7 @@ export function useGeneration() {
         void refreshUsage(sid);
       };
 
-      const { selectedModel, preset, currentProject, designSystem } = useAppStore.getState();
+      const { selectedModel, preset, currentProject, designSystem, brief } = useAppStore.getState();
       useAppStore.getState().clearAttachments();
       const extras: Parameters<typeof connectSiteSSE>[2] = {
         session_id: sid,
@@ -426,6 +433,7 @@ export function useGeneration() {
       };
       if (currentProject) extras.project_id = currentProject.id;
       if (designSystem) extras.design_system = designSystem;
+      if (brief) extras.brief = brief;
       await connectSiteSSE(
         prompt,
         { onEvent: handleEvent, onError: handleError, onComplete: handleComplete },
@@ -506,6 +514,7 @@ export function useGeneration() {
           'assistant',
           assistantMessage.content,
         );
+        useAppStore.getState().setPendingReviewCommentIds([]);
       };
 
       const handleComplete = (finalHtml: string) => {
@@ -531,6 +540,20 @@ export function useGeneration() {
         if (project) {
           saveProjectVersion(project.id, finalHtml, message).catch(() => {});
           persistMessage(project.id, 'assistant', assistantMessage.content);
+          const pendingIds = useAppStore.getState().pendingReviewCommentIds;
+          if (pendingIds.length && typeof updateComment === 'function') {
+            const resolved = new Set(pendingIds);
+            for (const commentId of pendingIds) {
+              updateComment(project.id, commentId, { status: 'resolved' }).catch(() => {});
+            }
+            const current = useAppStore.getState();
+            current.setReviewComments(
+              current.reviewComments.map((item) =>
+                resolved.has(item.id) ? { ...item, status: 'resolved' } : item,
+              ),
+            );
+            current.setPendingReviewCommentIds([]);
+          }
         } else {
           persistMessage(undefined, 'assistant', assistantMessage.content);
         }
@@ -546,6 +569,7 @@ export function useGeneration() {
         preset,
         currentProject,
         designSystem,
+        brief,
       } = useAppStore.getState();
       const selectedElementJson = selectedElement
         ? JSON.stringify({
@@ -569,6 +593,7 @@ export function useGeneration() {
       };
       if (currentProject) extras.project_id = currentProject.id;
       if (designSystem) extras.design_system = designSystem;
+      if (brief) extras.brief = brief;
 
       await connectIterateSSE(
         sid,

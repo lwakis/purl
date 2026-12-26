@@ -41,6 +41,7 @@ export default function ProjectSidebar() {
     sessionId,
     addProject,
     setDesignSystem,
+    setBrief,
     setQaReport,
     setSitePlan,
     setPages,
@@ -213,6 +214,7 @@ export default function ProjectSidebar() {
       setPreset(project.preset ?? null);
       setChatHistory([]);
       setDesignSystem(project.design_system ?? null);
+      setBrief(project.brief ?? null);
       setQaReport(project.qa_report ?? null);
       setSitePlan(project.site_plan ?? null);
       setPages([]);

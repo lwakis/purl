@@ -33,6 +33,7 @@ export interface GenerateSSEExtras {
   preset?: string | null;
   project_id?: number | null;
   design_system?: unknown;
+  brief?: unknown;
   auto_qa?: boolean | null;
   use_browser?: boolean | null;
   use_vision?: boolean | null;
@@ -48,6 +49,7 @@ export interface IterateSSEExtras {
   project_id?: number | null;
   section_id?: string | null;
   design_system?: unknown;
+  brief?: unknown;
   auto_qa?: boolean | null;
   use_browser?: boolean | null;
   structured?: boolean | null;
@@ -59,6 +61,7 @@ export interface SiteSSEExtras {
   preset?: string | null;
   project_id?: number | null;
   design_system?: unknown;
+  brief?: unknown;
   auto_qa?: boolean | null;
 }
 

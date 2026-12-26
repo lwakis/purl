@@ -45,6 +45,7 @@ beforeEach(() => {
     currentCode: '',
     currentProject: null,
     isGenerating: false,
+    workspaceView: 'preview',
   });
 });
 
@@ -107,7 +108,7 @@ describe('CommandPalette', () => {
   });
 
   it('shows code commands with code and the cancel command while generating', () => {
-    useAppStore.setState({ currentCode: CODE, isGenerating: true });
+    useAppStore.setState({ currentCode: CODE, isGenerating: true, workspaceView: 'code' });
     render(<CommandPalette />);
     openPalette();
 
@@ -282,9 +283,9 @@ describe('CommandPalette', () => {
     expect(toast.success).toHaveBeenCalledWith('Скачивание начато');
   });
 
-  it('opens the current page in StackBlitz', async () => {
+  it('opens the current page in StackBlitz from code view', async () => {
     const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE, currentProject: project });
+    useAppStore.setState({ currentCode: CODE, currentProject: project, workspaceView: 'code' });
     render(<CommandPalette />);
     openPalette();
     await user.type(screen.getByRole('combobox'), 'stackblitz');

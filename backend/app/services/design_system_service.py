@@ -553,9 +553,18 @@ def design_system_prompt_block(design_system: dict | None) -> str:
         lines.append(f'- Components in use: {", ".join(ds["components"])}')
     if ds.get('notes'):
         lines.append(f'- Notes: {ds["notes"]}')
+    kit = ds.get('brand_kit') or {}
+    if kit.get('palette'):
+        lines.append(f'- Brand palette: {", ".join(kit["palette"])}')
+    if kit.get('logo_data_url'):
+        alt = kit.get('logo_alt') or ds['name']
+        lines.append(
+            f'- Brand logo is provided (alt: "{alt}"): keep an <img data-purl-logo="true"> '
+            'in the header and do not replace it with a text wordmark.'
+        )
     if ds.get('locked'):
         lines.append(
-            '- These tokens are locked: do not replace the palette, fonts or spacing scale.'
+            '- These tokens are locked: do not replace the palette, fonts, spacing scale or logo.'
         )
     return '\n'.join(lines)
 

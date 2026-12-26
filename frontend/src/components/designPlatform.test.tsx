@@ -6,6 +6,11 @@ import type { Asset, DesignSystem, PluginInfo, Project, ProjectVersion, ReviewCo
 
 vi.mock('../services/api', () => ({
   generateVariants: vi.fn(),
+  generateSectionVariants: vi.fn(),
+  extractContent: vi.fn(),
+  applyContent: vi.fn(),
+  listSectionTemplates: vi.fn(),
+  insertSectionTemplate: vi.fn(),
   saveProjectVersion: vi.fn(),
   listComments: vi.fn(),
   createComment: vi.fn(),
@@ -20,6 +25,7 @@ vi.mock('../services/api', () => ({
   extractDesignSystem: vi.fn(),
   saveProjectAsPreset: vi.fn(),
   updateDesignSystem: vi.fn(),
+  updateProject: vi.fn(),
   transferSection: vi.fn(),
   listPlugins: vi.fn(),
   installPlugin: vi.fn(),
@@ -40,13 +46,19 @@ vi.mock('react-hot-toast', () => {
 });
 
 import {
+  applyContent,
   createComment,
+  extractContent,
+  generateSectionVariants,
+  insertSectionTemplate,
+  listSectionTemplates,
   generateVariants,
   listAssets,
   listComments,
   listPlugins,
   patchElement,
   updateComment,
+  updateProject,
 } from '../services/api';
 import VariantsDialog from './VariantsDialog';
 import ReviewOverlay from './ReviewOverlay';
@@ -55,6 +67,10 @@ import DesignSystemPanel from './DesignSystemPanel';
 import ElementInspector from './ElementInspector';
 import CompareModal from './CompareModal';
 import PluginsDialog from './PluginsDialog';
+import BriefPanel from './BriefPanel';
+import SectionVariantsDialog from './SectionVariantsDialog';
+import ContentPanel from './ContentPanel';
+import SectionLibraryDialog from './SectionLibraryDialog';
 
 const project: Project = {
   id: 7,
@@ -149,6 +165,9 @@ beforeEach(() => {
     reviewComments: [],
     designSystemOpen: false,
     designSystem: null,
+    briefOpen: false,
+    brief: null,
+    contentOpen: false,
     pluginsOpen: false,
     selectedElement: null,
     activePageSlug: null,
@@ -388,6 +407,138 @@ describe('design platform features', () => {
         expect.objectContaining({ attributes: { tabindex: '0' } }),
       );
     });
+  });
+
+  it('BriefPanel saves a structured design brief', async () => {
+    vi.mocked(updateProject).mockImplementation(async (_id, data) => ({
+      ...project,
+      brief: data.brief ?? null,
+    }));
+    useAppStore.setState({ briefOpen: true, currentProject: project, brief: null });
+    const user = userEvent.setup();
+    render(<BriefPanel />);
+
+    await user.type(screen.getByLabelText('Аудитория'), 'Coffee roasters');
+    await user.type(screen.getByLabelText('Цель'), 'Book tastings');
+    await user.type(screen.getByLabelText('Обязательные секции'), 'Pricing, Testimonials');
+    await user.click(screen.getByRole('button', { name: 'Сохранить бриф' }));
+    await waitFor(() => {
+      expect(updateProject).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          brief: expect.objectContaining({
+            audience: 'Coffee roasters',
+            goal: 'Book tastings',
+            must_have: ['Pricing', 'Testimonials'],
+          }),
+        }),
+      );
+    });
+    expect(useAppStore.getState().brief?.audience).toBe('Coffee roasters');
+  });
+
+  it('SectionVariantsDialog previews and applies a section variant', async () => {
+    vi.mocked(generateSectionVariants).mockResolvedValue([
+      {
+        id: 'variant-1',
+        index: 0,
+        label: 'A',
+        directive: 'Tighten spacing',
+        section_html: '<section>A</section>',
+        html: '<html>A</html>',
+      },
+      {
+        id: 'variant-2',
+        index: 1,
+        label: 'B',
+        directive: 'Bolder type',
+        section_html: '<section>B</section>',
+        html: '<html>B</html>',
+      },
+    ]);
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SectionVariantsDialog
+        code={'<html><section data-purl-section="hero">Hi</section></html>'}
+        sectionId="hero"
+        instruction="Make it bolder"
+        onApply={onApply}
+        onClose={onClose}
+      />,
+    );
+
+    expect(await screen.findByText('Вариант A')).toBeInTheDocument();
+    expect(screen.getByText('Вариант B')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Взять этот вариант' })[1]);
+    expect(onApply).toHaveBeenCalledWith('<html>B</html>', expect.objectContaining({ id: 'variant-2' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('ContentPanel edits page copy and applies changes', async () => {
+    vi.mocked(extractContent).mockResolvedValue([
+      { selector: 'body > h1:nth-of-type(1)', tag: 'h1', text: 'Old headline', section_id: 'hero' },
+      { selector: 'body > p:nth-of-type(1)', tag: 'p', text: 'Body copy', section_id: 'hero' },
+    ]);
+    vi.mocked(applyContent).mockResolvedValue({
+      code: '<html><h1>New headline</h1><p>Body copy</p></html>',
+      updated: 1,
+    });
+    useAppStore.setState({
+      contentOpen: true,
+      currentCode: '<html><h1>Old headline</h1><p>Body copy</p></html>',
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<ContentPanel />);
+
+    const input = await screen.findByDisplayValue('Old headline');
+    await user.clear(input);
+    await user.type(input, 'New headline');
+    await user.click(screen.getByRole('button', { name: 'Применить изменения' }));
+    await waitFor(() => {
+      expect(applyContent).toHaveBeenCalledWith(
+        '<html><h1>Old headline</h1><p>Body copy</p></html>',
+        [{ selector: 'body > h1:nth-of-type(1)', text: 'New headline' }],
+      );
+    });
+    expect(useAppStore.getState().currentCode).toContain('New headline');
+  });
+
+  it('SectionLibraryDialog inserts a section template', async () => {
+    vi.mocked(listSectionTemplates).mockResolvedValue([
+      {
+        id: 'pricing-tiers',
+        name: 'Pricing tiers',
+        description: 'Three plans',
+        category: 'conversion',
+        html: '<section data-purl-section="pricing-tiers">Pricing</section>',
+      },
+    ]);
+    vi.mocked(insertSectionTemplate).mockResolvedValue('<html><section>Pricing</section></html>');
+    const onApply = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <SectionLibraryDialog
+        code="<html><body><footer>Footer</footer></body></html>"
+        onApply={onApply}
+        onClose={onClose}
+      />,
+    );
+
+    expect(await screen.findByText('Pricing tiers')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Вставить секцию' }));
+    await waitFor(() => {
+      expect(insertSectionTemplate).toHaveBeenCalledWith(
+        '<html><body><footer>Footer</footer></body></html>',
+        'pricing-tiers',
+        expect.objectContaining({ afterSectionId: undefined }),
+      );
+    });
+    expect(onApply).toHaveBeenCalledWith('<html><section>Pricing</section></html>', expect.any(Object));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('CompareModal offers a visual diff slider', async () => {

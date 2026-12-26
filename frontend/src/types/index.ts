@@ -42,6 +42,15 @@ export interface ChatMessage {
 // created empty and only later receive generated HTML. The UI normalizes them
 // to '' at the store boundary (see ProjectSidebar.handleLoadProject), so callers
 // can rely on the store keeping plain strings.
+export interface ProjectBrief {
+  audience?: string;
+  goal?: string;
+  tone?: string;
+  must_have?: string[];
+  avoid?: string;
+  references?: string;
+}
+
 export interface Project {
   id: number;
   name: string;
@@ -57,6 +66,7 @@ export interface Project {
   quality_gate?: QualityGate | null;
   tags?: string[];
   favorite?: boolean;
+  brief?: ProjectBrief | null;
   created_at: string;
   updated_at: string;
 }
@@ -440,6 +450,34 @@ export interface DesignVariant {
 
 export interface VariantsResponse {
   variants: DesignVariant[];
+}
+
+export interface SectionTemplate {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  html: string;
+}
+
+export interface ContentItem {
+  selector: string;
+  tag: string;
+  text: string;
+  section_id: string;
+}
+
+export interface SectionVariant {
+  id: string;
+  index: number;
+  label: string;
+  directive: string;
+  section_html: string;
+  html: string;
+}
+
+export interface SectionVariantsResponse {
+  variants: SectionVariant[];
 }
 
 export interface ReviewComment {

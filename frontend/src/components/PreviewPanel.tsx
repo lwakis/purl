@@ -3,6 +3,8 @@ import {
   ComputerDesktopIcon,
   ExclamationTriangleIcon,
   PencilSquareIcon,
+  DocumentTextIcon,
+  ArrowDownTrayIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
@@ -14,7 +16,12 @@ import ErrorAlert from './ErrorAlert';
 import ElementInspector from './ElementInspector';
 import VisualEditorPanel from './VisualEditorPanel';
 import ReviewOverlay from './ReviewOverlay';
-import { patchElement, reorderSections, saveProjectVersion } from '../services/api';
+import {
+  exportPresentation,
+  patchElement,
+  reorderSections,
+  saveProjectVersion,
+} from '../services/api';
 import { useT } from '../i18n';
 import {
   PREVIEW_ERROR_GUARD,
@@ -375,6 +382,7 @@ export default function PreviewPanel() {
     setEditMode,
     reviewMode,
     setReviewMode,
+    setContentOpen,
     reviewComments,
     lockedSections,
     currentProject,
@@ -393,6 +401,7 @@ export default function PreviewPanel() {
   // Runtime errors reported by the error guard inside the preview. Distinct
   // messages only, bounded: this is a caption for the failure, not a log.
   const [previewErrors, setPreviewErrors] = useState<PreviewError[]>([]);
+  const [presentationBusy, setPresentationBusy] = useState<'png' | 'pdf' | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const persistVisualCode = useCallback(
@@ -590,6 +599,25 @@ export default function PreviewPanel() {
     setPreviewErrors([]);
   }, [previewErrors, visibleErrors, isGenerating, iterate, t]);
 
+  const handlePresentation = async (format: 'png' | 'pdf') => {
+    if (!currentCode || presentationBusy) return;
+    setPresentationBusy(format);
+    try {
+      const blob = await exportPresentation(currentCode, format);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `presentation.${format}`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      toast.success(t('preview.exported'));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('preview.exportFailed'));
+    } finally {
+      setPresentationBusy(null);
+    }
+  };
+
   return (
     <div className="flex flex-col h-full animate-fade-in">
       {generationError && (
@@ -630,6 +658,38 @@ export default function PreviewPanel() {
               {reviewComments.length > 0 && (
                 <span className="font-mono text-[10px]">{reviewComments.length}</span>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setContentOpen(true)}
+              title={t('content.open')}
+              aria-label={t('content.open')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong focus-ring"
+            >
+              <DocumentTextIcon className="w-3.5 h-3.5" />
+              {t('content.open')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePresentation('png')}
+              disabled={presentationBusy !== null}
+              title={t('preview.exportPng')}
+              aria-label={t('preview.exportPng')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              PNG
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePresentation('pdf')}
+              disabled={presentationBusy !== null}
+              title={t('preview.exportPdf')}
+              aria-label={t('preview.exportPdf')}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
+            >
+              <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              PDF
             </button>
           </div>
           {editMode && (

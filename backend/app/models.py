@@ -53,6 +53,7 @@ class GenerateRequest(BaseModel):
     use_browser: bool | None = Field(None, description='Use headless browser QA checks')
     use_vision: bool | None = Field(None, description='Use vision critique on the screenshot')
     structured: bool | None = Field(None, description='Use the structured spec/QA pipeline')
+    brief: dict | None = Field(None, description='Structured design brief / art direction')
 
     _check_images = field_validator('images')(validate_images)
 
@@ -65,6 +66,7 @@ class SiteGenerateRequest(BaseModel):
     project_id: int | None = None
     design_system: dict | None = None
     auto_qa: bool | None = None
+    brief: dict | None = None
 
 
 class SectionRegenerateRequest(BaseModel):
@@ -76,6 +78,44 @@ class SectionRegenerateRequest(BaseModel):
     design_system: dict | None = None
     session_id: str | None = None
     project_id: int | None = None
+
+
+class SectionVariantsRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    section_id: str = Field(..., min_length=1, max_length=80)
+    instruction: str = Field('', max_length=2000)
+    count: int = Field(3, ge=2, le=3)
+    model: str | None = None
+    preset: str | None = Field(None, max_length=32)
+    design_system: dict | None = None
+    session_id: str | None = None
+    project_id: int | None = None
+    brief: dict | None = None
+
+
+class SectionLibraryRequest(BaseModel):
+    design_system: dict | None = None
+
+
+class SectionInsertRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    template_id: str = Field(..., min_length=1, max_length=80)
+    after_section_id: str | None = Field(None, max_length=80)
+    design_system: dict | None = None
+
+
+class ContentEdit(BaseModel):
+    selector: str = Field(..., min_length=1, max_length=500)
+    text: str = Field('', max_length=2000)
+
+
+class ContentExtractRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+
+
+class ContentApplyRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    edits: list[ContentEdit] = Field(default_factory=list, max_length=250)
 
 
 class PatchRequest(BaseModel):
@@ -127,6 +167,12 @@ class DesignSystemUpdate(BaseModel):
 
 class ImportUrlRequest(BaseModel):
     url: str = Field(..., min_length=4, max_length=2000)
+
+
+class PresentationExportRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=200_000)
+    format: Literal['png', 'pdf'] = 'png'
+    full_page: bool = True
 
 
 class ExportRequest(BaseModel):
@@ -300,6 +346,7 @@ class IterateRequest(BaseModel):
     auto_qa: bool | None = Field(None, description='Run automated QA after iteration')
     use_browser: bool | None = Field(None, description='Use headless browser QA checks')
     structured: bool | None = Field(None, description='Use the structured pipeline')
+    brief: dict | None = Field(None, description='Structured design brief / art direction')
 
     _check_images = field_validator('images')(validate_images)
 
@@ -348,6 +395,7 @@ class ProjectResponse(BaseModel):
     quality_gate: dict | None = None
     tags: list[str] = Field(default_factory=list)
     favorite: bool = False
+    brief: dict | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -392,6 +440,7 @@ class ProjectCreate(BaseModel):
     quality_gate: dict | None = None
     tags: list[str] = Field(default_factory=list)
     favorite: bool = False
+    brief: dict | None = None
 
 
 class ProjectUpdate(BaseModel):
@@ -407,6 +456,7 @@ class ProjectUpdate(BaseModel):
     quality_gate: dict | None = None
     tags: list[str] | None = None
     favorite: bool | None = None
+    brief: dict | None = None
 
 
 class ProjectVersionCreate(BaseModel):
@@ -433,6 +483,7 @@ class VariantRequest(BaseModel):
     preset: str | None = Field(None, max_length=32)
     project_id: int | None = None
     design_system: dict | None = None
+    brief: dict | None = None
 
 
 class ReviewCommentCreate(BaseModel):

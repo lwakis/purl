@@ -11,6 +11,8 @@ export function resetProjectState(): void {
   store.setChatHistory([]);
   store.setPreset(null);
   store.setDesignSystem(null);
+  store.setBrief(null);
+  store.setBriefOpen(false);
   store.setQaReport(null);
   store.setSitePlan(null);
   store.setPages([]);
@@ -39,6 +41,7 @@ export async function loadProjectIntoStore(project: Project): Promise<void> {
   store.setSessionId(project.session_id);
   store.setPreset(project.preset ?? null);
   store.setDesignSystem(project.design_system ?? null);
+  store.setBrief(project.brief ?? null);
   store.setQaReport(project.qa_report ?? null);
   store.setSitePlan(project.site_plan ?? null);
   store.setChatHistory([]);

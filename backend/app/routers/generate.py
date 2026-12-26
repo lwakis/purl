@@ -14,9 +14,11 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.config import settings
-from app.database import Project, ProjectPage, async_session_factory
+from app.database import Asset, Project, ProjectPage, async_session_factory
 from app.models import (
     AutoFixRequest,
+    ContentApplyRequest,
+    ContentExtractRequest,
     CustomPresetCreate,
     DesignSystemExtractRequest,
     DiffRequest,
@@ -27,13 +29,17 @@ from app.models import (
     PresetFromProjectRequest,
     PresetListResponse,
     QaRequest,
+    SectionInsertRequest,
+    SectionLibraryRequest,
     SectionRegenerateRequest,
     SectionReorderRequest,
     SectionTransferRequest,
+    SectionVariantsRequest,
     SiteGenerateRequest,
 )
 from app.presets import presets_payload
 from app.services.cache_service import cache
+from app.services.content_service import apply_content, extract_content
 from app.services.custom_presets import (
     create_custom_preset,
     delete_custom_preset,
@@ -54,6 +60,8 @@ from app.services.llm_service import (
     resolve_provider,
 )
 from app.services.pipeline_service import (
+    brief_prompt_block,
+    generate_section_variants,
     generate_site_stream,
     generate_structured,
     import_from_url,
@@ -65,6 +73,10 @@ from app.services.prompt_service import build_system_prompt
 from app.services.provider_catalog import list_providers
 from app.services.qa_service import auto_fix_html, run_qa
 from app.services.rate_limiter import rate_limiter
+from app.services.section_library_service import (
+    insert_section_template,
+    list_section_templates,
+)
 from app.services.section_service import (
     patch_element,
     preserve_locked_sections,
@@ -281,6 +293,40 @@ async def _load_project_locked_sections(project_id: int | None) -> list[str]:
     return []
 
 
+async def _load_project_brief(project_id: int | None) -> dict | None:
+    if not project_id:
+        return None
+    try:
+        async with async_session_factory() as session:
+            project = await session.get(Project, project_id)
+            brief = _safe_json(project.brief) if project is not None and project.brief else None
+            references = (
+                (
+                    await session.execute(
+                        select(Asset)
+                        .where(Asset.project_id == project_id, Asset.kind == 'reference')
+                        .order_by(Asset.id.desc())
+                        .limit(12)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            moodboard = []
+            for asset in references:
+                label = (asset.note or '').strip() or asset.name
+                if label:
+                    moodboard.append(label[:300])
+            if moodboard:
+                merged = dict(brief) if isinstance(brief, dict) else {}
+                merged['moodboard'] = moodboard
+                return merged
+            return brief if isinstance(brief, dict) else None
+    except Exception as exc:  # noqa: BLE001 — DB failure must not break generation
+        logger.warning('Could not load project brief: %s', exc)
+    return None
+
+
 async def _load_project_design_system(project_id: int | None) -> dict | None:
     if not project_id:
         return None
@@ -362,7 +408,10 @@ async def _persist_project_result(
 
 
 def _cache_version_for(
-    design_system: dict | None, structured: bool, plugins: Sequence[dict] = ()
+    design_system: dict | None,
+    structured: bool,
+    plugins: Sequence[dict] = (),
+    brief: dict | None = None,
 ) -> str:
     version = cache_version()
     if design_system:
@@ -370,6 +419,11 @@ def _cache_version_for(
             json.dumps(design_system, sort_keys=True, ensure_ascii=False).encode()
         ).hexdigest()[:12]
         version += f':ds-{digest}'
+    if brief:
+        digest = hashlib.sha256(
+            json.dumps(brief, sort_keys=True, ensure_ascii=False).encode()
+        ).hexdigest()[:12]
+        version += f':brief-{digest}'
     if plugins:
         payload = json.dumps(
             [
@@ -435,9 +489,10 @@ async def api_generate(
         return _rate_limit_error(int(result.reset_time))
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
+    brief = req.brief or await _load_project_brief(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
     plugins = await get_enabled_plugins()
-    version = _cache_version_for(design_system, structured, plugins)
+    version = _cache_version_for(design_system, structured, plugins, brief)
 
     # Check cache — skipped entirely when images are present (data URLs are huge)
     if not req.images:
@@ -468,8 +523,13 @@ async def api_generate(
                 use_browser=req.use_browser,
                 use_vision=req.use_vision,
                 plugins=plugins,
+                brief=brief,
             )
         else:
+            legacy_extra = design_system_prompt_block(design_system)
+            brief_block = brief_prompt_block(brief)
+            if brief_block:
+                legacy_extra = f'{legacy_extra}\n\n{brief_block}'.strip()
             generator = generate(
                 req.prompt,
                 model=req.model,
@@ -478,7 +538,7 @@ async def api_generate(
                 session_id=req.session_id,
                 preset=req.preset,
                 design_system=design_system,
-                system_extra=design_system_prompt_block(design_system),
+                system_extra=legacy_extra,
                 plugins=plugins,
             )
         async for chunk in _relay_events(generator, request, collected):
@@ -512,6 +572,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
         return _rate_limit_error(int(result.reset_time))
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
+    brief = req.brief or await _load_project_brief(req.project_id)
     plugins = await get_enabled_plugins()
 
     async def _site_sse() -> AsyncGenerator[bytes]:
@@ -524,6 +585,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
             session_id=req.session_id,
             auto_qa=req.auto_qa,
             plugins=plugins,
+            brief=brief,
         )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
@@ -548,6 +610,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
         return _rate_limit_error(int(result.reset_time))
 
     design_system = req.design_system or await _load_project_design_system(req.project_id)
+    brief = req.brief or await _load_project_brief(req.project_id)
     structured = settings.structured_pipeline if req.structured is None else req.structured
     plugins = await get_enabled_plugins()
     history_dicts = [{'role': message.role, 'content': message.content} for message in req.history]
@@ -585,8 +648,13 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 use_browser=req.use_browser,
                 locked_sections=locked_sections,
                 plugins=plugins,
+                brief=brief,
             )
         else:
+            legacy_extra = design_system_prompt_block(design_system)
+            brief_block = brief_prompt_block(brief)
+            if brief_block:
+                legacy_extra = f'{legacy_extra}\n\n{brief_block}'.strip()
             generator = iterate_stream(
                 build_system_prompt(plan=req.plan, preset=req.preset),
                 history_dicts,
@@ -597,7 +665,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 images=req.images,
                 selected_element=req.selected_element,
                 session_id=req.session_id,
-                system_extra=design_system_prompt_block(design_system),
+                system_extra=legacy_extra,
                 plugins=plugins,
             )
         async for chunk in _relay_events(generator, request, collected):
@@ -637,6 +705,65 @@ async def api_regenerate_section(req: SectionRegenerateRequest, request: Request
     return await _iterate_response(iterate_req, request)
 
 
+@router.post('/sections/variants')
+async def api_section_variants(req: SectionVariantsRequest, request: Request):
+    """Generate 2-3 alternative versions of one section."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    design_system = req.design_system or await _load_project_design_system(req.project_id)
+    brief = req.brief or await _load_project_brief(req.project_id)
+    plugins = await get_enabled_plugins()
+    try:
+        variants = await generate_section_variants(
+            req.code,
+            req.section_id,
+            req.instruction or 'Improve this section',
+            count=req.count,
+            model=req.model,
+            preset=req.preset,
+            design_system=design_system,
+            session_id=req.session_id,
+            plugins=plugins,
+            brief=brief,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    if not variants['variants']:
+        raise HTTPException(status_code=502, detail='Could not generate section variants')
+    return variants
+
+
+@router.post('/sections/library')
+async def api_section_library(req: SectionLibraryRequest, request: Request):
+    """List built-in section templates rendered with the project tokens."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    return {'templates': list_section_templates(req.design_system)}
+
+
+@router.post('/sections/insert')
+async def api_section_insert(req: SectionInsertRequest, request: Request):
+    """Insert a section template into the page."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    try:
+        code = insert_section_template(
+            req.code,
+            req.template_id,
+            after_section_id=req.after_section_id,
+            design_system=req.design_system,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    return {'code': code, 'template_id': req.template_id}
+
+
 @router.post('/patch')
 async def api_patch(req: PatchRequest, request: Request):
     """Apply deterministic element edits (text, attributes, inline styles)."""
@@ -649,6 +776,27 @@ async def api_patch(req: PatchRequest, request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     return {'code': patched}
+
+
+@router.post('/content/extract')
+async def api_content_extract(req: ContentExtractRequest, request: Request):
+    """List editable copy elements with stable selectors."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    return {'items': extract_content(req.code)}
+
+
+@router.post('/content/apply')
+async def api_content_apply(req: ContentApplyRequest, request: Request):
+    """Apply copy edits by selector and return the updated page."""
+    rate_key, limit = _get_rate_limit_key(request)
+    result = rate_limiter.check(rate_key, limit)
+    if not result.allowed:
+        return _rate_limit_error(int(result.reset_time))
+    code, updated = apply_content(req.code, [edit.model_dump() for edit in req.edits])
+    return {'code': code, 'updated': updated}
 
 
 @router.post('/diff')

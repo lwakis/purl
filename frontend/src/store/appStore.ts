@@ -18,6 +18,7 @@ import type {
   CustomPreset,
   ThemeId,
   ReviewComment,
+  ProjectBrief,
 } from '../types';
 
 interface AppState {
@@ -50,6 +51,8 @@ interface AppState {
   generationSpec: PageSpec | null;
   generationPage: { slug: string; title: string; index: number; total: number } | null;
   designSystem: DesignSystem | null;
+  brief: ProjectBrief | null;
+  briefOpen: boolean;
   qaReport: QaReport | null;
   sitePlan: SitePlan | null;
   pages: ProjectPage[];
@@ -64,8 +67,10 @@ interface AppState {
   pluginsOpen: boolean;
   variantsOpen: boolean;
   assetsOpen: boolean;
+  contentOpen: boolean;
   reviewMode: boolean;
   reviewComments: ReviewComment[];
+  pendingReviewCommentIds: number[];
   editMode: boolean;
   codeDirty: boolean;
   codeHistory: string[];
@@ -113,6 +118,8 @@ interface AppState {
     page: { slug: string; title: string; index: number; total: number } | null,
   ) => void;
   setDesignSystem: (designSystem: DesignSystem | null) => void;
+  setBrief: (brief: ProjectBrief | null) => void;
+  setBriefOpen: (open: boolean) => void;
   setQaReport: (report: QaReport | null) => void;
   setSitePlan: (plan: SitePlan | null) => void;
   setPages: (pages: ProjectPage[]) => void;
@@ -128,8 +135,10 @@ interface AppState {
   setPluginsOpen: (open: boolean) => void;
   setVariantsOpen: (open: boolean) => void;
   setAssetsOpen: (open: boolean) => void;
+  setContentOpen: (open: boolean) => void;
   setReviewMode: (on: boolean) => void;
   setReviewComments: (comments: ReviewComment[]) => void;
+  setPendingReviewCommentIds: (ids: number[]) => void;
   setEditMode: (on: boolean) => void;
   setCodeDirty: (dirty: boolean) => void;
   setCustomPresets: (presets: CustomPreset[]) => void;
@@ -175,6 +184,8 @@ const initialState = {
   generationSpec: null as PageSpec | null,
   generationPage: null as { slug: string; title: string; index: number; total: number } | null,
   designSystem: null as DesignSystem | null,
+  brief: null as ProjectBrief | null,
+  briefOpen: false,
   qaReport: null as QaReport | null,
   sitePlan: null as SitePlan | null,
   pages: [] as ProjectPage[],
@@ -189,8 +200,10 @@ const initialState = {
   pluginsOpen: false,
   variantsOpen: false,
   assetsOpen: false,
+  contentOpen: false,
   reviewMode: false,
   reviewComments: [] as ReviewComment[],
+  pendingReviewCommentIds: [] as number[],
   editMode: false,
   codeDirty: false,
   codeHistory: [] as string[],
@@ -339,6 +352,8 @@ export const useAppStore = create<AppState>()(
       setGenerationSpec: (generationSpec) => set({ generationSpec }),
       setGenerationPage: (generationPage) => set({ generationPage }),
       setDesignSystem: (designSystem) => set({ designSystem }),
+      setBrief: (brief) => set({ brief }),
+      setBriefOpen: (briefOpen) => set({ briefOpen }),
       setQaReport: (qaReport) => set({ qaReport }),
       setSitePlan: (sitePlan) => set({ sitePlan }),
       setPages: (pages) => set({ pages }),
@@ -367,8 +382,10 @@ export const useAppStore = create<AppState>()(
       setPluginsOpen: (pluginsOpen) => set({ pluginsOpen }),
       setVariantsOpen: (variantsOpen) => set({ variantsOpen }),
       setAssetsOpen: (assetsOpen) => set({ assetsOpen }),
+      setContentOpen: (contentOpen) => set({ contentOpen }),
       setReviewMode: (reviewMode) => set({ reviewMode }),
       setReviewComments: (reviewComments) => set({ reviewComments }),
+      setPendingReviewCommentIds: (pendingReviewCommentIds) => set({ pendingReviewCommentIds }),
       setEditMode: (editMode) => set({ editMode }),
       setCodeDirty: (codeDirty) => set({ codeDirty }),
       setCustomPresets: (customPresets) => set({ customPresets }),

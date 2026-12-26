@@ -14,7 +14,7 @@ What's in the repo right now:
 - [x] Sandboxed iframe preview (`sandbox="allow-scripts"`, no `allow-same-origin`)
 - [x] Copy and download HTML
 - [x] React export — download the finished page as a ready-to-run Vite + React project (zip)
-- [x] Open in StackBlitz — post the current page to a throwaway StackBlitz project from the code toolbar or the command palette (client-side form POST; no backend call)
+- [x] Open in StackBlitz — post the current page to a throwaway StackBlitz project from the code toolbar (and from the command palette while the code view is active; client-side form POST, no backend call)
 - [x] Iterative chat on existing designs (history + current code sent with each request)
 - [x] Plan mode — a design-planning pass before code generation
 - [x] Style presets — seven curated visual directions (`swiss`, `editorial`, `brutalist`, `minimal`, `warm`, `playful`, `retro`; Auto by default) via `GET /api/presets` and the `preset` request field on generate/iterate, stored per project and included in the result-cache key
@@ -64,6 +64,18 @@ What's in the repo right now:
 - [x] Configurable Playwright ports so e2e can run beside existing dev servers
 - [x] Self-hosted UI fonts (Inter Tight, JetBrains Mono) via Fontsource — no runtime Google Fonts dependency
 - [x] Token usage display (`GET /api/usage` keyed by session; in-memory per-session token counts shown in the header — purely informational for self-hosted users who pay for their own LLM API; mock mode reports zero)
+
+### Design platform
+
+- [x] Design brief — structured audience/goal/tone/must-have/avoid/references stored on the project, edited in the Brief panel and threaded through generation, iteration, site generation and section variants
+- [x] Review → fix loop — “Fix in chat” per review comment and “Fix open (N)” for all open comments; comments resolve automatically after a successful iteration
+- [x] Section variants — `POST /api/sections/variants` plus a dialog to preview and apply 2–3 alternatives for one section
+- [x] Section library — eight built-in section templates rendered with project tokens, listed and inserted from the visual editor panel
+- [x] Content panel — extract and apply headings, paragraphs, links and buttons as structured content
+- [x] Presentation export — render the current page to PNG or PDF from the preview header
+- [x] Brand lock and moodboard wiring — brand-kit logo/palette in the design-system prompt, locked tokens/logo preserved, moodboard reference notes merged into the brief
+- [x] Component Library and Icon & Illustration Library deterministic postprocess steps
+- [x] Main UI repositioned around the design loop — Share is direct in the topbar; Deploy, Site structure, custom domains, quality gate, launch add-ons and custom plugin manifests are advanced/optional surfaces
 
 ### P0 — generation quality and control
 

@@ -42,6 +42,7 @@ export function useAutosave() {
     clearPendingMessages,
     setPages,
     designSystem,
+    brief,
     qaReport,
     sitePlan,
   } = useAppStore();
@@ -75,6 +76,7 @@ export function useAutosave() {
         ? currentCode
         : homePage?.html || currentProject?.current_code || currentCode;
       const effectiveDesignSystem = designSystem ?? currentProject?.design_system ?? null;
+      const effectiveBrief = brief ?? currentProject?.brief ?? null;
       const effectiveQaReport = qaReport ?? currentProject?.qa_report ?? null;
       const effectiveSitePlan = sitePlan ?? currentProject?.site_plan ?? null;
       if (
@@ -82,6 +84,7 @@ export function useAutosave() {
         currentProject.current_code === expectedProjectCode &&
         (currentProject.preset ?? null) === preset &&
         sameJson(currentProject.design_system, effectiveDesignSystem) &&
+        sameJson(currentProject.brief, effectiveBrief) &&
         sameJson(currentProject.qa_report, effectiveQaReport) &&
         sameJson(currentProject.site_plan, effectiveSitePlan) &&
         !pageDirty
@@ -100,6 +103,7 @@ export function useAutosave() {
             preset,
           };
           if (effectiveDesignSystem) createPayload.design_system = effectiveDesignSystem;
+          if (effectiveBrief) createPayload.brief = effectiveBrief;
           if (effectiveQaReport) createPayload.qa_report = effectiveQaReport;
           if (effectiveSitePlan) createPayload.site_plan = effectiveSitePlan;
           const created = await createProject(createPayload);
@@ -133,6 +137,7 @@ export function useAutosave() {
             preset,
           };
           if (effectiveDesignSystem) updatePayload.design_system = effectiveDesignSystem;
+          if (effectiveBrief) updatePayload.brief = effectiveBrief;
           if (effectiveQaReport) updatePayload.qa_report = effectiveQaReport;
           if (effectiveSitePlan) updatePayload.site_plan = effectiveSitePlan;
           const updated = await updateProject(currentProject.id, updatePayload);
@@ -196,6 +201,7 @@ export function useAutosave() {
     clearPendingMessages,
     setPages,
     designSystem,
+    brief,
     qaReport,
     sitePlan,
     t,

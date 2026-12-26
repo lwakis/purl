@@ -5,6 +5,7 @@ import {
   ArrowUpIcon,
   LockClosedIcon,
   LockOpenIcon,
+  PlusIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import {
@@ -18,6 +19,7 @@ import {
 } from '../services/api';
 import { splitSections } from '../utils/sections';
 import { useT } from '../i18n';
+import SectionLibraryDialog from './SectionLibraryDialog';
 import type { ProjectVersion } from '../types';
 
 export default function VisualEditorPanel() {
@@ -41,6 +43,7 @@ export default function VisualEditorPanel() {
   const [busy, setBusy] = useState(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const sections = useMemo(() => splitSections(currentCode), [currentCode]);
   const sourceSections = useMemo(() => {
@@ -198,7 +201,17 @@ export default function VisualEditorPanel() {
       data-testid="visual-editor-panel"
       className="absolute top-14 left-3 z-30 w-64 max-w-[calc(100%-1.5rem)] rounded-lg bg-surface-800 border border-line shadow-overlay p-3 text-xs text-surface-200"
     >
-      <p className="exposure-label text-surface-500 mb-1.5">{t('visual.sections')}</p>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <p className="exposure-label text-surface-500">{t('visual.sections')}</p>
+        <button
+          type="button"
+          onClick={() => setLibraryOpen(true)}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border border-line text-surface-300 hover:text-surface-100 hover:border-line-strong focus-ring"
+        >
+          <PlusIcon className="w-3 h-3" />
+          {t('visual.addSection')}
+        </button>
+      </div>
       <ul className="space-y-1 mb-3">
         {sections.map((section, index) => {
           const locked = lockedSections.includes(section.id);
@@ -328,6 +341,15 @@ export default function VisualEditorPanel() {
             </button>
           </div>
         </div>
+      )}
+
+      {libraryOpen && (
+        <SectionLibraryDialog
+          code={currentCode}
+          afterSectionId={sections[sections.length - 1]?.id ?? null}
+          onApply={(code) => persistCode(code, 'Insert section from library')}
+          onClose={() => setLibraryOpen(false)}
+        />
       )}
 
       {versions.length > 0 && (

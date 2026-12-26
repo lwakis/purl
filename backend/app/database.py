@@ -73,6 +73,7 @@ def migrate_projects_table(sync_conn: Connection) -> None:
         'quality_gate': 'TEXT',
         'tags': 'TEXT',
         'favorite': 'BOOLEAN DEFAULT 0',
+        'brief': 'TEXT',
     }
     for name, ddl in additions.items():
         if name not in columns:
@@ -144,6 +145,7 @@ class Project(Base):
     quality_gate = Column(Text, nullable=True)
     tags = Column(Text, nullable=True)
     favorite = Column(Boolean, nullable=False, default=False)
+    brief = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 

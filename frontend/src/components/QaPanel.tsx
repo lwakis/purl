@@ -600,6 +600,7 @@ export default function QaPanel() {
                 {savingGate ? t('ds.saving') : t('qa.gateSave')}
               </button>
             </div>
+            <p className="text-[11px] text-surface-500">{t('qa.gateHint')}</p>
             <div className="flex flex-wrap gap-3 text-xs text-surface-300">
               <label className="inline-flex items-center gap-1.5">
                 <input

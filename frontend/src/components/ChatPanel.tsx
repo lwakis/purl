@@ -9,6 +9,7 @@ import {
   HandThumbDownIcon,
   HandThumbUpIcon,
   LightBulbIcon,
+  ClipboardDocumentListIcon,
   PaperClipIcon,
   SparklesIcon,
   XMarkIcon,
@@ -57,6 +58,8 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
     setSelectedModel,
     planOn,
     setPlanOn,
+    brief,
+    setBriefOpen,
     selectMode,
     setSelectMode,
     selectedElement,
@@ -719,6 +722,20 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
                   }`}
                 >
                   <CursorArrowRaysIcon className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBriefOpen(true)}
+                  title={t('brief.open')}
+                  aria-label={t('brief.open')}
+                  aria-pressed={Boolean(brief)}
+                  className={`w-8 h-8 flex items-center justify-center rounded-md transition-colors focus-ring active:scale-[0.98] ${
+                    brief
+                      ? 'text-primary-400 bg-primary-600/10 border border-primary-500/40'
+                      : 'text-surface-500 hover:text-surface-200 hover:bg-surface-700'
+                  }`}
+                >
+                  <ClipboardDocumentListIcon className="w-4 h-4" />
                 </button>
                 <button
                   type="button"

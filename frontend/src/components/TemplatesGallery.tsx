@@ -42,6 +42,7 @@ export default function TemplatesGallery() {
     setSitePlan,
     setQaReport,
     setDesignSystem,
+    setBrief,
     setSelectedElement,
     setSelectMode,
     currentProject,
@@ -138,6 +139,7 @@ export default function TemplatesGallery() {
       setSitePlan(null);
       setQaReport(null);
       setDesignSystem(project.design_system ?? null);
+      setBrief(project.brief ?? null);
       setSelectedElement(null);
       setSelectMode(false);
       setTemplatesOpen(false);

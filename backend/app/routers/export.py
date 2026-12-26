@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import Project, get_db
-from app.models import ExportRequest
+from app.models import ExportRequest, PresentationExportRequest
 from app.services.export_build_service import verify_export_build
-from app.services.export_service import build_export
+from app.services.export_service import build_export, render_presentation
 from app.services.qa_service import evaluate_quality_gate, run_qa
 from app.services.rate_limiter import rate_limiter
 from app.utils import client_ip_from_request
@@ -92,4 +92,31 @@ async def api_export(
         content=exported['content'],
         media_type=exported['media_type'],
         headers=headers,
+    )
+
+
+@router.post('/export/presentation')
+async def api_export_presentation(req: PresentationExportRequest, request: Request):
+    """Render the page to a full-page PNG or PDF for client presentation."""
+    rate_key = client_ip_from_request(request)
+    result = rate_limiter.check(rate_key, settings.rate_limit_per_hour)
+    if not result.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail='Rate limit exceeded. Try again later.',
+            headers={'Retry-After': str(int(result.reset_time))},
+        )
+    try:
+        content = await asyncio.to_thread(render_presentation, req.code, req.format, req.full_page)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+    media_type = 'image/png' if req.format == 'png' else 'application/pdf'
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            'Content-Disposition': f'attachment; filename="presentation.{req.format}"',
+        },
     )
