@@ -21,6 +21,7 @@ import {
 } from '../services/api';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { QaDesignIssue, QaVisualEntry, QaVisualImages } from '../types';
 
 const SEVERITY_ORDER: Record<string, number> = { error: 0, warning: 1, info: 2 };
@@ -44,6 +45,7 @@ export default function QaPanel() {
     setReviewComments,
     setReviewMode,
   } = useAppStore();
+  useEscapeKey(qaPanelOpen, () => setQaPanelOpen(false));
   const { iterate } = useGeneration();
   const [running, setRunning] = useState(false);
   const [autoFixing, setAutoFixing] = useState(false);

@@ -20,6 +20,7 @@ import {
 import { createDefaultDesignSystem } from '../utils/designTokens';
 import { derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { Asset, DesignSystem } from '../types';
 
 const MAX_ASSET_BYTES = 5 * 1024 * 1024;
@@ -50,6 +51,7 @@ export default function AssetLibrary() {
     setPages,
     setCurrentCode,
   } = useAppStore();
+  useEscapeKey(assetsOpen, () => setAssetsOpen(false));
 
   const [assets, setAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(false);

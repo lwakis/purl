@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { createCustomPreset, deleteCustomPreset, getPresets } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { PresetInfo } from '../types';
 
 interface PresetPickerProps {
@@ -78,6 +79,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
   const [presets, setPresets] = useState<PresetInfo[] | null>(null);
   const [open, setOpen] = useState(false);
   const [creatorOpen, setCreatorOpen] = useState(false);
+  useEscapeKey(creatorOpen, () => setCreatorOpen(false));
   const [form, setForm] = useState({
     name: '',
     description: '',

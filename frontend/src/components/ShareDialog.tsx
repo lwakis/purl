@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '../store/appStore';
 import { createShare, deleteShare, listShares } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { ShareLink } from '../types';
 
 function fullUrl(link: ShareLink): string {
@@ -25,6 +26,7 @@ function reviewUrl(link: ShareLink): string {
 export default function ShareDialog() {
   const { t } = useT();
   const { shareOpen, setShareOpen, currentProject, pages, activePageSlug } = useAppStore();
+  useEscapeKey(shareOpen, () => setShareOpen(false));
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [pageSlug, setPageSlug] = useState<string>('');
   const [expires, setExpires] = useState<string>('');

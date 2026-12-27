@@ -28,6 +28,7 @@ import { exportProjectArchive, exportReactProject, saveProjectVersion } from '..
 import type { ExportFormat } from '../types';
 import type { TranslationKey } from '../i18n';
 import { useT } from '../i18n';
+import { slugifyProjectName } from '../utils/slugify';
 import { clampMatchIndex, findMatches, nextMatchIndex, prevMatchIndex } from '../utils/findMatches';
 
 // Register only the markup grammar — it covers HTML (alias) and keeps the
@@ -161,18 +162,6 @@ function revealRange(container: HTMLElement, range: Range): void {
 
 const findNavClass =
   'w-6 h-6 flex items-center justify-center rounded text-surface-400 hover:text-surface-100 hover:bg-surface-700 transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]';
-
-// Turn a project name into a filesystem-friendly slug: lowercase, every run of
-// non-alphanumerics becomes a single dash, then leading/trailing dashes are
-// trimmed. Names that slugify to nothing (e.g. all non-Latin) fall back to App.
-function slugifyProjectName(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || 'App';
-}
 
 const EXPORT_FORMATS: { value: ExportFormat; labelKey: TranslationKey }[] = [
   { value: 'html', labelKey: 'code.formatHtml' },
@@ -321,7 +310,7 @@ export default function CodePanel() {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${slugifyProjectName(currentProject?.name ?? '')}-${format}.zip`;
+        a.download = `${slugifyProjectName(currentProject?.name ?? '', 'App')}-${format}.zip`;
         a.click();
         URL.revokeObjectURL(url);
         toast.success(verified ? t('code.exportDone') : t('code.exportDoneUnverified'));
@@ -430,7 +419,7 @@ export default function CodePanel() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${slugifyProjectName(currentProject?.name ?? '')}.zip`;
+      a.download = `${slugifyProjectName(currentProject?.name ?? '', 'App')}.zip`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success(t('code.reactDone'));

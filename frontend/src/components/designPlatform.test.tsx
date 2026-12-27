@@ -461,6 +461,13 @@ describe('design platform features', () => {
     expect(useAppStore.getState().brief?.audience).toBe('Coffee roasters');
   });
 
+  it('BriefPanel closes on Escape', () => {
+    useAppStore.setState({ briefOpen: true, currentProject: project, brief: null });
+    render(<BriefPanel />);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(useAppStore.getState().briefOpen).toBe(false);
+  });
+
   it('SectionVariantsDialog previews and applies a section variant', async () => {
     vi.mocked(generateSectionVariants).mockResolvedValue([
       {

@@ -10,6 +10,7 @@ import {
 } from '../services/api';
 import { splitSections } from '../utils/sections';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { SectionTemplate } from '../types';
 
 const IFRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
@@ -34,6 +35,7 @@ export default function SectionLibraryDialog({
 }: SectionLibraryDialogProps) {
   const { t } = useT();
   const { designSystem, currentProject } = useAppStore();
+  useEscapeKey(true, onClose);
   const [templates, setTemplates] = useState<SectionTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -14,6 +14,7 @@ import {
 import { createDefaultDesignSystem, designTokensCss } from '../utils/designTokens';
 import { contrastRatio, derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { DesignSystem } from '../types';
 
 const COLOR_KEYS = ['primary', 'background', 'surface', 'text', 'muted', 'accent', 'border'];
@@ -56,6 +57,7 @@ export default function DesignSystemPanel() {
     setPages,
     setCurrentCode,
   } = useAppStore();
+  useEscapeKey(designSystemOpen, () => setDesignSystemOpen(false));
   const [draft, setDraft] = useState<DesignSystem>(designSystem ?? createDefaultDesignSystem());
   const [url, setUrl] = useState('');
   const [presetName, setPresetName] = useState('');

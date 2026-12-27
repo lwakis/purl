@@ -13,6 +13,7 @@ import {
   ArrowDownTrayIcon,
   ClipboardIcon,
   CodeBracketIcon,
+  DocumentTextIcon,
   EyeIcon,
   FolderIcon,
   GlobeAltIcon,
@@ -25,6 +26,7 @@ import {
   SwatchIcon,
   PuzzlePieceIcon,
   PhotoIcon,
+  PencilSquareIcon,
   ChatBubbleLeftRightIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -72,6 +74,8 @@ export default function CommandPalette() {
   const setSessionId = useAppStore((s) => s.setSessionId);
   const setPreset = useAppStore((s) => s.setPreset);
   const setTemplatesOpen = useAppStore((s) => s.setTemplatesOpen);
+  const setBriefOpen = useAppStore((s) => s.setBriefOpen);
+  const setContentOpen = useAppStore((s) => s.setContentOpen);
   const setDesignSystemOpen = useAppStore((s) => s.setDesignSystemOpen);
   const setQaPanelOpen = useAppStore((s) => s.setQaPanelOpen);
   const setPluginsOpen = useAppStore((s) => s.setPluginsOpen);
@@ -157,6 +161,13 @@ export default function CommandPalette() {
         run: () => setTemplatesOpen(true),
       },
       {
+        id: 'brief',
+        label: t('brief.open'),
+        keywords: ['brief', 'audience', 'goal', 'tone', 'бриф', 'аудитория', 'цель', 'тон'],
+        icon: DocumentTextIcon,
+        run: () => setBriefOpen(true),
+      },
+      {
         id: 'plugins',
         label: t('topbar.plugins'),
         keywords: ['plugins', 'themes', 'appearance', 'плагины', 'темы', 'оформление'],
@@ -225,6 +236,13 @@ export default function CommandPalette() {
           keywords: ['design', 'system', 'tokens', 'colors', 'дизайн', 'система', 'токены'],
           icon: SwatchIcon,
           run: () => setDesignSystemOpen(true),
+        },
+        {
+          id: 'content',
+          label: t('content.open'),
+          keywords: ['content', 'copy', 'text', 'контент', 'текст', 'копирайт'],
+          icon: PencilSquareIcon,
+          run: () => setContentOpen(true),
         },
         {
           id: 'review',
@@ -305,6 +323,8 @@ export default function CommandPalette() {
     setSessionId,
     setPreset,
     setTemplatesOpen,
+    setBriefOpen,
+    setContentOpen,
     setDesignSystemOpen,
     setQaPanelOpen,
     setPluginsOpen,

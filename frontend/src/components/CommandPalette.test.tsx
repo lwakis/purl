@@ -192,6 +192,22 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('opens the brief and content panels from the palette', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({ currentCode: CODE, briefOpen: false, contentOpen: false });
+    render(<CommandPalette />);
+
+    openPalette();
+    await user.type(screen.getByRole('combobox'), 'бриф');
+    await user.keyboard('{Enter}');
+    expect(useAppStore.getState().briefOpen).toBe(true);
+
+    openPalette();
+    await user.type(screen.getByRole('combobox'), 'контент');
+    await user.keyboard('{Enter}');
+    expect(useAppStore.getState().contentOpen).toBe(true);
+  });
+
   it('switches to code and dispatches purl:open-find for the find command', async () => {
     const user = userEvent.setup();
     useAppStore.setState({ currentCode: CODE, workspaceView: 'preview' });

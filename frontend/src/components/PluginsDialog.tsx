@@ -18,6 +18,7 @@ import {
   uninstallPlugin,
 } from '../services/api';
 import { useT, type TranslationKey } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { THEME_IDS } from '../theme';
 import type { PluginInfo } from '../types';
 
@@ -106,6 +107,7 @@ export default function PluginsDialog() {
     setCurrentCode,
     bumpPreviewRefresh,
   } = useAppStore();
+  useEscapeKey(pluginsOpen, () => setPluginsOpen(false));
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [catalog, setCatalog] = useState<PluginInfo[]>([]);
   const [manifestText, setManifestText] = useState('');

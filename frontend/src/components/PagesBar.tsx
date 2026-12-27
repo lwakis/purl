@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { XMarkIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 export default function PagesBar() {
   const { t } = useT();
   const { pages, activePageSlug, setActivePageSlug, currentCode, setCurrentCode } = useAppStore();
   const [canvasOpen, setCanvasOpen] = useState(false);
+  useEscapeKey(canvasOpen, () => setCanvasOpen(false));
 
   if (pages.length === 0) return null;
 

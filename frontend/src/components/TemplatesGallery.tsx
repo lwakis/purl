@@ -10,6 +10,7 @@ import {
   useTemplate,
 } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { TranslationKey } from '../i18n';
 import type { TemplateInfo } from '../types';
 
@@ -47,6 +48,7 @@ export default function TemplatesGallery() {
     setSelectMode,
     currentProject,
   } = useAppStore();
+  useEscapeKey(templatesOpen, () => setTemplatesOpen(false));
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [category, setCategory] = useState('all');

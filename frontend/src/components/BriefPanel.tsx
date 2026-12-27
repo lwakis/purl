@@ -4,6 +4,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import { listAssets, updateProject } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { ProjectBrief } from '../types';
 
 function normalizeBrief(draft: ProjectBrief): ProjectBrief | null {
@@ -29,6 +30,7 @@ export default function BriefPanel() {
   const { t } = useT();
   const { briefOpen, setBriefOpen, brief, setBrief, currentProject, setCurrentProject } =
     useAppStore();
+  useEscapeKey(briefOpen, () => setBriefOpen(false));
   const [audience, setAudience] = useState('');
   const [goal, setGoal] = useState('');
   const [tone, setTone] = useState('');

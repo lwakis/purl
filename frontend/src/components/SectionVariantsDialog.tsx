@@ -4,6 +4,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import { generateSectionVariants } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { SectionVariant } from '../types';
 
 const IFRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
@@ -25,6 +26,7 @@ export default function SectionVariantsDialog({
 }: SectionVariantsDialogProps) {
   const { t } = useT();
   const { selectedModel, preset, designSystem, sessionId, currentProject, brief } = useAppStore();
+  useEscapeKey(true, onClose);
   const [variants, setVariants] = useState<SectionVariant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

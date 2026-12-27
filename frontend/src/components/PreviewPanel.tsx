@@ -24,6 +24,7 @@ import {
   saveProjectVersion,
 } from '../services/api';
 import { useT } from '../i18n';
+import { slugifyProjectName } from '../utils/slugify';
 import {
   PREVIEW_ERROR_GUARD,
   PREVIEW_ERROR_MAX_VISIBLE,
@@ -740,7 +741,7 @@ export default function PreviewPanel() {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `presentation.${format}`;
+      anchor.download = `${slugifyProjectName(currentProject?.name ?? '', 'presentation')}.${format}`;
       anchor.click();
       URL.revokeObjectURL(url);
       toast.success(t('preview.exported'));
@@ -821,22 +822,38 @@ export default function PreviewPanel() {
               type="button"
               onClick={() => void handlePresentation('png')}
               disabled={presentationBusy !== null}
+              aria-busy={presentationBusy === 'png'}
               title={t('preview.exportPng')}
               aria-label={t('preview.exportPng')}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
             >
-              <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              {presentationBusy === 'png' ? (
+                <span
+                  className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              )}
               PNG
             </button>
             <button
               type="button"
               onClick={() => void handlePresentation('pdf')}
               disabled={presentationBusy !== null}
+              aria-busy={presentationBusy === 'pdf'}
               title={t('preview.exportPdf')}
               aria-label={t('preview.exportPdf')}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs border bg-surface-800 border-line text-surface-400 hover:text-surface-100 hover:border-line-strong disabled:opacity-40 focus-ring"
             >
-              <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              {presentationBusy === 'pdf' ? (
+                <span
+                  className="w-3 h-3 rounded-full border-2 border-current border-t-transparent animate-spin"
+                  aria-hidden="true"
+                />
+              ) : (
+                <ArrowDownTrayIcon className="w-3.5 h-3.5" />
+              )}
               PDF
             </button>
           </div>

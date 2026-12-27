@@ -4,6 +4,7 @@ import { XMarkIcon, SparklesIcon, CheckIcon } from '@heroicons/react/24/outline'
 import { useAppStore } from '../store/appStore';
 import { generateVariants, saveProjectVersion } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { DesignVariant } from '../types';
 
 const IFRAME_SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox';
@@ -29,6 +30,7 @@ export default function VariantsDialog() {
     upsertPage,
     bumpPreviewRefresh,
   } = useAppStore();
+  useEscapeKey(variantsOpen, () => setVariantsOpen(false));
 
   const [count, setCount] = useState(3);
   const [busy, setBusy] = useState(false);

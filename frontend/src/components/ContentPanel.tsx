@@ -4,6 +4,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
 import { applyContent, auditContent, extractContent, saveProjectVersion } from '../services/api';
 import { useT } from '../i18n';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { ContentAuditIssue, ContentItem } from '../types';
 
 export default function ContentPanel() {
@@ -18,6 +19,7 @@ export default function ContentPanel() {
     pages,
     upsertPage,
   } = useAppStore();
+  useEscapeKey(contentOpen, () => setContentOpen(false));
   const [items, setItems] = useState<ContentItem[]>([]);
   const [audit, setAudit] = useState<ContentAuditIssue[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
