@@ -192,15 +192,6 @@ class PresentationExportRequest(BaseModel):
     full_page: bool = True
 
 
-class DeckPage(BaseModel):
-    title: str = Field('Page', max_length=200)
-    html: str = Field(..., min_length=1, max_length=200_000)
-
-
-class PresentationDeckRequest(BaseModel):
-    pages: list[DeckPage] = Field(..., min_length=1, max_length=50)
-
-
 class ExportRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=200_000)
     format: str = Field('react', max_length=32)

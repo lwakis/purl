@@ -3,7 +3,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PreviewPanel from './PreviewPanel';
 import { useAppStore } from '../store/appStore';
-import { exportPresentationDeck } from '../services/api';
 import toast from 'react-hot-toast';
 
 const { iterateMock } = vi.hoisted(() => ({ iterateMock: vi.fn() }));
@@ -22,14 +21,6 @@ vi.mock('../hooks/useGeneration', () => ({
     isGenerating: false,
     status: '',
   }),
-}));
-
-vi.mock('../services/api', () => ({
-  exportPresentation: vi.fn(),
-  exportPresentationDeck: vi.fn(),
-  patchElement: vi.fn(),
-  reorderSections: vi.fn(),
-  saveProjectVersion: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -284,63 +275,6 @@ describe('PreviewPanel', () => {
     expect(srcDoc).toContain('unhandledrejection');
   });
 
-  it('opens presentation mode and steps through sections with the keyboard', async () => {
-    useAppStore.setState({
-      currentCode:
-        '<html><body><section data-purl-section="hero"><h1>Hero</h1></section><section data-purl-section="pricing"><h2>Pricing</h2></section></body></html>',
-    });
-    const user = userEvent.setup();
-    render(<PreviewPanel />);
-    await user.click(screen.getByRole('button', { name: 'Режим презентации' }));
-    expect(screen.getByTestId('presentation-mode')).toBeInTheDocument();
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Следующий слайд' }));
-    expect(screen.getByText('2 / 2')).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByTestId('presentation-mode')).not.toBeInTheDocument();
-  });
-
-  it('exports a multi-page PDF deck with the current page code', async () => {
-    vi.mocked(exportPresentationDeck).mockResolvedValue(new Blob(['pdf']));
-    const createObjectURL = vi.fn(() => 'blob:deck');
-    const revokeObjectURL = vi.fn();
-    Object.assign(URL, { createObjectURL, revokeObjectURL });
-    useAppStore.setState({
-      currentCode: '<html>home</html>',
-      activePageSlug: 'home',
-      pages: [
-        {
-          id: 1,
-          project_id: 7,
-          slug: 'home',
-          title: 'Home',
-          html: '<html>old</html>',
-          order: 0,
-          is_home: true,
-        },
-        {
-          id: 2,
-          project_id: 7,
-          slug: 'about',
-          title: 'About',
-          html: '<html>about</html>',
-          order: 1,
-          is_home: false,
-        },
-      ],
-    });
-    const user = userEvent.setup();
-    render(<PreviewPanel />);
-    await user.click(
-      screen.getByRole('button', { name: /Экспорт многостраничной PDF-презентации/ }),
-    );
-    await waitFor(() => {
-      expect(exportPresentationDeck).toHaveBeenCalledWith([
-        { title: 'Home', html: '<html>home</html>' },
-        { title: 'About', html: '<html>about</html>' },
-      ]);
-    });
-  });
 });
 
 const postPreviewError = (message: unknown, extra: Record<string, unknown> = {}) => {

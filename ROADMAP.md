@@ -76,8 +76,6 @@ What's in the repo right now:
 - [x] Moodboard palette — derive a palette from moodboard reference images and apply it to the brand kit and tokens
 - [x] Review comment severity and category — editable metadata on review comments, included in fix prompts and handoff exports
 - [x] Custom section library — save sections from the current page, list them with built-in templates and insert or delete them
-- [x] Multi-page PDF deck — render every page section as a slide in one PDF from the preview header
-- [x] Presentation mode — full-screen section-by-section preview with keyboard navigation
 - [x] Accessibility overlay in the preview — highlights missing alt text, unlabeled controls, empty links/buttons and low-contrast text
 - [x] Content audit — missing alt text, empty links/buttons, long headings, repeated CTA copy and Lorem ipsum placeholders
 - [x] Review → fix loop — “Fix in chat” per review comment and “Fix open (N)” for all open comments; comments resolve automatically after a successful iteration

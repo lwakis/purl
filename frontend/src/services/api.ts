@@ -436,16 +436,6 @@ export async function exportPresentation(
   return blob;
 }
 
-export async function exportPresentationDeck(
-  pages: { title: string; html: string }[],
-): Promise<Blob> {
-  const { blob } = await requestBlob('/api/export/presentation-deck', {
-    method: 'POST',
-    body: JSON.stringify({ pages }),
-  });
-  return blob;
-}
-
 export async function importDesignSystem(
   projectId: number,
   payload: Record<string, unknown>,

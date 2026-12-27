@@ -8,12 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Presentation mode: a full-screen preview that steps through page sections with arrow keys/Space, shows the slide counter and closes with Esc; opened from the preview toolbar.
 - Moodboard palette extraction: the Moodboard tab can derive a palette from reference images and apply it to the project brand kit and design-system tokens.
 - Review comment severity and category: comments carry `severity` (`low`/`medium`/`high`) and `category` (`general`/`copy`/`visual`/`layout`/`accessibility`/`content`), editable in the review overlay, included in “Fix open” prompts and handoff exports, and prefilled when pinning QA issues.
 - Custom section library: save any section from the current page into a project-scoped library (`/api/projects/{id}/sections`), list it alongside built-in templates and insert or delete it from the Section library dialog.
 - CSS and Tailwind token import: `POST /api/projects/{id}/design-system/import-css` parses shadcn/ui CSS variables (hex, RGB, HSL and bare HSL triplets) and Tailwind config `colors`/`fontFamily`/`borderRadius`/`spacing` blocks; the Design system panel accepts `.css`, `.js` and `.mjs` files alongside JSON.
-- Multi-page PDF deck export: `POST /api/export/presentation-deck` renders every project page section as a 1440×900 slide in one PDF, with a Deck button in the preview header.
 - Accessibility overlay in the preview: a toggle highlights images without alt text, links/buttons without accessible names, unlabeled form fields and low-contrast text, with a summary badge.
 - Content audit in the Content panel: `POST /api/content/audit` reports missing alt text, empty links/buttons, overly long headings, repeated CTA copy and Lorem ipsum placeholders.
 - Design-system import now also accepts Purl `tokens.json` in addition to Figma Variables / Tokens Studio JSON.
@@ -101,7 +99,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- Presentation export (PNG/PDF/deck) waits for `DOMContentLoaded` instead of `load`, so an unreachable external font stylesheet cannot hang the renderer.
+- Presentation export (PNG/PDF) waits for `DOMContentLoaded` instead of `load`, so an unreachable external font stylesheet cannot hang the renderer.
 - Primary buttons meet WCAG AA contrast in the dark and amber themes (`primary-600` darkened, hover uses `primary-700`), fixing the landing and command-palette axe scans.
 - Playwright config uses 4 workers and a 90s timeout so Vite's cold start no longer trips the first navigation.
 - Autosave now persists the design system, QA report and site plan, keeps the home page as the project's current code when editing other pages, and avoids redundant save loops.
