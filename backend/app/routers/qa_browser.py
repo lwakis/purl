@@ -13,8 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.constants import MAX_SLUG_LENGTH
 from app.database import ProjectPage, QaBaseline, get_db
 from app.models import QaBrowserRequest
-from app.routers.projects import _get_project_or_404, _loads
+from app.routers.projects import _get_project_or_404
 from app.services.qa_service import run_qa
+from app.utils import parse_json_dict
 
 router = APIRouter(prefix='/api/projects', tags=['qa'])
 
@@ -113,7 +114,7 @@ async def run_project_browser_qa(
                 continue
         report = await run_qa(
             code,
-            design_system=_loads(project.design_system),
+            design_system=parse_json_dict(project.design_system),
             use_browser=True,
             use_vision=False,
             screenshots=True,

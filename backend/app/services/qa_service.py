@@ -38,6 +38,7 @@ from app.services.design_system_service import (
     validate_contrast,
     validate_design_system_contract,
 )
+from app.utils import parse_sse_event
 
 logger = logging.getLogger(__name__)
 
@@ -559,11 +560,8 @@ async def _vision_critique(
         async for sse in _stream_llm_with_fallback(
             provider, _VISION_PROMPT, user_message, images=[data_url]
         ):
-            if not sse.startswith('data: '):
-                continue
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
+            payload = parse_sse_event(sse)
+            if payload is None:
                 continue
             if payload.get('type') == 'code':
                 chunks.append(payload.get('content', ''))

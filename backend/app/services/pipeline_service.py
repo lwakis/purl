@@ -46,6 +46,7 @@ from app.services.prompt_service import build_system_prompt
 from app.services.qa_service import qa_prompt_block, run_qa
 from app.services.section_service import preserve_locked_sections, replace_section, split_sections
 from app.services.token_usage import UsageAccumulator, usage_store
+from app.utils import parse_sse_event, slugify, unique_slug
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +203,7 @@ def deterministic_spec(prompt: str, preset: str | None = None, brief: dict | Non
                 label = str(item).strip()
                 if not label:
                     continue
-                section_id = re.sub(r'[^a-z0-9]+', '-', label.lower()).strip('-')[:48]
+                section_id = slugify(label, max_length=48)
                 if not section_id or section_id in existing:
                     continue
                 existing.add(section_id)
@@ -294,11 +295,8 @@ async def build_spec(
         async for sse in _stream_llm_complete(
             provider, _SPEC_SYSTEM_PROMPT, user_message, usage=usage
         ):
-            if not sse.startswith('data: '):
-                continue
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
+            payload = parse_sse_event(sse)
+            if payload is None:
                 continue
             if payload.get('type') == 'code':
                 chunks.append(payload.get('content', ''))
@@ -399,15 +397,12 @@ async def _collect_complete(
     ``complete_html`` is non-None only on the intercepted ``complete`` event.
     """
     async for sse in events:
-        if sse.startswith('data: '):
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
-                payload = None
-            if isinstance(payload, dict) and payload.get('type') == 'complete':
+        payload = parse_sse_event(sse)
+        if payload is not None:
+            if payload.get('type') == 'complete':
                 yield sse, payload.get('content', '')
                 continue
-            if isinstance(payload, dict) and payload.get('type') == 'code' and not pass_code:
+            if payload.get('type') == 'code' and not pass_code:
                 continue
         yield sse, None
 
@@ -458,15 +453,11 @@ async def generate_structured(
         if provider.ready:
             chunks: list[str] = []
             async for sse in stream_plan(provider, effective_prompt):
-                if sse.startswith('data: '):
-                    try:
-                        payload = json.loads(sse[6:])
-                    except (json.JSONDecodeError, IndexError):
-                        payload = {}
-                    if payload.get('type') == 'plan':
-                        chunks.append(payload.get('content', ''))
-                    elif payload.get('type') == 'error':
-                        break
+                payload = parse_sse_event(sse) or {}
+                if payload.get('type') == 'plan':
+                    chunks.append(payload.get('content', ''))
+                elif payload.get('type') == 'error':
+                    break
             if chunks:
                 plan_text = ''.join(chunks)
         yield _sse_event('plan', plan_text)
@@ -611,15 +602,11 @@ async def iterate_structured(
         if provider.ready:
             chunks: list[str] = []
             async for sse in stream_plan(provider, user_message):
-                if sse.startswith('data: '):
-                    try:
-                        payload = json.loads(sse[6:])
-                    except (json.JSONDecodeError, IndexError):
-                        payload = {}
-                    if payload.get('type') == 'plan':
-                        chunks.append(payload.get('content', ''))
-                    elif payload.get('type') == 'error':
-                        break
+                payload = parse_sse_event(sse) or {}
+                if payload.get('type') == 'plan':
+                    chunks.append(payload.get('content', ''))
+                elif payload.get('type') == 'error':
+                    break
             plan_text = ''.join(chunks)
         if not plan_text:
             plan_text = (
@@ -806,11 +793,8 @@ async def regenerate_section_stream(
     usage = UsageAccumulator()
     chunks: list[str] = []
     async for sse in _stream_llm_complete(provider, system, user_message, usage=usage):
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         if payload.get('type') == 'code':
             chunks.append(payload.get('content', ''))
@@ -908,13 +892,8 @@ async def generate_section_variants(
             plugins=plugins,
             brief=brief,
         ):
-            if not sse.startswith('data: '):
-                continue
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
-                continue
-            if not isinstance(payload, dict):
+            payload = parse_sse_event(sse)
+            if payload is None:
                 continue
             if payload.get('type') == 'section':
                 try:
@@ -1032,11 +1011,8 @@ async def build_site_plan(
         async for sse in _stream_llm_complete(
             provider, _SITE_PLAN_PROMPT, user_message, usage=usage
         ):
-            if not sse.startswith('data: '):
-                continue
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
+            payload = parse_sse_event(sse)
+            if payload is None:
                 continue
             if payload.get('type') == 'code':
                 chunks.append(payload.get('content', ''))
@@ -1052,10 +1028,7 @@ async def build_site_plan(
             parsed = json.loads(match.group(0))
             pages = [
                 {
-                    'slug': re.sub(r'[^a-z0-9-]+', '-', str(page.get('slug', '')).lower()).strip(
-                        '-'
-                    )
-                    or f'page-{index + 1}',
+                    'slug': slugify(str(page.get('slug', '')), fallback=f'page-{index + 1}'),
                     'title': str(page.get('title') or page.get('slug') or f'Page {index + 1}'),
                     'purpose': str(page.get('purpose') or ''),
                     'sections': [str(item) for item in page.get('sections', [])][:12],
@@ -1066,14 +1039,8 @@ async def build_site_plan(
             if pages:
                 seen_slugs: set[str] = set()
                 for page in pages:
-                    base_slug = page['slug']
-                    slug = base_slug
-                    suffix = 2
-                    while slug in seen_slugs:
-                        slug = f'{base_slug}-{suffix}'
-                        suffix += 1
-                    page['slug'] = slug
-                    seen_slugs.add(slug)
+                    page['slug'] = unique_slug(page['slug'], seen_slugs)
+                    seen_slugs.add(page['slug'])
                 slugs = {page['slug'] for page in pages}
                 nav = [
                     {

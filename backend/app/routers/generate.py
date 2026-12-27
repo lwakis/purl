@@ -89,7 +89,7 @@ from app.services.section_service import (
     transfer_section,
 )
 from app.services.token_usage import usage_store
-from app.utils import client_ip_from_request
+from app.utils import client_ip_from_request, parse_json_dict, parse_sse_event
 from app.versioning import cache_version
 
 logger = logging.getLogger(__name__)
@@ -225,11 +225,8 @@ async def _probe_provider(provider) -> None:
     failure so the caller can report ``ok=False``.
     """
     async for sse in _stream_llm(provider, _TEST_SYSTEM_PROMPT, _TEST_USER_MESSAGE):
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         event_type = payload.get('type')
         if event_type == 'error':
@@ -269,16 +266,6 @@ async def api_models_test(req: ModelTestRequest, request: Request):
 # ── Project persistence helpers ──────────────────────────────────────────────
 
 
-def _safe_json(value: str | None) -> dict | None:
-    if not value:
-        return None
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
 async def _load_project_locked_sections(project_id: int | None) -> list[str]:
     if not project_id:
         return []
@@ -303,7 +290,9 @@ async def _load_project_brief(project_id: int | None) -> dict | None:
     try:
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
-            brief = _safe_json(project.brief) if project is not None and project.brief else None
+            brief = (
+                parse_json_dict(project.brief) if project is not None and project.brief else None
+            )
             references = (
                 (
                     await session.execute(
@@ -372,7 +361,7 @@ async def _load_project_design_system(project_id: int | None) -> dict | None:
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
             if project is not None and project.design_system:
-                return _safe_json(project.design_system)
+                return parse_json_dict(project.design_system)
     except Exception as exc:  # noqa: BLE001 — DB failure must not break generation
         logger.warning('Could not load project design system: %s', exc)
     return None
@@ -398,7 +387,7 @@ async def _persist_project_result(
             if html is not None:
                 project.current_code = html
             if design_system is not None:
-                existing = _safe_json(project.design_system)
+                existing = parse_json_dict(project.design_system)
                 if not (existing and existing.get('locked')):
                     project.design_system = json.dumps(design_system, ensure_ascii=False)
             if qa_report is not None:
@@ -487,25 +476,20 @@ async def _relay_events(
     async for event in _stream_events(generator, request):
         line = event if event.endswith('\n') else event + '\n'
         yield line.encode()
-        if not event.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(event[6:])
-        except (json.JSONDecodeError, IndexError):
-            continue
-        if not isinstance(payload, dict):
+        payload = parse_sse_event(event)
+        if payload is None:
             continue
         event_type = payload.get('type')
         if event_type == 'complete':
             collected['html'] = payload.get('content', '')
         elif event_type == 'design_system':
-            collected['design_system'] = _safe_json(payload.get('content'))
+            collected['design_system'] = parse_json_dict(payload.get('content'))
         elif event_type == 'qa':
-            collected['qa'] = _safe_json(payload.get('content'))
+            collected['qa'] = parse_json_dict(payload.get('content'))
         elif event_type == 'site_plan':
-            collected['site_plan'] = _safe_json(payload.get('content'))
+            collected['site_plan'] = parse_json_dict(payload.get('content'))
         elif event_type == 'site_complete':
-            collected['site'] = _safe_json(payload.get('content'))
+            collected['site'] = parse_json_dict(payload.get('content'))
 
 
 # ── Generation endpoints ─────────────────────────────────────────────────────
@@ -1013,7 +997,7 @@ async def api_save_project_as_preset(
         project = await session.get(Project, project_id)
         if project is None:
             raise HTTPException(status_code=404, detail='Project not found')
-        raw_ds = _safe_json(project.design_system)
+        raw_ds = parse_json_dict(project.design_system)
     if not raw_ds:
         raise HTTPException(status_code=400, detail='Project has no design system')
     ds = normalize_design_system(raw_ds)

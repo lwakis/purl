@@ -6,11 +6,16 @@ import { patchElement, saveProjectVersion } from '../services/api';
 import { connectSectionSSE } from '../services/sse';
 import { useT } from '../i18n';
 import { PREVIEW_SIZE_CYCLE as BREAKPOINTS } from '../constants';
+import { DEFAULT_DESIGN_COLORS } from '../utils/designTokens';
 import SectionVariantsDialog from './SectionVariantsDialog';
 
 const STYLE_FIELDS = [
-  { key: 'color', labelKey: 'inspector.color', placeholder: '#171614' },
-  { key: 'background-color', labelKey: 'inspector.background', placeholder: '#F7F5F0' },
+  { key: 'color', labelKey: 'inspector.color', placeholder: DEFAULT_DESIGN_COLORS.text },
+  {
+    key: 'background-color',
+    labelKey: 'inspector.background',
+    placeholder: DEFAULT_DESIGN_COLORS.background,
+  },
   { key: 'font-size', labelKey: 'inspector.fontSize', placeholder: '1.125rem' },
   { key: 'font-weight', labelKey: 'inspector.fontWeight', placeholder: '600' },
   { key: 'line-height', labelKey: 'inspector.lineHeight', placeholder: '1.5' },
@@ -22,7 +27,11 @@ const STYLE_FIELDS = [
   { key: 'width', labelKey: 'inspector.width', placeholder: '100%' },
   { key: 'max-width', labelKey: 'inspector.maxWidth', placeholder: '72rem' },
   { key: 'gap', labelKey: 'inspector.gap', placeholder: '16px' },
-  { key: 'border', labelKey: 'inspector.border', placeholder: '1px solid #E5E1D8' },
+  {
+    key: 'border',
+    labelKey: 'inspector.border',
+    placeholder: `1px solid ${DEFAULT_DESIGN_COLORS.border}`,
+  },
   { key: 'box-shadow', labelKey: 'inspector.shadow', placeholder: '0 8px 30px rgba(0,0,0,.12)' },
   { key: 'opacity', labelKey: 'inspector.opacity', placeholder: '1' },
 ] as const;

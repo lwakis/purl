@@ -14,6 +14,8 @@ from app.constants import (
     MAX_GUEST_AUTHOR_LENGTH,
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
+    MAX_PATCH_SELECTOR_LENGTH,
+    MAX_SELECTOR_LENGTH,
     MAX_SLUG_LENGTH,
     MAX_TEXT_LENGTH,
 )
@@ -123,7 +125,7 @@ class CustomSectionCreate(BaseModel):
 
 
 class ContentEdit(BaseModel):
-    selector: str = Field(..., min_length=1, max_length=500)
+    selector: str = Field(..., min_length=1, max_length=MAX_SELECTOR_LENGTH)
     text: str = Field('', max_length=MAX_TEXT_LENGTH)
 
 
@@ -138,7 +140,7 @@ class ContentApplyRequest(BaseModel):
 
 class PatchRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
-    selector: str = Field(..., min_length=1, max_length=300)
+    selector: str = Field(..., min_length=1, max_length=MAX_PATCH_SELECTOR_LENGTH)
     changes: dict = Field(default_factory=dict)
 
 
@@ -480,7 +482,7 @@ class ReviewCommentCreate(BaseModel):
     version_id: int | None = None
     x: float = Field(50.0, ge=0, le=100)
     y: float = Field(50.0, ge=0, le=100)
-    selector: str | None = Field(None, max_length=500)
+    selector: str | None = Field(None, max_length=MAX_SELECTOR_LENGTH)
     text: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     author: str = Field('Designer', max_length=MAX_AUTHOR_LENGTH)
     severity: Literal['low', 'medium', 'high'] = 'medium'

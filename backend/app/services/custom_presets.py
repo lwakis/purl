@@ -10,19 +10,14 @@ private).
 from __future__ import annotations
 
 import json
-import re
 import secrets
 
 from sqlalchemy import delete, select
 
 from app.database import CustomPreset, async_session_factory
+from app.utils import slugify
 
 _cache: dict[str, dict] | None = None
-
-
-def _slugify(name: str) -> str:
-    slug = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:40]
-    return slug or 'preset'
 
 
 def _row_to_dict(row: CustomPreset) -> dict:
@@ -95,7 +90,7 @@ async def create_custom_preset(
     swatch: list[str],
     fragment: str,
 ) -> dict:
-    base = _slugify(name)
+    base = slugify(name, fallback='preset', max_length=40)
     slug = f'custom-{base}'
     existing = await load_custom_presets()
     if slug in existing:

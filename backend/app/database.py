@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 from app.config import settings
+from app.constants import MAX_AUTHOR_LENGTH, MAX_SELECTOR_LENGTH, MAX_SLUG_LENGTH
 
 # ── Engine & Session ─────────────────────────────────────────────────────────
 
@@ -196,7 +197,7 @@ class ProjectPage(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    slug = Column(String(80), nullable=False)
+    slug = Column(String(MAX_SLUG_LENGTH), nullable=False)
     title = Column(String(255), nullable=False, default='Page')
     html = Column(Text, nullable=True)
     order = Column(Integer, nullable=False, default=0)
@@ -230,7 +231,7 @@ class Template(Base):
     __tablename__ = 'templates'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    slug = Column(String(80), nullable=False, unique=True, index=True)
+    slug = Column(String(MAX_SLUG_LENGTH), nullable=False, unique=True, index=True)
     name = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
     category = Column(String(64), nullable=True)
@@ -269,7 +270,7 @@ class QaBaseline(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    page_slug = Column(String(80), nullable=False, default='')
+    page_slug = Column(String(MAX_SLUG_LENGTH), nullable=False, default='')
     viewport = Column(String(32), nullable=False)
     image = Column(Text, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
@@ -282,7 +283,7 @@ class Plugin(Base):
     __tablename__ = 'plugins'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    slug = Column(String(80), nullable=False, unique=True, index=True)
+    slug = Column(String(MAX_SLUG_LENGTH), nullable=False, unique=True, index=True)
     name = Column(String(160), nullable=False)
     version = Column(String(40), nullable=False, default='1.0.0')
     description = Column(Text, nullable=True)
@@ -302,13 +303,13 @@ class ReviewComment(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    page_slug = Column(String(80), nullable=False, default='')
+    page_slug = Column(String(MAX_SLUG_LENGTH), nullable=False, default='')
     version_id = Column(Integer, nullable=True)
     x = Column(Float, nullable=False, default=50.0)
     y = Column(Float, nullable=False, default=50.0)
-    selector = Column(String(500), nullable=True)
+    selector = Column(String(MAX_SELECTOR_LENGTH), nullable=True)
     text = Column(Text, nullable=False)
-    author = Column(String(120), nullable=False, default='Designer')
+    author = Column(String(MAX_AUTHOR_LENGTH), nullable=False, default='Designer')
     status = Column(String(16), nullable=False, default='open')
     severity = Column(String(16), nullable=False, default='medium')
     category = Column(String(32), nullable=False, default='general')

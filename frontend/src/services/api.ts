@@ -39,11 +39,10 @@ import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './ins
 // (Vite dev proxy or a reverse proxy in production).
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  let response: Response;
+async function sendRequest(path: string, options?: RequestInit): Promise<Response> {
   const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    return await fetch(`${BASE_URL}${path}`, {
       ...options,
       headers: {
         ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
@@ -54,27 +53,32 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   } catch {
     throw new Error(t('errors.network'));
   }
+}
 
+async function ensureOk(response: Response): Promise<void> {
   if (response.status === 401) {
     notifyUnauthorized();
     throw new Error(t('errors.unauthorized'));
   }
+  if (response.ok) return;
 
-  if (!response.ok) {
-    const raw = await response.text().catch(() => '');
-    if (response.status === 429) {
-      throw new Error(t('errors.rateLimit'));
-    }
-    let detail = '';
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed.detail === 'string') detail = parsed.detail;
-    } catch {
-      // body is not JSON — ignore raw technical body
-    }
-    throw new Error(detail || t('errors.serverError', { status: response.status }));
+  const raw = await response.text().catch(() => '');
+  if (response.status === 429) {
+    throw new Error(t('errors.rateLimit'));
   }
+  let detail = '';
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed.detail === 'string') detail = parsed.detail;
+  } catch {
+    // body is not JSON — ignore raw technical body
+  }
+  throw new Error(detail || t('errors.serverError', { status: response.status }));
+}
 
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await sendRequest(path, options);
+  await ensureOk(response);
   if (response.status === 204) return undefined as T;
   const raw = await response.text();
   if (!raw) return undefined as T;
@@ -208,38 +212,11 @@ export async function enhancePrompt(prompt: string, model?: string | null): Prom
 }
 
 export async function exportReactProject(code: string, model?: string | null): Promise<Blob> {
-  let response: Response;
-  try {
-    response = await fetch(`${BASE_URL}/api/export-react`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...instanceAuthHeaders() },
-      body: JSON.stringify({ code, model: model ?? null }),
-    });
-  } catch {
-    throw new Error(t('errors.network'));
-  }
-
-  if (response.status === 401) {
-    notifyUnauthorized();
-    throw new Error(t('errors.unauthorized'));
-  }
-
-  if (!response.ok) {
-    const raw = await response.text().catch(() => '');
-    if (response.status === 429) {
-      throw new Error(t('errors.rateLimit'));
-    }
-    let detail = '';
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed.detail === 'string') detail = parsed.detail;
-    } catch {
-      // body is not JSON — ignore raw technical body
-    }
-    throw new Error(detail || t('errors.serverError', { status: response.status }));
-  }
-
-  return response.blob();
+  const { blob } = await requestBlob('/api/export-react', {
+    method: 'POST',
+    body: JSON.stringify({ code, model: model ?? null }),
+  });
+  return blob;
 }
 
 export async function getUsage(sessionId: string): Promise<TokenUsage | null> {
@@ -386,35 +363,8 @@ async function requestBlob(
   path: string,
   options?: RequestInit,
 ): Promise<{ blob: Blob; response: Response }> {
-  let response: Response;
-  try {
-    response = await fetch(`${BASE_URL}${path}`, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...instanceAuthHeaders(),
-        ...(options?.headers as Record<string, string> | undefined),
-      },
-    });
-  } catch {
-    throw new Error(t('errors.network'));
-  }
-  if (response.status === 401) {
-    notifyUnauthorized();
-    throw new Error(t('errors.unauthorized'));
-  }
-  if (!response.ok) {
-    const raw = await response.text().catch(() => '');
-    if (response.status === 429) throw new Error(t('errors.rateLimit'));
-    let detail = '';
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed.detail === 'string') detail = parsed.detail;
-    } catch {
-      // ignore
-    }
-    throw new Error(detail || t('errors.serverError', { status: response.status }));
-  }
+  const response = await sendRequest(path, options);
+  await ensureOk(response);
   return { blob: await response.blob(), response };
 }
 

@@ -18,7 +18,7 @@ from app.services.prompt_service import (
     build_system_prompt,
 )
 from app.services.token_usage import TokenUsage, UsageAccumulator, usage_store
-from app.utils import hash_prompt, validate_html
+from app.utils import hash_prompt, parse_sse_event, slugify, unique_slug, validate_html
 
 
 def test_validate_html_valid_document_has_no_errors():
@@ -36,6 +36,29 @@ def test_hash_prompt_is_deterministic():
     first = hash_prompt('prompt')
     second = hash_prompt('prompt')
     assert first == second
+
+
+def test_slugify_normalizes_and_trims():
+    assert slugify('  Hello, World!  ') == 'hello-world'
+    assert slugify('a--b') == 'a-b'
+    assert slugify('!!!', fallback='page-1') == 'page-1'
+    assert slugify('long-name', max_length=4) == 'long'
+
+
+def test_unique_slug_appends_incrementing_suffix():
+    used = {'home', 'home-2'}
+    assert unique_slug('home', used) == 'home-3'
+    assert unique_slug('about', used) == 'about'
+
+
+def test_parse_sse_event_handles_valid_and_malformed_lines():
+    assert parse_sse_event('data: {"type": "code", "content": "x"}') == {
+        'type': 'code',
+        'content': 'x',
+    }
+    assert parse_sse_event('event: ping') is None
+    assert parse_sse_event('data: not-json') is None
+    assert parse_sse_event('data: [1, 2]') is None
 
 
 def test_build_system_prompt_has_no_style_section():

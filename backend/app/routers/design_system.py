@@ -17,7 +17,7 @@ from app.models import (
     DesignSystemImportRequest,
     DesignSystemUpdate,
 )
-from app.routers.projects import _dumps, _get_project_or_404, _loads, _page_to_dict
+from app.routers.projects import _dumps, _get_project_or_404, _page_to_dict
 from app.services.design_system_service import (
     UrlExtractionError,
     apply_design_system_to_html,
@@ -33,6 +33,7 @@ from app.services.design_system_service import (
     tailwind_config,
 )
 from app.services.section_service import split_sections
+from app.utils import parse_json_dict
 
 router = APIRouter(prefix='/api/projects', tags=['design-system'])
 
@@ -44,7 +45,7 @@ async def get_design_system(
 ):
     """Return the project's design system (or null)."""
     project = await _get_project_or_404(db, project_id)
-    return {'design_system': _loads(project.design_system)}
+    return {'design_system': parse_json_dict(project.design_system)}
 
 
 @router.put('/{project_id}/design-system')
@@ -70,7 +71,7 @@ async def apply_project_design_system(
 ):
     """Apply tokens and brand kit to every page and the project's current code."""
     project = await _get_project_or_404(db, project_id)
-    previous = _loads(project.design_system)
+    previous = parse_json_dict(project.design_system)
     normalized = normalize_design_system(req.design_system, preset_id=project.preset)
     project.design_system = _dumps(normalized)
     pages = (
@@ -109,7 +110,7 @@ async def import_project_design_system(
     """Import Figma Variables / Tokens Studio JSON into the project design system."""
     project = await _get_project_or_404(db, project_id)
     try:
-        imported = import_figma_variables(req.payload, base=_loads(project.design_system))
+        imported = import_figma_variables(req.payload, base=parse_json_dict(project.design_system))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     project.design_system = _dumps(imported)
@@ -127,7 +128,7 @@ async def import_project_design_system_css(
     """Import shadcn/ui CSS variables or a Tailwind config into the design system."""
     project = await _get_project_or_404(db, project_id)
     try:
-        imported = import_design_system_css(req.css, base=_loads(project.design_system))
+        imported = import_design_system_css(req.css, base=parse_json_dict(project.design_system))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     project.design_system = _dumps(imported)
@@ -324,7 +325,7 @@ async def export_design_system(
 ):
     """Export the design system as DESIGN.md, tokens, Tailwind, Figma, shadcn or a handoff zip."""
     project = await _get_project_or_404(db, project_id)
-    design_system = _loads(project.design_system)
+    design_system = parse_json_dict(project.design_system)
     if not design_system:
         raise HTTPException(status_code=404, detail='Project has no design system')
     design_system = normalize_design_system(design_system, preset_id=project.preset)

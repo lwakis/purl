@@ -13,13 +13,10 @@ from html import escape
 
 from bs4 import BeautifulSoup, Tag
 
+from app.utils import slugify, unique_slug
+
 _SECTION_TAGS = ('header', 'nav', 'main', 'section', 'article', 'aside', 'footer')
 _STYLE_RE = re.compile(r'([a-zA-Z-]+)\s*:\s*([^;]+)')
-
-
-def _slugify(value: str, fallback: str) -> str:
-    slug = re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')
-    return slug[:48] or fallback
 
 
 def _section_title(element: Tag) -> str:
@@ -59,12 +56,12 @@ def split_sections(html: str) -> list[dict]:
     used: set[str] = set()
     for index, element in enumerate(_candidate_sections(soup)):
         raw_id = element.get('data-purl-section') or element.get('id')
-        base = _slugify(str(raw_id), f'section-{index + 1}') if raw_id else f'section-{index + 1}'
-        section_id = base
-        suffix = 2
-        while section_id in used:
-            section_id = f'{base}-{suffix}'
-            suffix += 1
+        base = (
+            slugify(str(raw_id), fallback=f'section-{index + 1}', max_length=48)
+            if raw_id
+            else f'section-{index + 1}'
+        )
+        section_id = unique_slug(base, used)
         used.add(section_id)
         sections.append(
             {
@@ -140,12 +137,8 @@ def ensure_section_markers(html: str) -> str:
         if existing:
             used.add(str(existing))
             continue
-        base = _slugify(str(element.get('id') or ''), f'section-{index + 1}')
-        section_id = base
-        suffix = 2
-        while section_id in used:
-            section_id = f'{base}-{suffix}'
-            suffix += 1
+        base = slugify(str(element.get('id') or ''), fallback=f'section-{index + 1}', max_length=48)
+        section_id = unique_slug(base, used)
         used.add(section_id)
         element['data-purl-section'] = section_id
         changed = True
@@ -164,7 +157,9 @@ def replace_section(html: str, section_id: str, new_html: str) -> str:
     for index, element in enumerate(_candidate_sections(soup)):
         raw_id = element.get('data-purl-section') or element.get('id')
         candidate = (
-            _slugify(str(raw_id), f'section-{index + 1}') if raw_id else f'section-{index + 1}'
+            slugify(str(raw_id), fallback=f'section-{index + 1}', max_length=48)
+            if raw_id
+            else f'section-{index + 1}'
         )
         if candidate == section_id or str(raw_id) == section_id:
             target = element
@@ -193,12 +188,12 @@ def _section_elements(soup: BeautifulSoup) -> list[tuple[str, Tag]]:
     used: set[str] = set()
     for index, element in enumerate(_candidate_sections(soup)):
         raw_id = element.get('data-purl-section') or element.get('id')
-        base = _slugify(str(raw_id), f'section-{index + 1}') if raw_id else f'section-{index + 1}'
-        section_id = base
-        suffix = 2
-        while section_id in used:
-            section_id = f'{base}-{suffix}'
-            suffix += 1
+        base = (
+            slugify(str(raw_id), fallback=f'section-{index + 1}', max_length=48)
+            if raw_id
+            else f'section-{index + 1}'
+        )
+        section_id = unique_slug(base, used)
         used.add(section_id)
         result.append((section_id, element))
     return result

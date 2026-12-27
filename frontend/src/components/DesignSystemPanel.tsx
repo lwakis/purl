@@ -14,6 +14,8 @@ import {
 import { createDefaultDesignSystem, designTokensCss } from '../utils/designTokens';
 import { contrastRatio, derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
+import { MAX_UPLOAD_BYTES } from '../constants';
+import { DEFAULT_DESIGN_COLORS } from '../utils/designTokens';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { DesignSystem } from '../types';
 
@@ -187,7 +189,7 @@ export default function DesignSystemPanel() {
 
   const handleLogoFile = (file: File | undefined) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > MAX_UPLOAD_BYTES) {
       toast.error(t('ds.logoTooLarge'));
       return;
     }
@@ -414,7 +416,7 @@ export default function DesignSystemPanel() {
                 >
                   <input
                     type="color"
-                    value={draft.tokens.colors[key] || '#000000'}
+                    value={draft.tokens.colors[key] || DEFAULT_DESIGN_COLORS.text}
                     onChange={(event) => setColor(key, event.target.value)}
                     aria-label={key}
                     className="w-6 h-6 rounded border-0 bg-transparent p-0"

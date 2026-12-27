@@ -1,13 +1,77 @@
 """Utility functions for the Purl backend."""
 
 import hashlib
+import json
+import re
 import uuid
 from html.parser import HTMLParser
+
+from app.constants import MAX_SLUG_LENGTH
+
+_SLUG_RE = re.compile(r'[^a-z0-9]+')
 
 
 def generate_session_id() -> str:
     """Generate a short unique session identifier."""
     return uuid.uuid4().hex[:16]
+
+
+def slugify(value: str, *, fallback: str = '', max_length: int = MAX_SLUG_LENGTH) -> str:
+    """Turn arbitrary text into a lowercase ASCII slug.
+
+    Used for page slugs, section ids, template and preset ids. *fallback* is
+    returned when the input has no usable characters; *max_length* caps the
+    result before the final trim so a trailing hyphen is never kept.
+    """
+    slug = _SLUG_RE.sub('-', value.lower()).strip('-')
+    return slug[:max_length].strip('-') or fallback
+
+
+def unique_slug(base: str, used: set[str]) -> str:
+    """Return *base* or the first free ``base-2``, ``base-3``… variant."""
+    slug = base
+    suffix = 2
+    while slug in used:
+        slug = f'{base}-{suffix}'
+        suffix += 1
+    return slug
+
+
+def parse_json(value: str | None):
+    """Decode a JSON column value, returning ``None`` on empty or corrupt data."""
+    if not value:
+        return None
+    try:
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return None
+
+
+def parse_json_dict(value: str | None) -> dict | None:
+    """Decode a JSON object column, returning ``None`` for other shapes."""
+    parsed = parse_json(value)
+    return parsed if isinstance(parsed, dict) else None
+
+
+def parse_json_list(value: str | None) -> list:
+    """Decode a JSON array column, returning an empty list for other shapes."""
+    parsed = parse_json(value)
+    return parsed if isinstance(parsed, list) else []
+
+
+def parse_sse_event(line: str) -> dict | None:
+    """Parse one SSE ``data: {...}`` line into a dict.
+
+    Returns ``None`` for non-data lines, malformed JSON, or non-object payloads
+    so streaming callers can share one guard instead of repeating try/except.
+    """
+    if not line.startswith('data: '):
+        return None
+    try:
+        payload = json.loads(line[6:])
+    except (json.JSONDecodeError, IndexError):
+        return None
+    return payload if isinstance(payload, dict) else None
 
 
 def hash_prompt(

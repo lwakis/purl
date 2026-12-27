@@ -23,15 +23,16 @@ from bs4 import BeautifulSoup, Comment
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants import MAX_TEXT_LENGTH
+from app.constants import MAX_SLUG_LENGTH, MAX_TEXT_LENGTH
 from app.database import Plugin, async_session_factory
 from app.services.custom_presets import (
     create_custom_preset,
     delete_custom_preset,
 )
 from app.services.templates_service import create_custom_template, delete_custom_template
+from app.utils import parse_json_dict, parse_json_list, slugify
 
-_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,79}$')
+_SLUG_RE = re.compile(rf'^[a-z0-9][a-z0-9-]{{0,{MAX_SLUG_LENGTH - 1}}}$')
 _RTL_CHAR_RE = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]')
 _PRICE_RE = re.compile(
     r'(?P<cur>[$€£¥₽]|USD|EUR|GBP|JPY|RUB)\s?(?P<amount>\d[\d.,]*)'
@@ -631,33 +632,8 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
 _BUILTIN_BY_ID = {item['id']: item for item in BUILTIN_PLUGINS}
 
 
-def _loads_dict(value: str | None) -> dict:
-    if not value:
-        return {}
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
-
-
-def _loads_list(value: str | None) -> list[str]:
-    if not value:
-        return []
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return []
-    return [str(item) for item in parsed] if isinstance(parsed, list) else []
-
-
-def _slugify(value: str) -> str:
-    slug = re.sub(r'[^a-z0-9]+', '-', value.lower()).strip('-')[:64]
-    return slug or 'plugin'
-
-
 def _row_to_dict(row: Plugin) -> dict:
-    manifest = _loads_dict(row.manifest)
+    manifest = parse_json_dict(row.manifest) or {}
     return {
         'id': row.id,
         'slug': row.slug,
@@ -665,8 +641,8 @@ def _row_to_dict(row: Plugin) -> dict:
         'version': row.version,
         'description': row.description or '',
         'manifest': manifest,
-        'preset_slugs': _loads_list(row.preset_slugs),
-        'template_slugs': _loads_list(row.template_slugs),
+        'preset_slugs': [str(item) for item in parse_json_list(row.preset_slugs)],
+        'template_slugs': [str(item) for item in parse_json_list(row.template_slugs)],
         'enabled': bool(row.enabled),
         'builtin': bool(row.builtin),
         'category': str(manifest.get('category') or ('builtin' if row.builtin else 'custom')),
@@ -684,7 +660,11 @@ def _validate_manifest(raw: dict) -> dict:
     name = str(raw.get('name') or '').strip()
     if not name:
         raise PluginError('Plugin manifest needs a name', 422)
-    slug = str(raw.get('id') or raw.get('slug') or _slugify(name)).strip().lower()
+    slug = (
+        str(raw.get('id') or raw.get('slug') or slugify(name, fallback='plugin', max_length=64))
+        .strip()
+        .lower()
+    )
     if not _SLUG_RE.fullmatch(slug):
         raise PluginError('Plugin id must contain lowercase letters, digits and hyphens', 422)
     if slug in _BUILTIN_BY_ID:
@@ -768,9 +748,9 @@ async def _create_assets(manifest: dict) -> tuple[list[str], list[str]]:
 
 
 async def _delete_assets(row: Plugin) -> None:
-    for slug in _loads_list(row.preset_slugs):
+    for slug in parse_json_list(row.preset_slugs):
         await delete_custom_preset(slug)
-    for slug in _loads_list(row.template_slugs):
+    for slug in parse_json_list(row.template_slugs):
         await delete_custom_template(slug)
     row.preset_slugs = '[]'
     row.template_slugs = '[]'
@@ -889,8 +869,8 @@ async def set_plugin_enabled(db: AsyncSession, slug: str, enabled: bool) -> dict
     if row is None:
         raise PluginError('Plugin not found', 404)
     if enabled and not row.enabled:
-        manifest = _loads_dict(row.manifest)
-        if not _loads_list(row.preset_slugs) and not _loads_list(row.template_slugs):
+        manifest = parse_json_dict(row.manifest) or {}
+        if not parse_json_list(row.preset_slugs) and not parse_json_list(row.template_slugs):
             preset_slugs, template_slugs = await _create_assets(manifest)
             row.preset_slugs = json.dumps(preset_slugs)
             row.template_slugs = json.dumps(template_slugs)
@@ -921,7 +901,7 @@ async def get_enabled_plugins() -> list[dict]:
                     'slug': row.slug,
                     'name': row.name,
                     'builtin': bool(row.builtin),
-                    'manifest': _loads_dict(row.manifest),
+                    'manifest': parse_json_dict(row.manifest) or {},
                 }
                 for row in rows
             ]

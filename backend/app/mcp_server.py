@@ -51,6 +51,7 @@ from app.services.prompt_service import build_system_prompt
 from app.services.qa_service import run_qa
 from app.services.section_service import patch_element, semantic_diff
 from app.services.templates_service import list_templates, seed_templates
+from app.utils import parse_json_dict, parse_sse_event
 from app.version import __version__
 
 PROTOCOL_VERSION = '2024-11-05'
@@ -212,13 +213,8 @@ async def _collect(generator) -> dict:
     """Collect an SSE generator into a structured result."""
     result: dict = {'code': '', 'events': []}
     async for sse in generator:
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
-            continue
-        if not isinstance(payload, dict):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         event_type = payload.get('type')
         content = payload.get('content', '')
@@ -416,15 +412,6 @@ async def _call_tool(name: str, arguments: dict) -> dict:
     if name == 'get_project':
         project_id = int(arguments.get('project_id') or 0)
 
-        def _safe_json(value: str | None) -> dict | None:
-            if not value:
-                return None
-            try:
-                parsed = json.loads(value)
-            except (json.JSONDecodeError, TypeError):
-                return None
-            return parsed if isinstance(parsed, dict) else None
-
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
             if project is None:
@@ -435,9 +422,9 @@ async def _call_tool(name: str, arguments: dict) -> dict:
                 'prompt': project.prompt,
                 'current_code': project.current_code,
                 'preset': project.preset,
-                'design_system': _safe_json(project.design_system),
-                'qa_report': _safe_json(project.qa_report),
-                'site_plan': _safe_json(project.site_plan),
+                'design_system': parse_json_dict(project.design_system),
+                'qa_report': parse_json_dict(project.qa_report),
+                'site_plan': parse_json_dict(project.site_plan),
             }
     raise ValueError(f'Unknown tool: {name}')
 

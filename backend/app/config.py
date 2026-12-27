@@ -2,7 +2,7 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.constants import MAX_TEXT_LENGTH
+from app.constants import MAX_TEXT_LENGTH, MAX_UPLOAD_BYTES
 
 
 class Settings(BaseSettings):
@@ -85,7 +85,7 @@ class Settings(BaseSettings):
 
     # ── Limits ────────────────────────────────────────────────────────────
     max_prompt_length: int = MAX_TEXT_LENGTH
-    max_upload_bytes: int = 2 * 1024 * 1024
+    max_upload_bytes: int = MAX_UPLOAD_BYTES
     # Optional directory with built frontend assets served at `/`.
     static_dir: str = ''
 

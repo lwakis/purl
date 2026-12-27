@@ -20,12 +20,12 @@ import argparse
 import asyncio
 import json
 import os
-import re
 import sys
 from pathlib import Path
 
 import httpx
 
+from app.utils import parse_sse_event, slugify
 from app.version import __version__
 
 DEFAULT_URL = os.environ.get('PURL_URL', 'http://localhost:8000')
@@ -65,13 +65,8 @@ def _stream_post(
             body = response.read().decode('utf-8', 'replace')[:400]
             raise SystemExit(f'Request failed ({response.status_code}): {body}')
         for line in response.iter_lines():
-            if not line.startswith('data: '):
-                continue
-            try:
-                event = json.loads(line[6:])
-            except json.JSONDecodeError:
-                continue
-            if not isinstance(event, dict):
+            event = parse_sse_event(line)
+            if event is None:
                 continue
             event_type = event.get('type')
             content = event.get('content', '')
@@ -123,10 +118,7 @@ def _cmd_generate(args: argparse.Namespace) -> int:
         for index, page in enumerate(pages):
             if not isinstance(page, dict):
                 continue
-            slug = (
-                re.sub(r'[^a-z0-9-]+', '-', str(page.get('slug') or '').lower()).strip('-')[:80]
-                or f'page-{index + 1}'
-            )
+            slug = slugify(str(page.get('slug') or ''), fallback=f'page-{index + 1}')
             (out_dir / f'{slug}.html').write_text(str(page.get('html') or ''), encoding='utf-8')
         if args.json:
             print(

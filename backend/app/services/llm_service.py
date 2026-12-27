@@ -19,6 +19,7 @@ import httpx
 
 from app.config import LLM_PRESETS, api_key_for_provider, settings
 from app.services.token_usage import UsageAccumulator
+from app.utils import parse_sse_event
 
 logger = logging.getLogger(__name__)
 
@@ -318,13 +319,8 @@ async def _stream_cleaned_code(
         return out
 
     async for sse in events:
-        payload: dict | None = None
-        if sse.startswith('data: '):
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
-                payload = None
-        event_type = payload.get('type') if isinstance(payload, dict) else None
+        payload = parse_sse_event(sse)
+        event_type = payload.get('type') if payload else None
 
         if event_type == 'code':
             cleaned = document.feed(stripper.feed(payload.get('content', '')))
@@ -432,31 +428,27 @@ async def _stream_llm_with_fallback(
     emitted_code = False
 
     async for sse in _stream_llm(provider, system_prompt, user_message, images, usage=usage):
-        if sse.startswith('data: '):
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
-                payload = None
-            if isinstance(payload, dict):
-                event_type = payload.get('type')
-                if event_type == 'code':
-                    if payload.get('content'):
-                        emitted_code = True
-                elif event_type == 'error' and not emitted_code:
-                    status = _error_status(str(payload.get('content', '')))
-                    if status in _RETRYABLE_STATUSES:
-                        logger.warning(
-                            'Provider %s failed before streaming (status %r); '
-                            'retrying with fallback %s',
-                            provider.name,
-                            status,
-                            fallback.name,
-                        )
-                        async for fallback_sse in _stream_llm(
-                            fallback, system_prompt, user_message, images, usage=usage
-                        ):
-                            yield fallback_sse
-                        return
+        payload = parse_sse_event(sse)
+        if payload is not None:
+            event_type = payload.get('type')
+            if event_type == 'code':
+                if payload.get('content'):
+                    emitted_code = True
+            elif event_type == 'error' and not emitted_code:
+                status = _error_status(str(payload.get('content', '')))
+                if status in _RETRYABLE_STATUSES:
+                    logger.warning(
+                        'Provider %s failed before streaming (status %r); '
+                        'retrying with fallback %s',
+                        provider.name,
+                        status,
+                        fallback.name,
+                    )
+                    async for fallback_sse in _stream_llm(
+                        fallback, system_prompt, user_message, images, usage=usage
+                    ):
+                        yield fallback_sse
+                    return
         yield sse
 
 
@@ -494,15 +486,8 @@ async def _stream_llm_complete(
     async def relay(stream: AsyncGenerator[str]) -> AsyncGenerator[str]:
         nonlocal collected, truncated
         async for sse in stream:
-            if not sse.startswith('data: '):
-                yield sse
-                continue
-            try:
-                payload = json.loads(sse[6:])
-            except (json.JSONDecodeError, IndexError):
-                yield sse
-                continue
-            if not isinstance(payload, dict):
+            payload = parse_sse_event(sse)
+            if payload is None:
                 yield sse
                 continue
             event_type = payload.get('type')
@@ -549,13 +534,8 @@ async def stream_plan(
     """Stream a markdown design plan as ``plan`` SSE events."""
     user_message = f'Write the design plan for this brief:\n\n{prompt}'
     async for sse in _stream_llm_complete(provider, _PLAN_SYSTEM_PROMPT, user_message, usage=usage):
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
-            continue
-        if not isinstance(payload, dict):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         event_type = payload.get('type')
         if event_type == 'code':
@@ -714,16 +694,12 @@ async def generate(
         if provider.ready:
             chunks: list[str] = []
             async for sse in stream_plan(provider, prompt, usage=usage):
-                if sse.startswith('data: '):
-                    try:
-                        payload = json.loads(sse[6:])
-                    except (json.JSONDecodeError, IndexError):
-                        payload = {}
-                    if payload.get('type') == 'plan':
-                        chunks.append(payload.get('content', ''))
-                    elif payload.get('type') == 'error':
-                        yield sse
-                        return
+                payload = parse_sse_event(sse) or {}
+                if payload.get('type') == 'plan':
+                    chunks.append(payload.get('content', ''))
+                elif payload.get('type') == 'error':
+                    yield sse
+                    return
                 yield sse
             plan_text = ''.join(chunks)
         else:
@@ -856,16 +832,12 @@ async def iterate_stream(
         if provider.ready:
             chunks: list[str] = []
             async for sse in stream_plan(provider, user_message, usage=usage):
-                if sse.startswith('data: '):
-                    try:
-                        payload = json.loads(sse[6:])
-                    except (json.JSONDecodeError, IndexError):
-                        payload = {}
-                    if payload.get('type') == 'plan':
-                        chunks.append(payload.get('content', ''))
-                    elif payload.get('type') == 'error':
-                        yield sse
-                        return
+                payload = parse_sse_event(sse) or {}
+                if payload.get('type') == 'plan':
+                    chunks.append(payload.get('content', ''))
+                elif payload.get('type') == 'error':
+                    yield sse
+                    return
                 yield sse
             plan_text = ''.join(chunks)
         else:

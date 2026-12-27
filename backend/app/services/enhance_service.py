@@ -10,8 +10,6 @@ concrete guidance is appended in the prompt's own language.
 
 from __future__ import annotations
 
-import json
-
 from app.config import settings
 from app.services.llm_service import (
     _stream_llm_complete,
@@ -20,6 +18,7 @@ from app.services.llm_service import (
 )
 from app.services.mock_provider import detect_lang
 from app.services.token_usage import UsageAccumulator, usage_store
+from app.utils import parse_sse_event
 
 
 class LLMProviderError(Exception):
@@ -95,11 +94,8 @@ async def enhance_prompt(
     chunks: list[str] = []
 
     async for sse in _stream_llm_complete(provider, _SYSTEM_PROMPT, prompt, usage=usage):
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         event_type = payload.get('type')
         if event_type == 'code':

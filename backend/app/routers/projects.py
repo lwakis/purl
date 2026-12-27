@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import io
 import json
-import re
 import zipfile
 from typing import Annotated
 
@@ -38,7 +37,13 @@ from app.models import (
     ProjectVersionResponse,
 )
 from app.services.page_links import rewrite_page_links
-from app.utils import generate_session_id
+from app.utils import (
+    generate_session_id,
+    parse_json_dict,
+    parse_json_list,
+    slugify,
+    unique_slug,
+)
 
 router = APIRouter(prefix='/api/projects', tags=['projects'])
 
@@ -52,26 +57,6 @@ async def _get_project_or_404(db: AsyncSession, project_id: int) -> Project:
     if project is None:
         raise HTTPException(status_code=404, detail='Project not found')
     return project
-
-
-def _loads(value: str | None) -> dict | None:
-    if not value:
-        return None
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
-
-
-def _loads_list(value: str | None) -> list:
-    if not value:
-        return []
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return []
-    return parsed if isinstance(parsed, list) else []
 
 
 def _dumps(value: dict | list | None) -> str | None:
@@ -88,13 +73,13 @@ def _project_to_response(p: Project) -> ProjectResponse:
         current_code=p.current_code,
         session_id=p.session_id,
         preset=p.preset,
-        design_system=_loads(p.design_system),
-        qa_report=_loads(p.qa_report),
-        site_plan=_loads(p.site_plan),
-        locked_sections=[str(item) for item in _loads_list(p.locked_sections)],
-        tags=[str(item) for item in _loads_list(p.tags)],
+        design_system=parse_json_dict(p.design_system),
+        qa_report=parse_json_dict(p.qa_report),
+        site_plan=parse_json_dict(p.site_plan),
+        locked_sections=[str(item) for item in parse_json_list(p.locked_sections)],
+        tags=[str(item) for item in parse_json_list(p.tags)],
         favorite=bool(p.favorite),
-        brief=_loads(p.brief),
+        brief=parse_json_dict(p.brief),
         created_at=p.created_at,
         updated_at=p.updated_at,
     )
@@ -261,15 +246,8 @@ async def import_project(
     for index, page in enumerate(pages):
         if not isinstance(page, dict):
             continue
-        base_slug = (
-            re.sub(r'[^a-z0-9-]+', '-', str(page.get('slug') or '').lower()).strip('-')[:80]
-            or f'page-{index + 1}'
-        )
-        slug = base_slug
-        suffix = 2
-        while slug in used_slugs:
-            slug = f'{base_slug}-{suffix}'
-            suffix += 1
+        base_slug = slugify(str(page.get('slug') or ''), fallback=f'page-{index + 1}')
+        slug = unique_slug(base_slug, used_slugs)
         used_slugs.add(slug)
         try:
             order = int(page.get('order') or 0)
@@ -807,11 +785,11 @@ async def export_project(
         'current_code': project.current_code,
         'session_id': project.session_id,
         'preset': project.preset,
-        'design_system': _loads(project.design_system),
-        'qa_report': _loads(project.qa_report),
-        'site_plan': _loads(project.site_plan),
-        'locked_sections': [str(item) for item in _loads_list(project.locked_sections)],
-        'brief': _loads(project.brief),
+        'design_system': parse_json_dict(project.design_system),
+        'qa_report': parse_json_dict(project.qa_report),
+        'site_plan': parse_json_dict(project.site_plan),
+        'locked_sections': [str(item) for item in parse_json_list(project.locked_sections)],
+        'brief': parse_json_dict(project.brief),
         'versions': [
             {
                 'version_num': version.version_num,
@@ -851,15 +829,8 @@ async def export_project(
             archive.writestr(info, project.current_code)
         used_names: set[str] = set()
         for index, page in enumerate(pages):
-            safe_slug = (
-                re.sub(r'[^a-z0-9-]+', '-', str(page.slug or '').lower()).strip('-')[:80]
-                or f'page-{index + 1}'
-            )
-            name = safe_slug
-            suffix = 2
-            while name in used_names:
-                name = f'{safe_slug}-{suffix}'
-                suffix += 1
+            safe_slug = slugify(str(page.slug or ''), fallback=f'page-{index + 1}')
+            name = unique_slug(safe_slug, used_names)
             used_names.add(name)
             info = zipfile.ZipInfo(f'pages/{name}.html', date_time=(2026, 1, 1, 0, 0, 0))
             archive.writestr(info, page.html or '')

@@ -1,3 +1,5 @@
+import { DEFAULT_DESIGN_COLORS } from './designTokens';
+
 export function parseHex(value: string): [number, number, number] | null {
   const hex = value.trim().replace('#', '');
   if (!/^[0-9a-f]{3}$|^[0-9a-f]{6}$/i.test(hex)) return null;
@@ -133,13 +135,13 @@ export function derivePaletteTokens(
   let background = lightest;
   let text = darkest;
   if ((contrastRatio(text, background) ?? 0) < 4.5) {
-    background = '#F7F5F0';
-    text = '#171614';
+    background = DEFAULT_DESIGN_COLORS.background;
+    text = DEFAULT_DESIGN_COLORS.text;
   }
   return {
     ...currentColors,
     background,
-    surface: mixHex(background, '#FFFFFF', 0.6),
+    surface: mixHex(background, DEFAULT_DESIGN_COLORS.surface, 0.6),
     text,
     muted: mixHex(text, background, 0.55),
     primary,

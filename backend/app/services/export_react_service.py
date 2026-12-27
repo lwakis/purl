@@ -27,6 +27,7 @@ from app.services.llm_service import (
     resolve_provider,
 )
 from app.services.token_usage import UsageAccumulator, usage_store
+from app.utils import parse_sse_event
 
 DEFAULT_TITLE = 'Purl React export'
 
@@ -230,11 +231,8 @@ async def convert_to_react(code: str, model: str | None = None) -> str:
     chunks: list[str] = []
 
     async for sse in _stream_llm_complete(provider, _SYSTEM_PROMPT, user_message, usage=usage):
-        if not sse.startswith('data: '):
-            continue
-        try:
-            payload = json.loads(sse[6:])
-        except (json.JSONDecodeError, IndexError):
+        payload = parse_sse_event(sse)
+        if payload is None:
             continue
         event_type = payload.get('type')
         if event_type == 'code':

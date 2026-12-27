@@ -8,7 +8,6 @@ complete HTML page; using one creates a normal project the user can iterate on.
 from __future__ import annotations
 
 import json
-import re
 import secrets
 
 from sqlalchemy import delete, func, select
@@ -17,6 +16,7 @@ from app.constants import MAX_TEXT_LENGTH
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
+from app.utils import slugify
 
 _PRESET_NAMES = {
     'swiss': 'Swiss',
@@ -199,7 +199,7 @@ async def create_custom_template(
     source_project_id: int | None = None,
 ) -> dict:
     """Save a project page as a reusable custom template."""
-    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')[:48] or 'template'
+    base = slugify(name, fallback='template', max_length=48)
     slug = f'custom-{base}'
     async with async_session_factory() as session:
         existing = (

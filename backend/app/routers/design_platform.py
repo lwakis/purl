@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -28,21 +27,11 @@ from app.models import (
 from app.services.pipeline_service import generate_structured
 from app.services.plugin_service import get_enabled_plugins
 from app.services.rate_limiter import rate_limiter
-from app.utils import client_ip_from_request
+from app.utils import client_ip_from_request, parse_json_dict, parse_sse_event
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix='/api', tags=['design-platform'])
-
-
-def _safe_json(value: str | None) -> dict | None:
-    if not value:
-        return None
-    try:
-        parsed = json.loads(value)
-    except (json.JSONDecodeError, TypeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
 
 
 async def _project_design_system(project_id: int | None) -> dict | None:
@@ -52,7 +41,7 @@ async def _project_design_system(project_id: int | None) -> dict | None:
         async with async_session_factory() as session:
             project = await session.get(Project, project_id)
             if project is not None and project.design_system:
-                return _safe_json(project.design_system)
+                return parse_json_dict(project.design_system)
     except Exception as exc:  # noqa: BLE001 — best-effort context
         logger.warning('Could not load project design system: %s', exc)
     return None
@@ -141,23 +130,18 @@ async def api_variants(req: VariantRequest, request: Request):
             variant=index,
             brief=req.brief,
         ):
-            if not event.startswith('data: '):
-                continue
-            try:
-                payload = json.loads(event[6:])
-            except (json.JSONDecodeError, IndexError):
-                continue
-            if not isinstance(payload, dict):
+            payload = parse_sse_event(event)
+            if payload is None:
                 continue
             event_type = payload.get('type')
             if event_type == 'complete':
                 html = str(payload.get('content') or '')
             elif event_type == 'qa':
-                qa = _safe_json(payload.get('content'))
+                qa = parse_json_dict(payload.get('content'))
             elif event_type == 'design_system':
-                ds = _safe_json(payload.get('content'))
+                ds = parse_json_dict(payload.get('content'))
             elif event_type == 'spec':
-                spec = _safe_json(payload.get('content'))
+                spec = parse_json_dict(payload.get('content'))
         if not html:
             continue
         variants.append(
