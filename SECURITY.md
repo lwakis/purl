@@ -50,7 +50,6 @@ By default an instance is open: anyone who can reach it can use it. Set `INSTANC
 | URL import / token extraction | Only `http(s)` URLs are accepted. Every DNS answer and redirect hop is validated to be a public global address, the connected peer address is re-checked to mitigate DNS rebinding, redirects are capped, and response bodies are size-limited. |
 | Uploads and archives | Project archive imports are size-limited; page slugs are validated and sanitized, duplicate slugs are rejected, and export/import paths are confined to the archive root (no zip slip). |
 | Share links | `/share/{token}` pages are intentionally public and bypass `INSTANCE_TOKEN`; tokens are random and links can be revoked or given an expiry. Do not share pages containing secrets. |
-| Deployments | Netlify and GitHub tokens are read from environment settings only, never stored in the database or returned by the API. |
 | MCP / CLI | The stdio MCP server and `purl` CLI run with the local user's privileges and share the configured database; protect local access and pass tokens through environment variables. |
 
 ## Reporting expectations

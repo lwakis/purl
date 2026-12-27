@@ -12,8 +12,6 @@ vi.mock('../services/api', () => ({
   listShares: vi.fn(),
   createShare: vi.fn(),
   deleteShare: vi.fn(),
-  listDeployments: vi.fn(),
-  deployProject: vi.fn(),
   patchElement: vi.fn(),
   saveProjectVersion: vi.fn(),
   updateDesignSystem: vi.fn(),
@@ -40,11 +38,9 @@ vi.mock('react-hot-toast', () => {
 
 import {
   createShare,
-  deployProject,
   getMessages,
   getPages,
   getTemplates,
-  listDeployments,
   listShares,
   patchElement,
   runQa,
@@ -55,7 +51,6 @@ import { loadProjectIntoStore } from '../services/projectLoader';
 import QaPanel from './QaPanel';
 import TemplatesGallery from './TemplatesGallery';
 import ShareDialog from './ShareDialog';
-import DeployDialog from './DeployDialog';
 import PagesBar from './PagesBar';
 import ElementInspector from './ElementInspector';
 import DesignSystemPanel from './DesignSystemPanel';
@@ -121,7 +116,6 @@ beforeEach(() => {
     qaReport: null,
     templatesOpen: false,
     shareOpen: false,
-    deployOpen: false,
     designSystemOpen: false,
     designSystem: null,
     pages: [],
@@ -192,25 +186,6 @@ describe('new feature panels', () => {
 
     await waitFor(() => expect(createShare).toHaveBeenCalledWith(7, expect.any(Object)));
     expect(await screen.findByText(/\/share\/tok/)).toBeInTheDocument();
-  });
-
-  it('DeployDialog deploys the project and shows the URL', async () => {
-    vi.mocked(listDeployments).mockResolvedValue([]);
-    vi.mocked(deployProject).mockResolvedValue({
-      id: 1,
-      provider: 'netlify',
-      url: 'https://demo.netlify.app',
-      status: 'deployed',
-      created_at: '2024-01-01T00:00:00Z',
-    });
-    useAppStore.setState({ deployOpen: true, currentProject: project });
-    const user = userEvent.setup();
-
-    render(<DeployDialog />);
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-
-    await waitFor(() => expect(deployProject).toHaveBeenCalledWith(7, expect.any(Object)));
-    expect(await screen.findByText('https://demo.netlify.app')).toBeInTheDocument();
   });
 
   it('PagesBar switches the active page and code', async () => {
@@ -326,37 +301,6 @@ describe('new feature panels', () => {
     await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(updateDesignSystem).toHaveBeenCalledWith(7, expect.any(Object)));
-  });
-
-  it('DeployDialog can publish every page', async () => {
-    vi.mocked(listDeployments).mockResolvedValue([]);
-    vi.mocked(deployProject).mockResolvedValue({
-      id: 1,
-      provider: 'netlify',
-      url: 'https://demo.netlify.app',
-      status: 'deployed',
-      created_at: '2024-01-01T00:00:00Z',
-    });
-    useAppStore.setState({
-      deployOpen: true,
-      currentProject: project,
-      pages: [
-        { id: 1, project_id: 7, slug: 'home', title: 'Home', html: '<html>home</html>', order: 0, is_home: true },
-        { id: 2, project_id: 7, slug: 'about', title: 'About', html: '<html>about</html>', order: 1, is_home: false },
-      ],
-    });
-    const user = userEvent.setup();
-
-    render(<DeployDialog />);
-    await user.click(screen.getByRole('checkbox', { name: 'Опубликовать все страницы' }));
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-
-    await waitFor(() =>
-      expect(deployProject).toHaveBeenCalledWith(
-        7,
-        expect.objectContaining({ all_pages: true, page_slug: null }),
-      ),
-    );
   });
 
   it('ShareDialog offers a whole-site link', async () => {

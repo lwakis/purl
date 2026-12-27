@@ -90,10 +90,10 @@ If a checklist item doesn't apply, say so in the PR description rather than leav
 
 The [ROADMAP](ROADMAP.md) is the source of truth for what's planned. Good starting points:
 
-- **Possible items**: native Figma plugin, plugin/theme system, custom domains for shares.
+- **Possible items**: native Figma plugin, plugin/theme system.
 - **Quality**: extend backend unit suites, frontend Vitest suites, Playwright end-to-end and accessibility specs, and the eval briefs.
 - **Docs and translations**: README/README.ru parity, CLI/MCP examples, and Design QA Action guides are always welcome.
-- **Integrations**: new export targets, deploy providers, and MCP tools that stay within the self-hosted, no-account model.
+- **Integrations**: new export targets and MCP tools that stay within the self-hosted, no-account model.
 
 If you want to pick something up, say so in the issue thread so nobody else starts the same work.
 

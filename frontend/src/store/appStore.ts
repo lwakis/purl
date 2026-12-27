@@ -58,10 +58,8 @@ interface AppState {
   pages: ProjectPage[];
   activePageSlug: string | null;
   lockedSections: string[];
-  siteStructureOpen: boolean;
   templatesOpen: boolean;
   shareOpen: boolean;
-  deployOpen: boolean;
   designSystemOpen: boolean;
   qaPanelOpen: boolean;
   pluginsOpen: boolean;
@@ -126,10 +124,8 @@ interface AppState {
   upsertPage: (page: ProjectPage) => void;
   setActivePageSlug: (slug: string | null) => void;
   setLockedSections: (sections: string[]) => void;
-  setSiteStructureOpen: (open: boolean) => void;
   setTemplatesOpen: (open: boolean) => void;
   setShareOpen: (open: boolean) => void;
-  setDeployOpen: (open: boolean) => void;
   setDesignSystemOpen: (open: boolean) => void;
   setQaPanelOpen: (open: boolean) => void;
   setPluginsOpen: (open: boolean) => void;
@@ -191,10 +187,8 @@ const initialState = {
   pages: [] as ProjectPage[],
   activePageSlug: null as string | null,
   lockedSections: [] as string[],
-  siteStructureOpen: false,
   templatesOpen: false,
   shareOpen: false,
-  deployOpen: false,
   designSystemOpen: false,
   qaPanelOpen: false,
   pluginsOpen: false,
@@ -373,10 +367,8 @@ export const useAppStore = create<AppState>()(
         }),
       setActivePageSlug: (activePageSlug) => set({ activePageSlug }),
       setLockedSections: (lockedSections) => set({ lockedSections }),
-      setSiteStructureOpen: (siteStructureOpen) => set({ siteStructureOpen }),
       setTemplatesOpen: (templatesOpen) => set({ templatesOpen }),
       setShareOpen: (shareOpen) => set({ shareOpen }),
-      setDeployOpen: (deployOpen) => set({ deployOpen }),
       setDesignSystemOpen: (designSystemOpen) => set({ designSystemOpen }),
       setQaPanelOpen: (qaPanelOpen) => set({ qaPanelOpen }),
       setPluginsOpen: (pluginsOpen) => set({ pluginsOpen }),

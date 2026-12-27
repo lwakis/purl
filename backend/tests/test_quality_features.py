@@ -1,18 +1,14 @@
-"""Tests for the quality pass: QA depth, export builds, semantic diff, site deploy/share."""
+"""Tests for the quality pass: QA depth, export builds, semantic diff, site share."""
 
 from __future__ import annotations
 
-import io
 import json
-import zipfile
 
-import httpx
 import pytest
 
 from app.cli import main
 from app.mcp_server import handle_message
 from app.services import qa_service
-from app.services.deploy_service import DeployError, deploy_github_pages, deploy_netlify
 from app.services.design_system_service import (
     normalize_design_system,
     validate_design_system_contract,
@@ -263,121 +259,6 @@ def test_site_share_serves_pages_and_rewrites_navigation(client, create_project)
     page_link = client.post(f'/api/projects/{project_id}/share', json={'page_slug': 'home'}).json()
     assert page_link['site'] is False
     assert client.get(f'{page_link["path"]}/about').status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_deploy_netlify_site_zip_contains_all_pages():
-    captured: dict = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.method == 'POST' and request.url.path == '/api/v1/sites':
-            return httpx.Response(200, json={'id': 'site-1'})
-        if request.method == 'POST' and request.url.path == '/api/v1/sites/site-1/deploys':
-            captured['zip'] = request.content
-            return httpx.Response(
-                200, json={'id': 'dep-1', 'ssl_url': 'https://site-1.netlify.app'}
-            )
-        return httpx.Response(404)
-
-    pages = [
-        {'slug': 'home', 'html': '<html>home</html>', 'is_home': True},
-        {'slug': 'about', 'html': '<html>about</html>', 'is_home': False},
-    ]
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        result = await deploy_netlify(
-            '<html>home</html>', 'My Site', token='tok', pages=pages, client=http
-        )
-    assert result['url'] == 'https://site-1.netlify.app'
-    with zipfile.ZipFile(io.BytesIO(captured['zip'])) as archive:
-        assert set(archive.namelist()) == {'index.html', 'about.html'}
-
-
-@pytest.mark.asyncio
-async def test_deploy_github_pages_rejects_missing_head_sha():
-    def handler(request: httpx.Request) -> httpx.Response:
-        path = request.url.path
-        if path == '/repos/acme/site' and request.method == 'GET':
-            return httpx.Response(200, json={'default_branch': 'main'})
-        if path == '/repos/acme/site/git/ref/heads/gh-pages':
-            return httpx.Response(200, json={'object': {}})
-        return httpx.Response(404)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        with pytest.raises(DeployError, match='base commit'):
-            await deploy_github_pages(
-                '<html>home</html>',
-                repo='acme/site',
-                token='tok',
-                pages=[{'slug': 'home', 'html': '<html>home</html>', 'is_home': True}],
-                client=http,
-            )
-
-
-@pytest.mark.asyncio
-async def test_deploy_github_pages_site_uses_git_data_api():
-    calls: list[tuple[str, str]] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append((request.method, request.url.path))
-        path = request.url.path
-        if path == '/repos/acme/site' and request.method == 'GET':
-            return httpx.Response(200, json={'default_branch': 'main'})
-        if path == '/repos/acme/site/git/ref/heads/gh-pages':
-            return httpx.Response(200, json={'object': {'sha': 'head1'}})
-        if path == '/repos/acme/site/git/commits/head1':
-            return httpx.Response(200, json={'tree': {'sha': 'tree0'}})
-        if path == '/repos/acme/site/git/blobs' and request.method == 'POST':
-            return httpx.Response(201, json={'sha': 'blob1'})
-        if path == '/repos/acme/site/git/trees' and request.method == 'POST':
-            return httpx.Response(201, json={'sha': 'tree1'})
-        if path == '/repos/acme/site/git/commits' and request.method == 'POST':
-            return httpx.Response(201, json={'sha': 'commit1'})
-        if path == '/repos/acme/site/git/refs/heads/gh-pages' and request.method == 'PATCH':
-            return httpx.Response(200, json={'ref': 'refs/heads/gh-pages'})
-        return httpx.Response(404)
-
-    pages = [
-        {'slug': 'home', 'html': '<html>home</html>', 'is_home': True},
-        {'slug': 'about', 'html': '<html>about</html>', 'is_home': False},
-    ]
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        result = await deploy_github_pages(
-            '<html>home</html>', repo='acme/site', token='tok', pages=pages, client=http
-        )
-    assert result['url'] == 'https://acme.github.io/site/'
-    assert result['commit'] == 'commit1'
-    assert ('POST', '/repos/acme/site/git/blobs') in calls
-    assert ('POST', '/repos/acme/site/git/trees') in calls
-    assert ('PATCH', '/repos/acme/site/git/refs/heads/gh-pages') in calls
-
-
-def test_deploy_endpoint_all_pages_passes_pages(client, create_project, monkeypatch):
-    from app.routers import deploy as deploy_router
-
-    project = create_project(current_code='<html>home</html>')
-    project_id = project['id']
-    client.post(
-        f'/api/projects/{project_id}/pages',
-        json={'slug': 'home', 'title': 'Home', 'html': '<html>home</html>', 'is_home': True},
-    )
-    client.post(
-        f'/api/projects/{project_id}/pages',
-        json={'slug': 'about', 'title': 'About', 'html': '<html>about</html>'},
-    )
-    captured: dict = {}
-
-    async def fake_deploy(html, title, *, site_id=None, pages=None, **kwargs):
-        captured['pages'] = pages
-        captured['kwargs'] = kwargs
-        return {'provider': 'netlify', 'url': 'https://demo.netlify.app'}
-
-    monkeypatch.setattr(deploy_router, 'deploy_netlify', fake_deploy)
-    resp = client.post(
-        f'/api/projects/{project_id}/deploy',
-        json={'provider': 'netlify', 'all_pages': True},
-    )
-    assert resp.status_code == 200
-    assert {page['slug'] for page in captured['pages']} == {'home', 'about'}
 
 
 def test_export_build_script_skips_non_build_formats():

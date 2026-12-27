@@ -22,19 +22,17 @@ from app.database import get_db, init_db
 
 # ── Routers ──────────────────────────────────────────────────────────────────
 from app.routers import (
-    deploy,
     design_platform,
     design_system,
-    domains,
     enhance,
     export,
     export_react,
     generate,
+    pages,
     plugins,
     projects,
     qa_browser,
     share,
-    site,
     templates,
 )
 from app.services.custom_presets import load_custom_presets
@@ -179,16 +177,14 @@ app.include_router(export_react.router)
 app.include_router(export.router)
 app.include_router(generate.router)
 app.include_router(projects.router)
+app.include_router(pages.router)
 app.include_router(design_system.router)
 app.include_router(design_platform.router)
 app.include_router(templates.router)
 app.include_router(share.router)
 app.include_router(share.public_router)
-app.include_router(site.router)
 app.include_router(qa_browser.router)
 app.include_router(plugins.router)
-app.include_router(domains.router)
-app.include_router(deploy.router)
 
 
 # ── Public instance info ─────────────────────────────────────────────────────

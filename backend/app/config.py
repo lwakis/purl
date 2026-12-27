@@ -68,13 +68,8 @@ class Settings(BaseSettings):
     # Run npm install && npm run build when exporting a framework project.
     verify_export_build: bool = False
 
-    # ── Sharing / deployment ──────────────────────────────────────────────
+    # ── Sharing ───────────────────────────────────────────────────────────
     share_base_url: str = ''
-    site_base_url: str = ''
-    netlify_auth_token: str = ''
-    github_token: str = ''
-    github_repo: str = ''
-    github_pages_branch: str = 'gh-pages'
 
     # ── CORS ──────────────────────────────────────────────────────────────
     cors_origins: list[str] = [

@@ -18,7 +18,6 @@ export function resetProjectState(): void {
   store.setPages([]);
   store.setActivePageSlug(null);
   store.setLockedSections([]);
-  store.setSiteStructureOpen(false);
   store.setGenerationPlan('');
   store.setGenerationSpec(null);
   store.setGenerationPage(null);
@@ -48,7 +47,6 @@ export async function loadProjectIntoStore(project: Project): Promise<void> {
   store.setPages([]);
   store.setActivePageSlug(null);
   store.setLockedSections(project.locked_sections ?? []);
-  store.setSiteStructureOpen(false);
   store.setSelectedElement(null);
   store.setSelectMode(false);
   store.setEditMode(false);

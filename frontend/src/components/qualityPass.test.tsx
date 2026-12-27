@@ -14,9 +14,6 @@ vi.mock('../services/api', () => ({
   listShares: vi.fn(),
   createShare: vi.fn(),
   deleteShare: vi.fn(),
-  listDeployments: vi.fn(),
-  deployProject: vi.fn(),
-  rollbackDeployment: vi.fn(),
   patchElement: vi.fn(),
   reorderSections: vi.fn(),
   transferSection: vi.fn(),
@@ -29,17 +26,6 @@ vi.mock('../services/api', () => ({
   extractDesignSystem: vi.fn(),
   exportDesignSystem: vi.fn(),
   saveProjectAsPreset: vi.fn(),
-  getQualityGate: vi.fn(),
-  updateQualityGate: vi.fn(),
-  evaluateQualityGate: vi.fn(),
-  getSiteStructure: vi.fn(),
-  updateSiteStructure: vi.fn(),
-  reorderPages: vi.fn(),
-  getSiteFiles: vi.fn(),
-  downloadSiteFiles: vi.fn(),
-  getPages: vi.fn(),
-  createPage: vi.fn(),
-  updatePage: vi.fn(),
   deletePage: vi.fn(),
   getProjectVersions: vi.fn(),
   updateProject: vi.fn(),
@@ -60,34 +46,21 @@ vi.mock('react-hot-toast', () => {
 import {
   applyDesignSystem,
   autoFixQa,
-  createPage,
   deleteTemplate,
-  deployProject,
-  downloadSiteFiles,
-  getPages,
   getProjectVersions,
-  getSiteFiles,
-  getSiteStructure,
   getTemplates,
-  listDeployments,
   patchElement,
-  reorderPages,
   reorderSections,
-  rollbackDeployment,
   runQa,
   saveProjectAsPreset,
   saveProjectAsTemplate,
   saveProjectVersion,
   transferSection,
-  updatePage,
   updateProject,
-  updateSiteStructure,
 } from '../services/api';
 import VisualEditorPanel from './VisualEditorPanel';
 import DesignSystemPanel from './DesignSystemPanel';
 import QaPanel from './QaPanel';
-import DeployDialog from './DeployDialog';
-import SiteStructurePanel from './SiteStructurePanel';
 import TemplatesGallery from './TemplatesGallery';
 import CompareModal from './CompareModal';
 import PreviewPanel from './PreviewPanel';
@@ -151,12 +124,10 @@ beforeEach(() => {
     pages: [],
     activePageSlug: null,
     lockedSections: [],
-    siteStructureOpen: false,
     designSystemOpen: false,
     designSystem: null,
     qaPanelOpen: false,
     qaReport: null,
-    deployOpen: false,
     templatesOpen: false,
     editMode: false,
     selectedElement: null,
@@ -255,116 +226,6 @@ describe('quality pass features', () => {
     await user.click(screen.getByRole('button', { name: 'Автоисправление' }));
     await waitFor(() => expect(autoFixQa).toHaveBeenCalledWith('<html><body><img src="x"></body></html>'));
     expect(useAppStore.getState().currentCode).toContain('alt=""');
-  });
-
-  it('DeployDialog shows quality gate error, forces deploy and rolls back', async () => {
-    vi.mocked(listDeployments).mockResolvedValue([
-      {
-        id: 3,
-        provider: 'netlify',
-        url: 'https://demo.netlify.app',
-        status: 'ok',
-        deploy_id: 'dep-1',
-        created_at: '2024-01-01T00:00:00Z',
-      },
-    ]);
-    vi.mocked(deployProject)
-      .mockRejectedValueOnce(new Error('Quality gate failed: Missing alt'))
-      .mockResolvedValueOnce({ provider: 'netlify', url: 'https://demo.netlify.app' });
-    vi.mocked(rollbackDeployment).mockResolvedValue({
-      provider: 'netlify',
-      url: 'https://old.netlify.app',
-    });
-    useAppStore.setState({ deployOpen: true, currentProject: project });
-    const user = userEvent.setup();
-    render(<DeployDialog />);
-
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-    expect(await screen.findByText(/Quality gate failed/)).toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: /игнорировать quality gate/i }));
-    await user.click(screen.getByRole('button', { name: 'Опубликовать' }));
-    await waitFor(() =>
-      expect(deployProject).toHaveBeenLastCalledWith(7, expect.objectContaining({ force: true })),
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Откатить' }));
-    await waitFor(() => expect(rollbackDeployment).toHaveBeenCalledWith(7, 3));
-  });
-
-  it('SiteStructurePanel edits pages, redirects and downloads site files', async () => {
-    const pages = [
-      { id: 1, project_id: 7, slug: 'home', title: 'Home', html, order: 0, is_home: true },
-      { id: 2, project_id: 7, slug: 'about', title: 'About', html: '<html>about</html>', order: 1, is_home: false },
-    ];
-    vi.mocked(getSiteStructure).mockResolvedValue({
-      pages: pages.map(({ id, slug, title, order, is_home }) => ({ id, slug, title, order, is_home })),
-      redirects: [{ from: 'old', to: 'about' }],
-      locked_sections: [],
-      quality_gate: {
-        enabled: false,
-        block_on_error: true,
-        max_weight_kb: null,
-        max_lcp_ms: null,
-        max_cls: null,
-        max_requests: null,
-        fail_on_categories: [],
-      },
-    });
-    vi.mocked(getSiteFiles).mockResolvedValue({
-      'index.html': '<html></html>',
-      'favicon.svg': '<svg></svg>',
-      'og-image.svg': '<svg></svg>',
-    });
-    vi.mocked(getPages).mockResolvedValue(pages);
-    vi.mocked(createPage).mockResolvedValue({
-      id: 3,
-      project_id: 7,
-      slug: 'pricing',
-      title: 'Pricing',
-      html: '',
-      order: 2,
-      is_home: false,
-    });
-    vi.mocked(updatePage).mockResolvedValue(pages[0]);
-    vi.mocked(reorderPages).mockResolvedValue(pages);
-    vi.mocked(updateSiteStructure).mockResolvedValue({
-      pages: pages.map(({ id, slug, title, order, is_home }) => ({ id, slug, title, order, is_home })),
-      redirects: [{ from: 'old', to: 'about' }],
-      locked_sections: [],
-      quality_gate: {
-        enabled: false,
-        block_on_error: true,
-        max_weight_kb: null,
-        max_lcp_ms: null,
-        max_cls: null,
-        max_requests: null,
-        fail_on_categories: [],
-      },
-    });
-    vi.mocked(downloadSiteFiles).mockResolvedValue(new Blob(['zip']));
-    useAppStore.setState({
-      siteStructureOpen: true,
-      currentProject: project,
-      pages,
-      activePageSlug: 'home',
-      currentCode: html,
-    });
-    const user = userEvent.setup();
-    render(<SiteStructurePanel />);
-
-    expect(await screen.findByText('favicon.svg')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Заголовок новой страницы'), 'Pricing');
-    await user.type(screen.getByLabelText('Slug новой страницы'), 'pricing');
-    await user.click(screen.getByRole('button', { name: 'Добавить страницу' }));
-    expect(screen.getByDisplayValue('pricing')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Сохранить структуру' }));
-    await waitFor(() => expect(createPage).toHaveBeenCalledWith(7, expect.objectContaining({ slug: 'pricing' })));
-    expect(updateSiteStructure).toHaveBeenCalledWith(7, { redirects: [{ from: 'old', to: 'about' }] });
-    expect(reorderPages).toHaveBeenCalledWith(7, ['home', 'about', 'pricing']);
-
-    await user.click(screen.getByRole('button', { name: 'Скачать сайт .zip' }));
-    await waitFor(() => expect(downloadSiteFiles).toHaveBeenCalledWith(7));
   });
 
   it('TemplatesGallery saves the current project and deletes custom templates', async () => {

@@ -199,7 +199,6 @@ class ExportRequest(BaseModel):
     design_system: dict | None = None
     project_id: int | None = None
     verify_build: bool = False
-    force: bool = False
 
 
 class DiffRequest(BaseModel):
@@ -211,37 +210,6 @@ class ShareCreateRequest(BaseModel):
     page_slug: str | None = Field(None, max_length=80)
     version_id: int | None = Field(None, ge=1)
     expires_in_hours: int | None = Field(None, ge=1, le=24 * 365)
-    domain_id: int | None = Field(None, ge=1)
-
-
-class DeployRequest(BaseModel):
-    provider: Literal['netlify', 'github_pages'] = 'netlify'
-    page_slug: str | None = Field(None, max_length=80)
-    site_id: str | None = Field(None, max_length=120)
-    repo: str | None = Field(None, max_length=200)
-    all_pages: bool = False
-    force: bool = False
-
-
-class QualityGateUpdate(BaseModel):
-    enabled: bool = False
-    block_on_error: bool = True
-    max_weight_kb: int | None = Field(None, ge=1, le=100_000)
-    max_lcp_ms: int | None = Field(None, ge=1, le=120_000)
-    max_cls: float | None = Field(None, ge=0, le=10)
-    max_requests: int | None = Field(None, ge=1, le=10_000)
-    fail_on_categories: list[str] = Field(default_factory=list, max_length=20)
-
-
-class QualityGateEvaluateRequest(BaseModel):
-    code: str | None = Field(None, max_length=200_000)
-    use_browser: bool | None = None
-
-
-class SiteStructureUpdate(BaseModel):
-    redirects: list[dict] | None = None
-    page_order: list[str] | None = None
-    home_slug: str | None = Field(None, max_length=80)
 
 
 class PageReorderRequest(BaseModel):
@@ -263,10 +231,6 @@ class PageSectionSyncRequest(BaseModel):
 
 class PluginInstallRequest(BaseModel):
     manifest: dict
-
-
-class DomainCreateRequest(BaseModel):
-    domain: str = Field(..., min_length=3, max_length=255)
 
 
 class TemplateSaveRequest(BaseModel):
@@ -408,8 +372,6 @@ class ProjectResponse(BaseModel):
     qa_report: dict | None = None
     site_plan: dict | None = None
     locked_sections: list[str] = Field(default_factory=list)
-    redirects: list[dict] = Field(default_factory=list)
-    quality_gate: dict | None = None
     tags: list[str] = Field(default_factory=list)
     favorite: bool = False
     brief: dict | None = None
@@ -453,8 +415,6 @@ class ProjectCreate(BaseModel):
     qa_report: dict | None = None
     site_plan: dict | None = None
     locked_sections: list[str] = Field(default_factory=list)
-    redirects: list[dict] = Field(default_factory=list)
-    quality_gate: dict | None = None
     tags: list[str] = Field(default_factory=list)
     favorite: bool = False
     brief: dict | None = None
@@ -469,8 +429,6 @@ class ProjectUpdate(BaseModel):
     qa_report: dict | None = None
     site_plan: dict | None = None
     locked_sections: list[str] | None = None
-    redirects: list[dict] | None = None
-    quality_gate: dict | None = None
     tags: list[str] | None = None
     favorite: bool | None = None
     brief: dict | None = None

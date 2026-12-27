@@ -13,17 +13,11 @@ import type {
   QaReport,
   TemplateInfo,
   ShareLink,
-  Deployment,
   ExportFormat,
   ChatMessage,
   SitePlan,
-  QualityGate,
-  QualityGateEvaluation,
-  SiteStructure,
-  SiteRedirect,
   QaBrowserResult,
   QaBaselineInfo,
-  CustomDomain,
   PluginInfo,
   PluginList,
   PluginApplyResult,
@@ -783,50 +777,6 @@ export async function deleteQaBaselines(
   await request<void>(`/api/projects/${projectId}/qa/baselines${query}`, { method: 'DELETE' });
 }
 
-// ── Quality gate / site structure ────────────────────────────────────────────
-
-export async function getQualityGate(projectId: number): Promise<QualityGate> {
-  const data = await request<{ quality_gate: QualityGate }>(
-    `/api/projects/${projectId}/quality-gate`,
-  );
-  return data.quality_gate;
-}
-
-export async function updateQualityGate(
-  projectId: number,
-  gate: QualityGate,
-): Promise<QualityGate> {
-  const data = await request<{ quality_gate: QualityGate }>(
-    `/api/projects/${projectId}/quality-gate`,
-    { method: 'PUT', body: JSON.stringify(gate) },
-  );
-  return data.quality_gate;
-}
-
-export async function evaluateQualityGate(
-  projectId: number,
-  code?: string,
-): Promise<{ quality_gate: QualityGateEvaluation; report: QaReport }> {
-  return request<{ quality_gate: QualityGateEvaluation; report: QaReport }>(
-    `/api/projects/${projectId}/quality-gate/evaluate`,
-    { method: 'POST', body: JSON.stringify({ code: code ?? null }) },
-  );
-}
-
-export async function getSiteStructure(projectId: number): Promise<SiteStructure> {
-  return request<SiteStructure>(`/api/projects/${projectId}/site-structure`);
-}
-
-export async function updateSiteStructure(
-  projectId: number,
-  data: { redirects?: SiteRedirect[]; page_order?: string[]; home_slug?: string | null },
-): Promise<SiteStructure> {
-  return request<SiteStructure>(`/api/projects/${projectId}/site-structure`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
-}
-
 export async function reorderPages(projectId: number, slugs: string[]): Promise<ProjectPage[]> {
   return request<ProjectPage[]>(`/api/projects/${projectId}/pages/reorder`, {
     method: 'POST',
@@ -859,18 +809,6 @@ export async function syncSectionToPages(
   );
 }
 
-export async function getSiteFiles(projectId: number): Promise<Record<string, string>> {
-  const data = await request<{ files: Record<string, string> }>(
-    `/api/projects/${projectId}/site-files`,
-  );
-  return data.files;
-}
-
-export async function downloadSiteFiles(projectId: number): Promise<Blob> {
-  const { blob } = await requestBlob(`/api/projects/${projectId}/site-files.zip`);
-  return blob;
-}
-
 // ── Templates / presets from project ─────────────────────────────────────────
 
 export async function saveProjectAsTemplate(
@@ -897,7 +835,7 @@ export async function saveProjectAsPreset(
   });
 }
 
-// ── Version preview / deploy rollback ────────────────────────────────────────
+// ── Version preview ────────────────────────────────────────
 
 export async function createVersionPreview(
   projectId: number,
@@ -906,16 +844,6 @@ export async function createVersionPreview(
   return request<ShareLink>(`/api/projects/${projectId}/versions/${versionId}/preview`, {
     method: 'POST',
   });
-}
-
-export async function rollbackDeployment(
-  projectId: number,
-  deploymentId: number,
-): Promise<{ url: string; provider: string; [key: string]: unknown }> {
-  return request<{ url: string; provider: string; [key: string]: unknown }>(
-    `/api/projects/${projectId}/deployments/${deploymentId}/rollback`,
-    { method: 'POST' },
-  );
 }
 
 export async function applyDesignSystem(
@@ -967,7 +895,7 @@ export async function importProjectZip(file: File, sessionId?: string | null): P
   return request<Project>(`/api/projects/import${query}`, { method: 'POST', body: form });
 }
 
-// ── Plugins / custom domains ─────────────────────────────────────────────────
+// ── Plugins ──────────────────────────────────────────────────────────────────
 
 export async function listPlugins(): Promise<PluginList> {
   return request<PluginList>('/api/plugins');
@@ -1007,36 +935,13 @@ export async function getExamplePlugin(): Promise<Record<string, unknown>> {
   return data.manifest;
 }
 
-export async function listDomains(projectId: number): Promise<CustomDomain[]> {
-  const data = await request<{ domains: CustomDomain[] }>(`/api/projects/${projectId}/domains`);
-  return data.domains;
-}
-
-export async function addDomain(projectId: number, domain: string): Promise<CustomDomain> {
-  return request<CustomDomain>(`/api/projects/${projectId}/domains`, {
-    method: 'POST',
-    body: JSON.stringify({ domain }),
-  });
-}
-
-export async function verifyDomain(projectId: number, domainId: number): Promise<CustomDomain> {
-  return request<CustomDomain>(`/api/projects/${projectId}/domains/${domainId}/verify`, {
-    method: 'POST',
-  });
-}
-
-export async function deleteDomain(projectId: number, domainId: number): Promise<void> {
-  await request<void>(`/api/projects/${projectId}/domains/${domainId}`, { method: 'DELETE' });
-}
-
-// ── Share / deploy / URL import ──────────────────────────────────────────────
+// ── Share / URL import ──────────────────────────────────────────────
 
 export async function createShare(
   projectId: number,
   options?: {
     page_slug?: string | null;
     expires_in_hours?: number | null;
-    domain_id?: number | null;
   },
 ): Promise<ShareLink> {
   return request<ShareLink>(`/api/projects/${projectId}/share`, {
@@ -1051,27 +956,6 @@ export async function listShares(projectId: number): Promise<ShareLink[]> {
 
 export async function deleteShare(shareId: number): Promise<void> {
   await request<void>(`/api/share/${shareId}`, { method: 'DELETE' });
-}
-
-export async function deployProject(
-  projectId: number,
-  options: {
-    provider: 'netlify' | 'github_pages';
-    page_slug?: string | null;
-    site_id?: string | null;
-    repo?: string | null;
-    all_pages?: boolean;
-    force?: boolean;
-  },
-): Promise<{ url: string; provider: string; [key: string]: unknown }> {
-  return request<{ url: string; provider: string; [key: string]: unknown }>(
-    `/api/projects/${projectId}/deploy`,
-    { method: 'POST', body: JSON.stringify(options) },
-  );
-}
-
-export async function listDeployments(projectId: number): Promise<Deployment[]> {
-  return request<Deployment[]>(`/api/projects/${projectId}/deployments`);
 }
 
 export async function importUrl(url: string): Promise<{

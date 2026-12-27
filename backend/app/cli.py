@@ -399,12 +399,6 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument('--json', action='store_true')
     diff.set_defaults(func=_cmd_diff)
 
-    site_files = sub.add_parser('site-files', help='Show generated site files for a project')
-    site_files.add_argument('project_id', type=int)
-    site_files.set_defaults(
-        func=lambda args: _cmd_http_get(args, f'/api/projects/{args.project_id}/site-files')
-    )
-
     tpl = sub.add_parser('templates', help='List starter templates')
     tpl.add_argument('--json', action='store_true')
     tpl.set_defaults(func=_cmd_templates)
@@ -422,29 +416,6 @@ def build_parser() -> argparse.ArgumentParser:
                 'page_slug': args.page,
                 'version_id': args.version,
                 'expires_in_hours': args.expires,
-            },
-        )
-    )
-
-    deploy = sub.add_parser('deploy', help='Deploy a project to Netlify or GitHub Pages')
-    deploy.add_argument('project_id', type=int)
-    deploy.add_argument('--provider', choices=['netlify', 'github_pages'], default='netlify')
-    deploy.add_argument('--page')
-    deploy.add_argument('--site-id')
-    deploy.add_argument('--repo')
-    deploy.add_argument('--all-pages', action='store_true', help='Deploy every project page')
-    deploy.add_argument('--force', action='store_true', help='Ignore the project quality gate')
-    deploy.set_defaults(
-        func=lambda args: _cmd_post(
-            args,
-            f'/api/projects/{args.project_id}/deploy',
-            {
-                'provider': args.provider,
-                'page_slug': args.page,
-                'site_id': args.site_id,
-                'repo': args.repo,
-                'all_pages': args.all_pages,
-                'force': args.force,
             },
         )
     )

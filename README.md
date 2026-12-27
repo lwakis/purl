@@ -39,7 +39,7 @@ Flagship features:
 - **Multi-page sites and design systems.** Generate a small multi-page site, edit pages individually, copy sections between pages or sync a shared header/footer to every page, extract tokens from HTML or a public URL, lock a project's design system and brand kit, and export Tailwind/shadcn/Figma variable bundles. The bundled Figma plugin (`figma-plugin/`) syncs tokens into Figma Variables and Paint Styles.
 - **Templates, custom presets and element inspector.** Start from starter templates, save custom style presets, click an element in the preview to patch its text/style (including mobile/tablet overrides, hover/focus states and image alt text), regenerate a single section, and undo/redo code changes with a section-level semantic diff. Projects can be favorited and tagged in the sidebar.
 - **Design variants, review and assets.** Generate 2–4 distinct directions from one brief and pick the strongest, keep a project asset library with one-click image replacement and a moodboard tab for reference images with notes, compare versions with a visual-diff slider, and export a handoff zip (`HANDOFF.md`, `DESIGN.md`, tokens, Tailwind, Figma variables, Figma frames, shadcn theme, pages, comments and assets). The Figma plugin imports both variables and editable page frames.
-- **Multi-format export and sharing.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, and import/export project archives. Deploy, custom domains, quality gate and site-structure tooling remain available as advanced/self-hosted surfaces but are not part of the main design loop.
+- **Multi-format export and sharing.** Export HTML, React, Vue, Svelte, Astro, Tailwind or a Figma/DESIGN.md bundle (optionally verified with a real `npm run build`); share a whole site or a single page, and import/export project archives.
 - **Visual editing and precise iteration.** Click text in the preview to edit inline, drag or reorder sections (in the preview or the visual editor panel), lock sections from iteration, transfer sections between versions or across pages, and undo/redo deterministic patches. A live design-system panel edits tokens, brand kit (logo, palette extraction from the logo) and the component library across all pages.
 - **Projects with autosave.** Work is saved automatically, like chats in AI assistants — no Save button. Projects keep a version history you can roll back, duplicate a project, or branch a new one from any snapshot.
 - **Your model, your context.** Pick a provider and model from a catalog (`GET /api/models`); each provider is enabled by its own `*_API_KEY`. Test the connection right from the picker, ask for a plan before code, attach up to 8 images (5 MB each), or click an element in the preview to iterate on it.
@@ -64,15 +64,14 @@ Iterate by chat — every change becomes a restorable version snapshot:
 |---|---|
 | ![Visual editor with section list, lock and transfer controls](docs/screenshots/visual-editor.png) | ![Design system panel with tokens, brand kit and exports](docs/screenshots/design-system.png) |
 
-| Quality gate and auto-fix | Templates and custom presets |
+| QA and auto-fix | Templates and custom presets |
 |---|---|
-| ![QA panel with score, quality gate and findings](docs/screenshots/qa-panel.png) | ![Templates gallery with starter and custom templates](docs/screenshots/templates.png) |
+| ![QA panel with score and findings](docs/screenshots/qa-panel.png) | ![Templates gallery with starter and custom templates](docs/screenshots/templates.png) |
 
 ### Multi-page sites
 
 ![Multi-page site workspace with page tabs](docs/screenshots/site-workspace.png)
 
-![Site structure editor with pages, redirects and generated site files](docs/screenshots/site-structure.png)
 
 All screenshots are captured in mock mode — no external LLM calls.
 
@@ -204,9 +203,9 @@ purl/
 │   │   ├── prompts.py       # LLM system prompt
 │   │   ├── cli.py           # `purl` command-line interface
 │   │   ├── mcp_server.py    # stdio MCP server for coding agents
-│   │   ├── routers/         # generate, projects, export, qa, share, deploy, templates
+│   │   ├── routers/         # generate, projects, pages, export, qa, share, plugins, templates
 │   │   └── services/        # LLM client, pipeline, QA, design systems, exports,
-│   │                        #   sections, deploy, templates, mock_presets/
+│   │                        #   sections, page links, templates, mock_presets/
 │   ├── evals/               # benchmark briefs and eval harness
 │   ├── tests/               # pytest + pytest-asyncio
 │   ├── .env.example         # environment template
@@ -263,15 +262,12 @@ All variables are optional; defaults live in `backend/app/config.py`. Copy `back
 | `QA_MAX_FIX_ROUNDS` | `1` | Maximum automatic repair rounds |
 | `QA_BROWSER_TIMEOUT_SECONDS` | `45` | Browser QA timeout |
 | `QA_BASELINE_DIR` | *(empty)* | Directory with `desktop.png`/`mobile.png` baselines for visual regression |
-| `SITE_BASE_URL` | *(empty)* | Public base URL used in generated `sitemap.xml`, `robots.txt` and OG metadata |
 | `QA_UPDATE_BASELINE` | `false` | Write current screenshots as baselines instead of comparing |
 | `VERIFY_EXPORT_BUILD` | `false` | Run `npm install && npm run build` for framework exports (also per-request `verify_build`) |
 | `MAX_CONTINUATIONS` | `2` | Continuation passes when a model response is truncated |
 | `MAX_UPLOAD_BYTES` | `2097152` | Maximum project archive upload size |
 | `STATIC_DIR` | *(auto)* | Directory with built frontend assets served at `/` (auto-detects repo/Docker layout) |
 | `SHARE_BASE_URL` | *(empty)* | Public base URL for share links (defaults to the request host) |
-| `NETLIFY_AUTH_TOKEN` | *(empty)* | Netlify token for one-click deploys |
-| `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_PAGES_BRANCH` | *(empty)*, *(empty)*, `gh-pages` | GitHub Pages deploy target |
 | `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` / `X-Real-IP` behind a reverse proxy |
 
 **Per-provider keys.** `LLM_API_KEY` stays the key for `LLM_PROVIDER`, so existing single-key installs keep working. To switch providers in the picker, set that provider's own `<PROVIDER>_API_KEY`; providers without a key are shown disabled. If you previously used `LLM_API_KEY` for a non-default provider, move it to the matching variable — Purl will not forward it to another provider. A fallback to a different provider also needs that provider's key or an explicit `LLM_FALLBACK_API_KEY`.
@@ -327,20 +323,12 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | POST | `/api/projects/{id}/design-system/extract` | Extract tokens from HTML or a URL and save them on the project |
 | POST | `/api/projects/{id}/design-system/import` | Import Figma Variables / Tokens Studio JSON into the project design system |
 | POST | `/api/projects/{id}/design-system/apply` | Apply tokens and brand kit to every page |
-| GET/PUT | `/api/projects/{id}/quality-gate` | Read or update the project quality budget |
-| POST | `/api/projects/{id}/quality-gate/evaluate` | Evaluate a page against the quality gate |
-| GET/PUT | `/api/projects/{id}/site-structure` | Read or update pages order, home page and redirects |
-| GET | `/api/projects/{id}/site-files` | Generated site files (`sitemap.xml`, `robots.txt`, `404.html`, favicon, OG image, PWA manifest and icons) |
-| GET | `/api/projects/{id}/site-files.zip` | Download the generated site archive |
 | POST | `/api/projects/{id}/pages/reorder` | Reorder pages |
 | POST | `/api/projects/{id}/pages/transfer-section` | Copy a section from one page to another page of the same site |
 | POST | `/api/projects/{id}/pages/sync-section` | Copy a shared section (for example header/footer) to every page |
 | GET | `/api/projects/{id}/qa/baselines` | List stored browser-QA baselines for the project |
 | POST | `/api/projects/{id}/qa/browser` | Run browser QA and visual regression; `update_baseline` approves new baselines |
 | DELETE | `/api/projects/{id}/qa/baselines` | Reset browser-QA baselines for the project or one page |
-| GET/POST | `/api/projects/{id}/domains` | List or add custom domains for share links |
-| POST | `/api/projects/{id}/domains/{domain_id}/verify` | Verify domain ownership via a `_purl.<domain>` TXT record |
-| DELETE | `/api/projects/{id}/domains/{domain_id}` | Remove a custom domain |
 | GET | `/api/plugins` | List custom plugins and the built-in plugin catalog with enabled state |
 | GET | `/api/plugins/example` | Return an example plugin manifest |
 | POST | `/api/plugins/install` | Install a custom plugin bundle (presets, templates, prompt guidance, head/body snippets) |
@@ -355,11 +343,8 @@ Interactive docs are served at `/docs` when the backend is running (FastAPI Swag
 | POST | `/api/projects/{id}/versions/{version_id}/preview` | Create a public preview link for a saved version |
 | GET | `/api/projects/{id}/shares` | List share links |
 | DELETE | `/api/share/{share_id}` | Revoke a share link |
-| POST | `/api/projects/{id}/deploy` | Deploy one page or all pages (`all_pages`) to Netlify or GitHub Pages; `force` bypasses the quality gate |
-| POST | `/api/projects/{id}/deployments/{deployment_id}/rollback` | Roll back a deployment to its recorded release/commit |
 | POST | `/api/templates/from-project/{project_id}` | Save a project page as a custom template |
 | POST | `/api/projects/{id}/save-as-preset` | Save a project's design system as a custom style preset |
-| GET | `/api/projects/{id}/deployments` | Deployment history |
 | GET | `/api/projects/{id}/export` | Download a project archive (`.zip`) |
 | POST | `/api/projects/import` | Import a project archive |
 | GET | `/api/projects` | List projects for a session — supports `q` (name/prompt search), `page`, `page_size`; returns `{items, total, page, page_size}` |
@@ -404,13 +389,11 @@ uv run purl qa index.html --baseline ./qa-baselines --update-baseline
 uv run purl export index.html --format react --out react.zip --verify-build
 uv run purl diff old.html new.html --json
 uv run purl autofix index.html --out fixed.html
-uv run purl site-files 12
 uv run purl templates --json
 uv run purl share 12 --expires 24
-uv run purl deploy 12 --provider netlify --site-id <site-id> --all-pages
 ```
 
-`purl qa` and `purl export` run locally without a server. `purl templates`, `share`, `deploy`, `enhance`, `models` and `presets` call the API. Run `purl <command> --help` for all options.
+`purl qa` and `purl export` run locally without a server. `purl templates`, `share`, `enhance`, `models` and `presets` call the API. Run `purl <command> --help` for all options.
 
 ## MCP server
 
@@ -524,7 +507,7 @@ Bug reports, feature ideas, and pull requests are welcome. Please read [CONTRIBU
 
 ## Roadmap
 
-The P0–P2 roadmap is shipped: structured generation with QA and auto-repair, multi-page sites, design systems, templates, custom presets, element inspector, multi-format exports, sharing, deployment, MCP server, CLI, GitHub Action and an eval harness. See [ROADMAP.md](ROADMAP.md) for the full plan. Release history lives in [CHANGELOG.md](CHANGELOG.md).
+The P0–P2 roadmap is shipped: structured generation with QA and auto-repair, multi-page sites, design systems, templates, custom presets, element inspector, multi-format exports, sharing, MCP server, CLI, GitHub Action and an eval harness. See [ROADMAP.md](ROADMAP.md) for the full plan. Release history lives in [CHANGELOG.md](CHANGELOG.md).
 
 ## Security
 

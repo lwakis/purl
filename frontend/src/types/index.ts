@@ -62,8 +62,6 @@ export interface Project {
   qa_report?: QaReport | null;
   site_plan?: SitePlan | null;
   locked_sections?: string[];
-  redirects?: SiteRedirect[];
-  quality_gate?: QualityGate | null;
   tags?: string[];
   favorite?: boolean;
   brief?: ProjectBrief | null;
@@ -242,46 +240,6 @@ export interface DesignSystem {
   brand_kit?: BrandKit;
 }
 
-export interface QualityGate {
-  enabled: boolean;
-  block_on_error: boolean;
-  max_weight_kb: number | null;
-  max_lcp_ms: number | null;
-  max_cls: number | null;
-  max_requests: number | null;
-  fail_on_categories: string[];
-}
-
-export interface QualityGateViolation {
-  rule: string;
-  severity: string;
-  message: string;
-}
-
-export interface QualityGateEvaluation {
-  enabled: boolean;
-  passed: boolean;
-  violations: QualityGateViolation[];
-  metrics: {
-    weight_kb: number | null;
-    lcp_ms: number | null;
-    cls: number | null;
-    requests: number | null;
-  };
-}
-
-export interface SiteRedirect {
-  from: string;
-  to: string;
-}
-
-export interface SiteStructure {
-  pages: Pick<ProjectPage, 'id' | 'slug' | 'title' | 'order' | 'is_home'>[];
-  redirects: SiteRedirect[];
-  locked_sections: string[];
-  quality_gate: QualityGate;
-}
-
 export interface SectionInfo {
   id: string;
   title: string;
@@ -388,27 +346,9 @@ export interface ShareLink {
   site?: boolean;
   url: string;
   path: string;
-  custom_domain?: string | null;
   views: number;
   expires_at: string | null;
   created_at: string;
-}
-
-export interface CustomDomain {
-  id: number;
-  project_id: number;
-  domain: string;
-  verified: boolean;
-  token: string;
-  url: string;
-  dns: {
-    txt_name: string;
-    txt_value: string;
-    cname_name: string;
-    cname_target: string;
-  };
-  created_at: string;
-  reason?: string;
 }
 
 export interface PluginInfo {
@@ -520,19 +460,5 @@ export interface Asset {
 }
 
 export type ThemeId = 'darkroom' | 'graphite' | 'amber' | 'midnight' | 'daylight' | 'contrast';
-
-export interface Deployment {
-  id: number;
-  provider: string;
-  url: string | null;
-  status: string;
-  site_id?: string | null;
-  deploy_id?: string | null;
-  commit?: string | null;
-  repo?: string | null;
-  branch?: string | null;
-  version_id?: number | null;
-  created_at: string;
-}
 
 export type ExportFormat = 'html' | 'react' | 'vue' | 'svelte' | 'astro' | 'tailwind' | 'figma';

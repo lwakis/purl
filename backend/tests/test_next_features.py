@@ -1,4 +1,4 @@
-"""Tests for browser QA baselines, multi-page editing, plugins, domains and mock tokens."""
+"""Tests for browser QA baselines, multi-page editing, plugins and mock tokens."""
 
 from __future__ import annotations
 
@@ -471,7 +471,7 @@ def test_forms_design_plugin_and_custom_netlify_postprocess(client):
         _disable_all_plugins(client)
 
 
-def test_pwa_plugin_and_site_manifest(client, create_project):
+def test_pwa_plugin(client):
     _disable_all_plugins(client)
     try:
         enabled = client.post('/api/plugins/pwa/enable')
@@ -488,15 +488,6 @@ def test_pwa_plugin_and_site_manifest(client, create_project):
         assert 'name="mobile-web-app-capable"' in out
         assert apply_plugins_to_html(out, plugins, prompt='Landing page') == out
 
-        project = create_project(current_code=_HTML)
-        files = client.get(f'/api/projects/{project["id"]}/site-files').json()['files']
-        assert 'manifest.webmanifest' in files
-        assert 'icon-192.svg' in files
-        assert 'icon-512.svg' in files
-        assert 'apple-touch-icon.svg' in files
-        assert '"name": "Test Project"' in files['manifest.webmanifest']
-        assert 'icon-512.svg' in files['manifest.webmanifest']
-        assert '<svg' in files['icon-192.svg']
     finally:
         _disable_all_plugins(client)
 
@@ -518,47 +509,6 @@ def test_legal_and_content_plugin_templates(client):
         assert any(item['name'] == 'FAQ page' for item in templates)
     finally:
         _disable_all_plugins(client)
-
-
-def test_custom_domain_verification_and_share_link(client, create_project, monkeypatch):
-    project = create_project(current_code=_HTML)
-    project_id = project['id']
-    resp = client.post(
-        f'/api/projects/{project_id}/domains',
-        json={'domain': 'https://Shop.Example.com/path'},
-    )
-    assert resp.status_code == 201
-    domain = resp.json()
-    assert domain['domain'] == 'shop.example.com'
-    assert domain['verified'] is False
-    assert domain['dns']['txt_name'] == '_purl.shop.example.com'
-    assert domain['dns']['txt_value'].startswith('purl-verify=')
-
-    bad = client.post(f'/api/projects/{project_id}/domains', json={'domain': 'not a domain'})
-    assert bad.status_code == 422
-
-    unverified = client.post(
-        f'/api/projects/{project_id}/share',
-        json={'domain_id': domain['id']},
-    )
-    assert unverified.status_code == 400
-
-    monkeypatch.setattr('app.routers.domains.verify_domain_dns', lambda d, t: (True, 'verified'))
-    verified = client.post(f'/api/projects/{project_id}/domains/{domain["id"]}/verify')
-    assert verified.status_code == 200
-    assert verified.json()['verified'] is True
-
-    share = client.post(
-        f'/api/projects/{project_id}/share',
-        json={'domain_id': domain['id']},
-    )
-    assert share.status_code == 201
-    link = share.json()
-    assert link['url'] == f'https://shop.example.com/share/{link["token"]}'
-    assert link['custom_domain'] == 'shop.example.com'
-
-    assert client.delete(f'/api/projects/{project_id}/domains/{domain["id"]}').status_code == 204
-    assert client.get(f'/api/projects/{project_id}/domains').json()['domains'] == []
 
 
 def test_component_and_icon_plugins_transform_html():

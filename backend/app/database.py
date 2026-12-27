@@ -69,8 +69,6 @@ def migrate_projects_table(sync_conn: Connection) -> None:
         'qa_report': 'TEXT',
         'site_plan': 'TEXT',
         'locked_sections': 'TEXT',
-        'redirects': 'TEXT',
-        'quality_gate': 'TEXT',
         'tags': 'TEXT',
         'favorite': 'BOOLEAN DEFAULT 0',
         'brief': 'TEXT',
@@ -85,16 +83,8 @@ def migrate_schema(sync_conn: Connection) -> None:
     inspector = inspect(sync_conn)
     tables = set(inspector.get_table_names())
     additions: dict[str, dict[str, str]] = {
-        'share_links': {'version_id': 'INTEGER', 'custom_domain': 'VARCHAR(255)'},
+        'share_links': {'version_id': 'INTEGER'},
         'templates': {'custom': 'BOOLEAN DEFAULT 0', 'source_project_id': 'INTEGER'},
-        'deployments': {
-            'site_id': 'VARCHAR(120)',
-            'deploy_id': 'VARCHAR(120)',
-            'commit_sha': 'VARCHAR(80)',
-            'repo': 'VARCHAR(200)',
-            'branch': 'VARCHAR(120)',
-            'version_id': 'INTEGER',
-        },
         'plugins': {'enabled': 'BOOLEAN DEFAULT 1', 'builtin': 'BOOLEAN DEFAULT 0'},
         'assets': {'note': 'TEXT', 'kind': "VARCHAR(20) DEFAULT 'asset'"},
         'review_comments': {
@@ -145,8 +135,6 @@ class Project(Base):
     qa_report = Column(Text, nullable=True)
     site_plan = Column(Text, nullable=True)
     locked_sections = Column(Text, nullable=True)
-    redirects = Column(Text, nullable=True)
-    quality_gate = Column(Text, nullable=True)
     tags = Column(Text, nullable=True)
     favorite = Column(Boolean, nullable=False, default=False)
     brief = Column(Text, nullable=True)
@@ -230,7 +218,6 @@ class ShareLink(Base):
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
     page_id = Column(Integer, ForeignKey('project_pages.id'), nullable=True)
     version_id = Column(Integer, ForeignKey('project_versions.id'), nullable=True)
-    custom_domain = Column(String(255), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     views = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
@@ -304,40 +291,6 @@ class Plugin(Base):
     template_slugs = Column(Text, nullable=True)
     enabled = Column(Boolean, nullable=False, default=True)
     builtin = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime(timezone=True), default=_utcnow)
-
-
-# ── Custom domains ───────────────────────────────────────────────────────────
-
-
-class CustomDomain(Base):
-    __tablename__ = 'custom_domains'
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    domain = Column(String(255), nullable=False, unique=True, index=True)
-    token = Column(String(80), nullable=False)
-    verified = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime(timezone=True), default=_utcnow)
-
-
-# ── Deployment ───────────────────────────────────────────────────────────────
-
-
-class Deployment(Base):
-    __tablename__ = 'deployments'
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    provider = Column(String(32), nullable=False)
-    url = Column(Text, nullable=True)
-    status = Column(String(32), nullable=False, default='ok')
-    site_id = Column(String(120), nullable=True)
-    deploy_id = Column(String(120), nullable=True)
-    commit_sha = Column(String(80), nullable=True)
-    repo = Column(String(200), nullable=True)
-    branch = Column(String(120), nullable=True)
-    version_id = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 

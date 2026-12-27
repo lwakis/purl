@@ -39,7 +39,7 @@
 - **Многостраничные сайты и дизайн-системы.** Генерация небольшого многостраничного сайта, редактирование страниц по отдельности, копирование секций между страницами и синхронизация общего header/footer на все страницы, извлечение токенов из HTML или публичного URL, фиксация дизайн-системы и бренд-кита проекта и экспорт бандлов Tailwind/shadcn/Figma variables. Встроенный Figma-плагин (`figma-plugin/`) синхронизирует токены в Figma Variables и Paint Styles.
 - **Шаблоны, свои пресеты и инспектор элементов.** Стартовые шаблоны, собственные стилевые пресеты, клик по элементу предпросмотра для правки текста/стиля (включая переопределения для планшета и мобильного, состояния hover/focus и alt-текст изображений), перегенерация отдельной секции, undo/redo правок кода и семантический diff по секциям. Проекты можно добавлять в избранное и помечать тегами в боковой панели.
 - **Варианты дизайна, ревью и ассеты.** Генерация 2–4 разных направлений из одного брифа с выбором сильнейшего, библиотека ассетов проекта с заменой изображения в один клик и вкладка мудборда с референсами и заметками, визуальный diff версий и handoff-архив (`HANDOFF.md`, `DESIGN.md`, токены, Tailwind, Figma variables, Figma-фреймы, shadcn-тема, страницы, комментарии и ассеты). Figma-плагин импортирует и переменные, и редактируемые фреймы страниц.
-- **Экспорт в разные форматы и шаринг.** Экспорт в HTML, React, Vue, Svelte, Astro, Tailwind или бандл Figma/DESIGN.md (с опциональной проверкой реальной сборкой `npm run build`); публичные ссылки на весь сайт или страницу и импорт/экспорт архивов проектов. Деплой, свои домены, quality gate и редактор структуры сайта остаются как дополнительные/self-hosted-инструменты, но не входят в основной дизайн-цикл.
+- **Экспорт в разные форматы и шаринг.** Экспорт в HTML, React, Vue, Svelte, Astro, Tailwind или бандл Figma/DESIGN.md (с опциональной проверкой реальной сборкой `npm run build`); публичные ссылки на весь сайт или страницу и импорт/экспорт архивов проектов.
 - **Визуальное редактирование и точные итерации.** Клик по тексту в предпросмотре — inline-правка, перетаскивание и порядок секций (в предпросмотре и в панели визуального редактора), блокировка секций от итераций, перенос секций между версиями и страницами и undo/redo детерминированных патчей. Живая панель дизайн-системы редактирует токены, бренд-кит (логотип, палитру из логотипа) и библиотеку компонентов сразу на всех страницах.
 - **Проекты с автосохранением.** Работа сохраняется автоматически, как чаты в ИИ-ассистентах — кнопки «Сохранить» нет. У проектов есть история версий: можно откатиться к снимку, продублировать проект или создать ветку от любой версии.
 - **Своя модель и вложения.** Выбор провайдера и модели из каталога (`GET /api/models`); каждый провайдер включается своим `*_API_KEY`. Проверка соединения прямо в выборе модели, план-режим («сначала план, потом код»), картинки-вложения до 8 шт / 5 МБ, итерация по выбранному элементу предпросмотра.
@@ -64,15 +64,14 @@
 |---|---|
 | ![Визуальный редактор со списком секций, блокировкой и переносом](docs/screenshots/visual-editor.png) | ![Панель дизайн-системы с токенами, бренд-китом и экспортом](docs/screenshots/design-system.png) |
 
-| Quality gate и автоисправление | Шаблоны и свои пресеты |
+| QA и автоисправление | Шаблоны и свои пресеты |
 |---|---|
-| ![Панель QA со score, quality gate и замечаниями](docs/screenshots/qa-panel.png) | ![Галерея шаблонов со стартовыми и пользовательскими шаблонами](docs/screenshots/templates.png) |
+| ![Панель QA со score и замечаниями](docs/screenshots/qa-panel.png) | ![Галерея шаблонов со стартовыми и пользовательскими шаблонами](docs/screenshots/templates.png) |
 
 ### Многостраничные сайты
 
 ![Рабочее пространство многостраничного сайта с вкладками страниц](docs/screenshots/site-workspace.png)
 
-![Редактор структуры сайта со страницами, редиректами и сгенерированными файлами](docs/screenshots/site-structure.png)
 
 Все скриншоты сняты в mock-режиме — без внешних вызовов LLM.
 
@@ -204,9 +203,9 @@ purl/
 │   │   ├── prompts.py       # LLM system prompt
 │   │   ├── cli.py           # CLI-команда `purl`
 │   │   ├── mcp_server.py    # stdio MCP-сервер для кодинг-агентов
-│   │   ├── routers/         # generate, projects, export, qa, share, deploy, templates
+│   │   ├── routers/         # generate, projects, pages, export, qa, share, plugins, templates
 │   │   └── services/        # LLM client, pipeline, QA, дизайн-системы, экспорт,
-│   │                        #   секции, деплой, шаблоны, mock_presets/
+│   │                        #   секции, page links, шаблоны, mock_presets/
 │   ├── evals/               # брифы и eval-харнесс
 │   ├── tests/               # pytest + pytest-asyncio
 │   ├── .env.example         # environment template
@@ -263,15 +262,12 @@ purl/
 | `QA_MAX_FIX_ROUNDS` | `1` | Максимум раундов автоисправления |
 | `QA_BROWSER_TIMEOUT_SECONDS` | `45` | Таймаут браузерного QA |
 | `QA_BASELINE_DIR` | *(пусто)* | Каталог с baseline-скриншотами `desktop.png`/`mobile.png` для визуальной регрессии |
-| `SITE_BASE_URL` | *(пусто)* | Публичный базовый URL для `sitemap.xml`, `robots.txt` и OG-метаданных |
 | `QA_UPDATE_BASELINE` | `false` | Записывать текущие скриншоты как baseline вместо сравнения |
 | `VERIFY_EXPORT_BUILD` | `false` | Запускать `npm install && npm run build` для экспортов фреймворков (также поле `verify_build` в запросе) |
 | `MAX_CONTINUATIONS` | `2` | Дополнительные проходы при обрыве ответа модели |
 | `MAX_UPLOAD_BYTES` | `2097152` | Максимальный размер загружаемого архива проекта |
 | `STATIC_DIR` | *(авто)* | Каталог с собранными ассетами фронтенда, отдаваемый на `/` (автоопределение в репозитории/Docker) |
 | `SHARE_BASE_URL` | *(пусто)* | Публичный базовый URL для share-ссылок (по умолчанию — хост запроса) |
-| `NETLIFY_AUTH_TOKEN` | *(пусто)* | Токен Netlify для деплоя в один клик |
-| `GITHUB_TOKEN`, `GITHUB_REPO`, `GITHUB_PAGES_BRANCH` | *(пусто)*, *(пусто)*, `gh-pages` | Цель деплоя GitHub Pages |
 | `TRUST_PROXY_HEADERS` | `false` | Доверять `X-Forwarded-For` / `X-Real-IP` за reverse proxy |
 
 **Ключи провайдеров.** `LLM_API_KEY` остаётся ключом для `LLM_PROVIDER`, поэтому существующие конфигурации с одним ключом продолжают работать. Чтобы переключать провайдеров в выборе модели, задайте каждому его собственный `<PROVIDER>_API_KEY`; провайдеры без ключа показываются отключёнными. Если раньше вы использовали `LLM_API_KEY` для провайдера, отличного от `LLM_PROVIDER`, перенесите ключ в соответствующую переменную — Purl не будет отправлять его другому провайдеру. Fallback на другого провайдера также требует его ключ или явный `LLM_FALLBACK_API_KEY`.
@@ -327,20 +323,12 @@ Env-переменные фронтенда читаются на этапе с�
 | POST | `/api/projects/{id}/design-system/extract` | Извлечь токены из HTML или URL и сохранить в проекте |
 | POST | `/api/projects/{id}/design-system/import` | Импортировать Figma Variables / Tokens Studio JSON в дизайн-систему проекта |
 | POST | `/api/projects/{id}/design-system/apply` | Применить токены и бренд-кит ко всем страницам |
-| GET/PUT | `/api/projects/{id}/quality-gate` | Прочитать или обновить quality gate проекта |
-| POST | `/api/projects/{id}/quality-gate/evaluate` | Проверить страницу по quality gate |
-| GET/PUT | `/api/projects/{id}/site-structure` | Прочитать или обновить порядок страниц, главную и редиректы |
-| GET | `/api/projects/{id}/site-files` | Сгенерированные файлы сайта (`sitemap.xml`, `robots.txt`, `404.html`, favicon, OG, PWA-манифест и иконки) |
-| GET | `/api/projects/{id}/site-files.zip` | Скачать архив сайта |
 | POST | `/api/projects/{id}/pages/reorder` | Переставить страницы |
 | POST | `/api/projects/{id}/pages/transfer-section` | Скопировать секцию с одной страницы сайта на другую |
 | POST | `/api/projects/{id}/pages/sync-section` | Скопировать общую секцию (например, header/footer) на все страницы |
 | GET | `/api/projects/{id}/qa/baselines` | Список сохранённых browser-QA baseline-скриншотов проекта |
 | POST | `/api/projects/{id}/qa/browser` | Запустить browser QA и визуальную регрессию; `update_baseline` утверждает новые baseline |
 | DELETE | `/api/projects/{id}/qa/baselines` | Сбросить baseline-скриншоты проекта или одной страницы |
-| GET/POST | `/api/projects/{id}/domains` | Список или добавление кастомных доменов для share-ссылок |
-| POST | `/api/projects/{id}/domains/{domain_id}/verify` | Проверить владение доменом через TXT-запись `_purl.<domain>` |
-| DELETE | `/api/projects/{id}/domains/{domain_id}` | Удалить кастомный домен |
 | GET | `/api/plugins` | Список пользовательских плагинов и каталог встроенных с состоянием подключения |
 | GET | `/api/plugins/example` | Пример манифеста плагина |
 | POST | `/api/plugins/install` | Установить пользовательский плагин (пресеты, шаблоны, подсказки, head/body-сниппеты) |
@@ -355,11 +343,8 @@ Env-переменные фронтенда читаются на этапе с�
 | POST | `/api/projects/{id}/versions/{version_id}/preview` | Создать публичную preview-ссылку на версию |
 | GET | `/api/projects/{id}/shares` | Список share-ссылок |
 | DELETE | `/api/share/{share_id}` | Отозвать share-ссылку |
-| POST | `/api/projects/{id}/deploy` | Деплой одной страницы или всех страниц (`all_pages`) в Netlify или GitHub Pages; `force` обходит quality gate |
-| POST | `/api/projects/{id}/deployments/{deployment_id}/rollback` | Откатить деплой к сохранённому релизу/коммиту |
 | POST | `/api/templates/from-project/{project_id}` | Сохранить страницу проекта как свой шаблон |
 | POST | `/api/projects/{id}/save-as-preset` | Сохранить дизайн-систему проекта как стилевой пресет |
-| GET | `/api/projects/{id}/deployments` | История деплоев |
 | GET | `/api/projects/{id}/export` | Скачать архив проекта (`.zip`) |
 | POST | `/api/projects/import` | Импортировать архив проекта |
 | GET | `/api/projects` | Список проектов — поддерживает поиск по `q` (имя/промпт), пагинацию `page`/`page_size`; возвращает `{items, total, page, page_size}` |
@@ -404,13 +389,11 @@ uv run purl qa index.html --baseline ./qa-baselines --update-baseline
 uv run purl export index.html --format react --out react.zip --verify-build
 uv run purl diff old.html new.html --json
 uv run purl autofix index.html --out fixed.html
-uv run purl site-files 12
 uv run purl templates --json
 uv run purl share 12 --expires 24
-uv run purl deploy 12 --provider netlify --site-id <site-id> --all-pages
 ```
 
-`purl qa` и `purl export` работают локально без сервера. `purl templates`, `share`, `deploy`, `enhance`, `models` и `presets` вызывают API. Все опции — в `purl <command> --help`.
+`purl qa` и `purl export` работают локально без сервера. `purl templates`, `share`, `enhance`, `models` и `presets` вызывают API. Все опции — в `purl <command> --help`.
 
 ## MCP-сервер
 
@@ -524,7 +507,7 @@ pre-commit run --all-files     # run all hooks
 
 ## Дорожная карта
 
-Дорожная карта P0–P2 реализована: структурированная генерация с QA и автоисправлением, многостраничные сайты, дизайн-системы, шаблоны, пользовательские пресеты, инспектор элементов, экспорт в разные форматы, шаринг, деплой, MCP-сервер, CLI, GitHub Action и eval-харнесс. Полный план смотрите в [ROADMAP.md](ROADMAP.md). История релизов — в [CHANGELOG.md](CHANGELOG.md).
+Дорожная карта P0–P2 реализована: структурированная генерация с QA и автоисправлением, многостраничные сайты, дизайн-системы, шаблоны, пользовательские пресеты, инспектор элементов, экспорт в разные форматы, шаринг, MCP-сервер, CLI, GitHub Action и eval-харнесс. Полный план смотрите в [ROADMAP.md](ROADMAP.md). История релизов — в [CHANGELOG.md](CHANGELOG.md).
 
 ## Безопасность
 

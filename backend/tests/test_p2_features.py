@@ -1,4 +1,4 @@
-"""P2 tests: templates, custom presets, sharing, deploy, exports, MCP, CLI, multi-page, URL import."""
+"""P2 tests: templates, custom presets, sharing, exports, MCP, CLI, multi-page, URL import."""
 
 from __future__ import annotations
 
@@ -6,12 +6,10 @@ import io
 import json
 import zipfile
 
-import httpx
 import pytest
 from helpers import parse_sse
 
 from app.services import design_system_service
-from app.services.deploy_service import deploy_github_pages, deploy_netlify
 from app.services.export_service import build_export
 from app.services.prompt_service import build_system_prompt
 
@@ -129,62 +127,6 @@ def test_share_requires_content(client, create_project):
     project = create_project(current_code='')
     resp = client.post(f'/api/projects/{project["id"]}/share', json={})
     assert resp.status_code == 400
-
-
-@pytest.mark.asyncio
-async def test_deploy_netlify_with_mock_transport():
-    calls: list[tuple[str, str]] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append((request.method, str(request.url)))
-        if request.method == 'POST' and request.url.path == '/api/v1/sites':
-            return httpx.Response(200, json={'id': 'site-1', 'url': 'https://site-1.netlify.app'})
-        if request.method == 'POST' and request.url.path == '/api/v1/sites/site-1/deploys':
-            return httpx.Response(
-                200, json={'id': 'dep-1', 'ssl_url': 'https://site-1.netlify.app'}
-            )
-        return httpx.Response(404)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        result = await deploy_netlify(_SAMPLE_HTML, 'My Site', token='tok', client=http)
-    assert result['url'] == 'https://site-1.netlify.app'
-    assert result['site_id'] == 'site-1'
-    assert ('POST', 'https://api.netlify.com/api/v1/sites') in calls
-
-
-@pytest.mark.asyncio
-async def test_deploy_github_pages_with_mock_transport():
-    calls: list[tuple[str, str]] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append((request.method, request.url.path))
-        path = request.url.path
-        if path == '/repos/acme/site' and request.method == 'GET':
-            return httpx.Response(200, json={'default_branch': 'main'})
-        if path == '/repos/acme/site/git/ref/heads/gh-pages':
-            return httpx.Response(404, json={'message': 'Not Found'})
-        if path == '/repos/acme/site/git/ref/heads/main':
-            return httpx.Response(200, json={'object': {'sha': 'abc123'}})
-        if path == '/repos/acme/site/git/refs' and request.method == 'POST':
-            return httpx.Response(201, json={'ref': 'refs/heads/gh-pages'})
-        if path == '/repos/acme/site/contents/index.html' and request.method == 'GET':
-            return httpx.Response(404, json={'message': 'Not Found'})
-        if path == '/repos/acme/site/contents/index.html' and request.method == 'PUT':
-            return httpx.Response(200, json={'commit': {'sha': 'def456'}})
-        return httpx.Response(404)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        result = await deploy_github_pages(_SAMPLE_HTML, repo='acme/site', token='tok', client=http)
-    assert result['url'] == 'https://acme.github.io/site/'
-    assert result['commit'] == 'def456'
-    assert ('PUT', '/repos/acme/site/contents/index.html') in calls
-
-
-def test_deploy_endpoint_requires_token(client, create_project):
-    project = create_project(current_code=_SAMPLE_HTML)
-    resp = client.post(f'/api/projects/{project["id"]}/deploy', json={'provider': 'netlify'})
-    assert resp.status_code == 400
-    assert 'NETLIFY_AUTH_TOKEN' in resp.json()['detail']
 
 
 def test_export_react_project_splits_components_and_validates(client):

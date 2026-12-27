@@ -43,7 +43,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Motion Presets plugin now applies a deterministic `motion` postprocess (subtle section entrance, hover transitions and a reduced-motion override) and the design catalog adds Component Library and Icon & Illustration Library plugins.
 - Visual diff mode in the version comparison modal (opacity slider over two sandboxed previews).
 - Design/Launch plugin groups plus new design add-ons: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
-- Publish menu in the topbar grouping Share, Deploy and Site structure; QA panel filter for Design vs Technical checks.
 - Configurable Playwright ports (`PURL_E2E_BACKEND_PORT`, `PURL_E2E_FRONTEND_PORT`) and e2e coverage for variants, review comments and the asset library.
 - Deterministic offline design critique in QA (`design_critique_service.py`): hierarchy, typography, palette, layout, responsive rules, CTA and polish checks produce a score, verdict, strengths, concrete issues and suggested fixes in `report.design`, `checks.design`, the QA prompt block and the QA panel — no extra LLM call required.
 - Playwright visual regression for all six shell themes (`frontend/e2e/themes.spec.ts` + snapshots) and an end-to-end plugins flow covering theme switching, connecting the SEO plugin and applying it to the project (`frontend/e2e/plugins.spec.ts`).
@@ -56,46 +55,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Multi-format export (HTML, React, Vue, Svelte, Astro, Tailwind, Figma/DESIGN.md) and project archive import/export.
 - Multi-page site generation, pages bar, page overview, persisted chat messages and deep links.
 - Starter templates gallery, URL import and custom style presets (create/delete).
-- Share links with public pages, expiry and view counts; Netlify and GitHub Pages deployment.
+- Share links with public pages, expiry and view counts.
 - MCP stdio server, `purl` CLI, GitHub Action for design QA and an eval harness with 50 briefs.
-- New frontend UI: templates gallery, QA panel, design-system panel, share/deploy dialogs, pages bar, element inspector, code editor with version save and export menu, command palette entries for the new actions.
+- New frontend UI: templates gallery, QA panel, design-system panel, share dialog, pages bar, element inspector, code editor with version save and export menu, command palette entries for the new actions.
 - QA depth: broken anchor links, failed fonts, performance budget (LCP/CLS/weight/requests/render-blocking) and visual-regression baselines (`QA_BASELINE_DIR`, `--baseline`, `--update-baseline`).
 - Real export build verification: `verify_build` on `/api/export`, `purl export --verify-build`, `backend/evals/verify_exports.py` and a CI `export-build` job that runs `npm install && npm run build` for React/Vue/Svelte/Astro/Tailwind.
 - Iteration precision: section-level semantic diff (`POST /api/diff`, `purl diff`, MCP `semantic_diff`, Compare modal Sections view) and undo/redo code history with keyboard shortcuts.
 - Design-system contract validation: locked tokens are enforced during QA and structured iterations get the same auto-repair loop as generation.
-- Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify (zip) and GitHub Pages (atomic Git Data API commit).
+- Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation).
 - Plan/spec panel in the workspace after generation.
 - Visual editing in the preview: inline text edits, drag/reorder sections, section locks, section transfer between versions and deterministic undo/redo.
 - Live design-system panel with brand kit (logo upload, palette import) and one-click apply to every page; save a project's design system as a custom preset.
-- Quality gate before export/deploy with configurable error, weight, LCP, CLS and request budgets, force override and deterministic QA auto-fix.
-- Site structure editor: page order, home page, slug rename with automatic link rewriting, redirects, generated `sitemap.xml`, `robots.txt`, `404.html`, favicon and OG image, plus site archive download.
 - Save projects as custom templates; delete custom templates from the gallery.
-- Deployment rollback for Netlify and GitHub Pages, and public preview links for saved versions.
+- Public preview links for saved versions.
 - Browser QA and visual regression in the QA panel: project-scoped baselines stored in SQLite, current/baseline/diff screenshots, baseline approval/reset, browser check summary and performance metrics (`/api/projects/{id}/qa/browser`, `/api/projects/{id}/qa/baselines`).
 - Multi-page visual editing: copy a section to another page and sync a shared header/footer to every page (`/api/projects/{id}/pages/transfer-section`, `/api/projects/{id}/pages/sync-section`).
-- Built-in plugin catalog with connect/disconnect toggles: SEO & Social, Structured Data, Local Business, Netlify Forms, PWA & Mobile, Accessibility Pro, Performance, RTL & Localization, Legal & Consent, Conversion & CTA, E-commerce Kit and Content Studio. Plugins add prompt guidance, presets/templates, head/body snippets and deterministic HTML post-processing, and can be applied to an existing project (`/api/plugins`, `/api/projects/{id}/plugins/apply`). Structured Data adds WebPage/Article/Product/FAQPage JSON-LD; Local Business adds LocalBusiness JSON-LD and cafe/service templates; Netlify Forms makes forms submittable on Netlify and adds contact/booking templates; PWA & Mobile injects manifest/theme-color/mobile meta tags, and generated site files now include `manifest.webmanifest` plus 192/512/apple-touch icons; Legal & Consent ships privacy/terms templates; Content Studio adds an FAQ template; Conversion & CTA adds a waitlist template.
+- Built-in plugin catalog with connect/disconnect toggles: SEO & Social, Structured Data, Local Business, Netlify Forms, PWA & Mobile, Accessibility Pro, Performance, RTL & Localization, Legal & Consent, Conversion & CTA, E-commerce Kit and Content Studio. Plugins add prompt guidance, presets/templates, head/body snippets and deterministic HTML post-processing, and can be applied to an existing project (`/api/plugins`, `/api/projects/{id}/plugins/apply`). Structured Data adds WebPage/Article/Product/FAQPage JSON-LD; Local Business adds LocalBusiness JSON-LD and cafe/service templates; Netlify Forms makes forms submittable on Netlify and adds contact/booking templates; PWA & Mobile injects manifest/theme-color/mobile meta tags; Legal & Consent ships privacy/terms templates; Content Studio adds an FAQ template; Conversion & CTA adds a waitlist template.
 - Installable custom plugin bundles: JSON manifests add presets, templates, prompt guidance and head/body snippets, with install/uninstall endpoints and a Plugins & themes dialog.
 - Six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast) with CSS-variable tokens, persisted in the UI store and available from the command palette and plugins dialog.
-- Custom domains for share links: add a domain, verify ownership via a `_purl.<domain>` TXT record, and use the verified domain in public share URLs (`/api/projects/{id}/domains`).
 - Figma plugin (`figma-plugin/`) that syncs Purl design-system tokens into Figma Variables and Paint Styles.
 - First-run onboarding card and a responsive mobile topbar.
 - Mock mode now follows the resolved design-system tokens, emits `data-purl-section` markers and aligns preset font tokens with the handcrafted preset pages.
 
 ### Changed
 
-- Quality gate controls were removed from the QA panel and the code export menu; QA now focuses on design critique, browser checks, visual regression and auto-fix.
-- Custom domains were removed from the Share dialog; share links and review links remain.
 - Launch add-ons and the custom plugin manifest editor are collapsed behind advanced sections in the Plugins dialog.
 - Token usage is no longer shown in the header.
-- Purl is positioned as a design platform: the topbar now exposes Share directly, while Deploy and Site structure are removed from the main UI (the dialogs remain available in the codebase for advanced/self-hosted use). The pages bar no longer links to the site structure editor.
-- The command palette no longer offers Deploy, and StackBlitz only appears while the code view is active.
-- Quality gate, custom domains, launch add-ons and the custom plugin manifest editor are labelled as advanced/optional surfaces so the core design loop stays primary.
+- Purl is positioned as a design platform: the topbar exposes Share directly, and the pages bar keeps page editing without a site structure editor.
+- The command palette focuses on design actions, and StackBlitz only appears while the code view is active.
 - Built-in plugins are grouped into Design add-ons and Launch add-ons; the catalog now includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
 - The QA panel can filter between Design and Technical checks while keeping all sections visible by default.
 
 ### Removed
 
 - Netlify Forms is no longer a built-in plugin; it remains available as a custom manifest using the `netlifyforms` postprocess.
+- Deploy and rollback to Netlify/GitHub Pages, custom domains/DNS, quality gate and the site structure editor (sitemap, robots.txt, 404, favicon, OG image) were removed; Purl is a design platform, not a website development tool.
 
 ### Fixed
 
@@ -103,9 +97,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Primary buttons meet WCAG AA contrast in the dark and amber themes (`primary-600` darkened, hover uses `primary-700`), fixing the landing and command-palette axe scans.
 - Playwright config uses 4 workers and a 90s timeout so Vite's cold start no longer trips the first navigation.
 - Autosave now persists the design system, QA report and site plan, keeps the home page as the project's current code when editing other pages, and avoids redundant save loops.
-- API client handles empty/204 responses on delete operations; project/page deletion cleans up share links and deployments.
+- API client handles empty/204 responses on delete operations; project/page deletion cleans up share links.
 - Export escaping for JSX text/attributes, custom CSS properties, Vue/Svelte/Astro templates and Tailwind config; section replacement preserves `data-purl-section` markers and unwraps nested documents.
-- Structured pipeline no longer duplicates plan events; deploy validation rejects invalid site ids/repos and quotes branch paths; CLI/MCP payload guards added.
+- Structured pipeline no longer duplicates plan events; CLI/MCP payload guards added.
 
 ### Security
 

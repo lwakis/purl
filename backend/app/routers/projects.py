@@ -16,7 +16,6 @@ from app.database import (
     Asset,
     ChatMessage,
     CustomSection,
-    Deployment,
     Project,
     ProjectPage,
     ProjectVersion,
@@ -37,7 +36,7 @@ from app.models import (
     ProjectVersionCreate,
     ProjectVersionResponse,
 )
-from app.services.site_service import normalize_redirects, rewrite_page_links
+from app.services.page_links import rewrite_page_links
 from app.utils import generate_session_id
 
 router = APIRouter(prefix='/api/projects', tags=['projects'])
@@ -92,8 +91,6 @@ def _project_to_response(p: Project) -> ProjectResponse:
         qa_report=_loads(p.qa_report),
         site_plan=_loads(p.site_plan),
         locked_sections=[str(item) for item in _loads_list(p.locked_sections)],
-        redirects=normalize_redirects(_loads_list(p.redirects)),
-        quality_gate=_loads(p.quality_gate),
         tags=[str(item) for item in _loads_list(p.tags)],
         favorite=bool(p.favorite),
         brief=_loads(p.brief),
@@ -171,8 +168,6 @@ async def create_project(
         qa_report=_dumps(req.qa_report),
         site_plan=_dumps(req.site_plan),
         locked_sections=_dumps(req.locked_sections),
-        redirects=_dumps(normalize_redirects(req.redirects)),
-        quality_gate=_dumps(req.quality_gate),
         tags=_dumps([str(item) for item in req.tags]),
         favorite=bool(req.favorite),
         brief=_dumps(req.brief),
@@ -222,8 +217,6 @@ async def import_project(
             if isinstance(payload.get('locked_sections'), list)
             else []
         ),
-        redirects=_dumps(normalize_redirects(payload.get('redirects'))),
-        quality_gate=_dumps(_dict_or_none(payload.get('quality_gate'))),
         tags=_dumps(
             [str(item) for item in payload.get('tags', [])]
             if isinstance(payload.get('tags'), list)
@@ -325,8 +318,6 @@ async def duplicate_project(
         qa_report=source.qa_report,
         site_plan=source.site_plan,
         locked_sections=source.locked_sections,
-        redirects=source.redirects,
-        quality_gate=source.quality_gate,
         tags=source.tags,
         favorite=source.favorite,
         brief=source.brief,
@@ -413,10 +404,6 @@ async def update_project(
         project.site_plan = _dumps(req.site_plan)
     if 'locked_sections' in req.model_fields_set:
         project.locked_sections = _dumps([str(item) for item in (req.locked_sections or [])])
-    if 'redirects' in req.model_fields_set:
-        project.redirects = _dumps(normalize_redirects(req.redirects or []))
-    if 'quality_gate' in req.model_fields_set:
-        project.quality_gate = _dumps(req.quality_gate)
     if 'tags' in req.model_fields_set:
         project.tags = _dumps([str(item) for item in (req.tags or [])])
     if 'favorite' in req.model_fields_set:
@@ -436,7 +423,6 @@ async def delete_project(
     """Delete a project and all of its related rows."""
     project = await _get_project_or_404(db, project_id)
     await db.execute(delete(ShareLink).where(ShareLink.project_id == project_id))
-    await db.execute(delete(Deployment).where(Deployment.project_id == project_id))
     await db.execute(delete(ReviewComment).where(ReviewComment.project_id == project_id))
     await db.execute(delete(Asset).where(Asset.project_id == project_id))
     await db.execute(delete(CustomSection).where(CustomSection.project_id == project_id))
@@ -730,10 +716,6 @@ async def update_page(
         project = await _get_project_or_404(db, project_id)
         if project.current_code:
             project.current_code = rewrite_page_links(project.current_code, old_slug, req.slug)
-        redirects = normalize_redirects(_loads_list(project.redirects))
-        redirects = [rule for rule in redirects if rule['from'] != old_slug]
-        redirects.append({'from': old_slug, 'to': req.slug})
-        project.redirects = _dumps(normalize_redirects(redirects))
     if req.title is not None:
         page.title = req.title
     if req.html is not None:
@@ -828,8 +810,6 @@ async def export_project(
         'qa_report': _loads(project.qa_report),
         'site_plan': _loads(project.site_plan),
         'locked_sections': [str(item) for item in _loads_list(project.locked_sections)],
-        'redirects': normalize_redirects(_loads_list(project.redirects)),
-        'quality_gate': _loads(project.quality_gate),
         'brief': _loads(project.brief),
         'versions': [
             {

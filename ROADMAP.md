@@ -85,7 +85,7 @@ What's in the repo right now:
 - [x] Presentation export — render the current page to PNG or PDF from the preview header
 - [x] Brand lock and moodboard wiring — brand-kit logo/palette in the design-system prompt, locked tokens/logo preserved, moodboard reference notes merged into the brief
 - [x] Component Library and Icon & Illustration Library deterministic postprocess steps
-- [x] Main UI repositioned around the design loop — Share is direct in the topbar; Deploy, Site structure, custom domains, quality gate, launch add-ons and custom plugin manifests are advanced/optional surfaces
+- [x] Main UI repositioned around the design loop — Share is direct in the topbar; launch add-ons and custom plugin manifests are advanced/optional surfaces
 
 ### P0 — generation quality and control
 
@@ -111,10 +111,9 @@ What's in the repo right now:
 - [x] Starter templates gallery (7 page types + 7 preset variants) and URL import
 - [x] Custom style presets — create and delete user-defined presets from the UI or API
 - [x] Share links with public `/share/{token}` pages, expiry and view counts
-- [x] One-click deploy to Netlify and GitHub Pages with deployment history
 - [x] Deep links (`?project=&page=&version=`) and URL sync
 - [x] MCP server (stdio JSON-RPC) exposing templates, presets, generation, iteration, section regeneration, patching, QA, design-system export, URL import, share links and project reads
-- [x] `purl` CLI — generate, iterate, qa, export, templates, share, deploy, enhance, models, presets
+- [x] `purl` CLI — generate, iterate, qa, export, templates, share, enhance, models, presets
 - [x] GitHub Action for design QA (`.github/actions/design-qa`) and workflow
 - [x] Eval harness — 50 briefs, mock/real runs, QA scoring, competitor comparison directory, blind LLM judge and markdown report
 - [x] QA depth — broken anchor links, failed fonts, performance budget (LCP/CLS/weight/requests/render-blocking) and visual-regression baselines (`QA_BASELINE_DIR`, `--baseline`, `--update-baseline`)
@@ -122,18 +121,15 @@ What's in the repo right now:
 - [x] Real export build verification — `verify_build` on `/api/export`, `purl export --verify-build`, `backend/evals/verify_exports.py` and a CI `export-build` job running `npm install && npm run build` for every framework export
 - [x] Iteration precision — section-level semantic diff (`POST /api/diff`, `purl diff`, MCP `semantic_diff`, Compare modal Sections view) and undo/redo code history with keyboard shortcuts
 - [x] Design-system contract validation — locked tokens enforced during QA and structured iterations get the same auto-repair loop as generation
-- [x] Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation) and all-pages deployment to Netlify and GitHub Pages
+- [x] Whole-site sharing (`/share/{token}/{slug}` with rewritten navigation)
 - [x] Plan/spec panel in the workspace after generation
 - [x] Visual editing — inline text edits, drag/reorder sections, section locks, section transfer between versions and deterministic undo/redo
 - [x] Multi-page visual editing — copy sections between pages and sync shared header/footer sections across the site
 - [x] Live design system + brand kit — logo upload, palette import and one-click apply to every page; save as custom preset
-- [x] Quality gate before export/deploy — configurable error/weight/LCP/CLS/request budgets, force override and deterministic QA auto-fix
-- [x] Site structure editor — page order, home page, slug rename with link rewriting, redirects, generated sitemap/robots/404/favicon/OG image and site archive
 - [x] Figma plugin — sync design-system tokens into Figma Variables and Paint Styles (`figma-plugin/`)
 - [x] Plugin and theme system — built-in connectable plugins for SEO, structured data, local business, forms, PWA/mobile, accessibility, performance, RTL, legal/consent, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
-- [x] Custom domains for shares — add a domain, verify ownership via DNS TXT and use it in public share links
 - [x] First-run onboarding card and responsive mobile topbar
-- [x] Custom templates from projects; deployment rollback and version preview links
+- [x] Custom templates from projects and public preview links for saved versions
 
 ## Possible (not committed)
 
@@ -143,7 +139,6 @@ Ideas that may or may not be worth building. Nothing here is a promise.
 |---|---|
 | [ ] Community plugin registry | Plugins are installed from local JSON manifests today; a hosted registry and discovery UI remain future work |
 | [ ] More shell themes | Six themes ship today; additional themes can be added as CSS-variable token sets |
-| [ ] Per-link custom domains | Domains are verified per project and used for its share links; per-link domain selection is not planned yet |
 
 ## Out of scope
 
