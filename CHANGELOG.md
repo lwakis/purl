@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Drag-and-drop section reordering in the visual editor panel (alongside the existing preview drag-and-drop and keyboard move buttons).
 - Motion Presets plugin now applies a deterministic `motion` postprocess (subtle section entrance, hover transitions and a reduced-motion override) and the design catalog adds Component Library and Icon & Illustration Library plugins.
 - Visual diff mode in the version comparison modal (opacity slider over two sandboxed previews).
-- Design/Launch plugin groups plus new design add-ons: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
+- Design add-ons: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
 - Configurable Playwright ports (`PURL_E2E_BACKEND_PORT`, `PURL_E2E_FRONTEND_PORT`) and e2e coverage for variants, review comments and the asset library.
 - Deterministic offline design critique in QA (`design_critique_service.py`): hierarchy, typography, palette, layout, responsive rules, CTA and polish checks produce a score, verdict, strengths, concrete issues and suggested fixes in `report.design`, `checks.design`, the QA prompt block and the QA panel — no extra LLM call required.
 - Playwright visual regression for all six shell themes (`frontend/e2e/themes.spec.ts` + snapshots) and an end-to-end plugins flow covering theme switching, connecting the SEO plugin and applying it to the project (`frontend/e2e/plugins.spec.ts`).
@@ -70,7 +70,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Public preview links for saved versions.
 - Browser QA and visual regression in the QA panel: project-scoped baselines stored in SQLite, current/baseline/diff screenshots, baseline approval/reset, browser check summary and performance metrics (`/api/projects/{id}/qa/browser`, `/api/projects/{id}/qa/baselines`).
 - Multi-page visual editing: copy a section to another page and sync a shared header/footer to every page (`/api/projects/{id}/pages/transfer-section`, `/api/projects/{id}/pages/sync-section`).
-- Built-in plugin catalog with connect/disconnect toggles: SEO & Social, Structured Data, Local Business, Netlify Forms, PWA & Mobile, Accessibility Pro, Performance, RTL & Localization, Legal & Consent, Conversion & CTA, E-commerce Kit and Content Studio. Plugins add prompt guidance, presets/templates, head/body snippets and deterministic HTML post-processing, and can be applied to an existing project (`/api/plugins`, `/api/projects/{id}/plugins/apply`). Structured Data adds WebPage/Article/Product/FAQPage JSON-LD; Local Business adds LocalBusiness JSON-LD and cafe/service templates; Netlify Forms makes forms submittable on Netlify and adds contact/booking templates; PWA & Mobile injects manifest/theme-color/mobile meta tags; Legal & Consent ships privacy/terms templates; Content Studio adds an FAQ template; Conversion & CTA adds a waitlist template.
+- Built-in plugin catalog with connect/disconnect toggles: Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets, Component Library, Icon & Illustration Library, Forms & Booking, Accessibility Pro, Conversion & CTA, E-commerce Kit and Content Studio. Plugins add prompt guidance, presets/templates, head/body snippets and deterministic HTML post-processing, and can be applied to an existing project (`/api/plugins`, `/api/projects/{id}/plugins/apply`). Content Studio adds an FAQ template; Conversion & CTA adds a waitlist template.
 - Installable custom plugin bundles: JSON manifests add presets, templates, prompt guidance and head/body snippets, with install/uninstall endpoints and a Plugins & themes dialog.
 - Six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast) with CSS-variable tokens, persisted in the UI store and available from the command palette and plugins dialog.
 - Figma plugin (`figma-plugin/`) that syncs Purl design-system tokens into Figma Variables and Paint Styles.
@@ -79,17 +79,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Launch add-ons and the custom plugin manifest editor are collapsed behind advanced sections in the Plugins dialog.
+- The custom plugin manifest editor is collapsed behind an advanced section in the Plugins dialog.
 - Token usage is no longer shown in the header.
 - Purl is positioned as a design platform: the topbar exposes Share directly, and the pages bar keeps page editing without a site structure editor.
 - The command palette focuses on design actions, and StackBlitz only appears while the code view is active.
-- Built-in plugins are grouped into Design add-ons and Launch add-ons; the catalog now includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
+- Built-in plugins are Design add-ons; the catalog includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
 - The QA panel can filter between Design and Technical checks while keeping all sections visible by default.
 
 ### Removed
 
 - Netlify Forms is no longer a built-in plugin; it remains available as a custom manifest using the `netlifyforms` postprocess.
 - Deploy and rollback to Netlify/GitHub Pages, custom domains/DNS, quality gate and the site structure editor (sitemap, robots.txt, 404, favicon, OG image) were removed; Purl is a design platform, not a website development tool.
+- Built-in Launch add-ons (SEO & Social, Structured Data, Local Business, PWA & Mobile, Performance, RTL & Localization, Legal & Consent) were removed from the catalog; custom plugin manifests can still use their postprocess steps.
 
 ### Fixed
 

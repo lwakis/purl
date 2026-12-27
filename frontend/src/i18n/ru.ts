@@ -598,26 +598,7 @@ export const ru = {
       'Подключайте нужные возможности: они влияют на новые генерации и применяются к текущему проекту по кнопке.',
     groupDesign: 'Дизайн-плагины',
     groupDesignHint: 'Бренд, типографика, палитра, сетка и motion',
-    groupLaunch: 'Плагины запуска',
-    groupLaunchHint:
-      'Необязательные SEO, хостинг, комплаенс и производительность — вне дизайн-цикла.',
     catalog: {
-      seoSocial: {
-        name: 'SEO и соцсети',
-        description: 'Добавляет meta description, Open Graph, Twitter-карточки и JSON-LD.',
-        category: 'SEO',
-      },
-      structuredData: {
-        name: 'Структурированные данные',
-        description:
-          'Добавляет JSON-LD WebPage, Article, Product и FAQPage для расширенной выдачи.',
-        category: 'SEO',
-      },
-      localBusiness: {
-        name: 'Локальный бизнес',
-        description: 'JSON-LD LocalBusiness и шаблоны для кафе и сферы услуг.',
-        category: 'Локальный бизнес',
-      },
       formsDesign: {
         name: 'Формы и запись',
         description: 'Добавляет доступные шаблоны контактной страницы и записи.',
@@ -658,30 +639,10 @@ export const ru = {
         description: 'Единый стиль иконок и иллюстраций по толщине линий и цвету.',
         category: 'Графика',
       },
-      pwa: {
-        name: 'PWA и мобильные',
-        description: 'Добавляет web app manifest, theme-color и мобильные meta-теги.',
-        category: 'Мобильные',
-      },
       a11yPro: {
         name: 'Доступность Pro',
         description: 'Добавляет skip-link, видимый фокус, ориентиры и исправляет alt.',
         category: 'Доступность',
-      },
-      performance: {
-        name: 'Производительность',
-        description: 'Ленивая загрузка изображений и iframe, асинхронное декодирование.',
-        category: 'Скорость',
-      },
-      rtlReady: {
-        name: 'RTL и локализация',
-        description: 'Выставляет направление и язык документа для RTL-локалей.',
-        category: 'Локализация',
-      },
-      legalConsent: {
-        name: 'Юридические и cookie',
-        description: 'Добавляет баннер согласия на cookie и безопасные внешние ссылки.',
-        category: 'Комплаенс',
       },
       conversionCta: {
         name: 'Конверсия и CTA',

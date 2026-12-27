@@ -25,21 +25,6 @@ const BUILTIN_LABELS: Record<
   string,
   { name: TranslationKey; description: TranslationKey; category: TranslationKey }
 > = {
-  'seo-social': {
-    name: 'plugins.catalog.seoSocial.name',
-    description: 'plugins.catalog.seoSocial.description',
-    category: 'plugins.catalog.seoSocial.category',
-  },
-  'structured-data': {
-    name: 'plugins.catalog.structuredData.name',
-    description: 'plugins.catalog.structuredData.description',
-    category: 'plugins.catalog.structuredData.category',
-  },
-  'local-business': {
-    name: 'plugins.catalog.localBusiness.name',
-    description: 'plugins.catalog.localBusiness.description',
-    category: 'plugins.catalog.localBusiness.category',
-  },
   'forms-design': {
     name: 'plugins.catalog.formsDesign.name',
     description: 'plugins.catalog.formsDesign.description',
@@ -80,30 +65,10 @@ const BUILTIN_LABELS: Record<
     description: 'plugins.catalog.iconLibrary.description',
     category: 'plugins.catalog.iconLibrary.category',
   },
-  pwa: {
-    name: 'plugins.catalog.pwa.name',
-    description: 'plugins.catalog.pwa.description',
-    category: 'plugins.catalog.pwa.category',
-  },
   'a11y-pro': {
     name: 'plugins.catalog.a11yPro.name',
     description: 'plugins.catalog.a11yPro.description',
     category: 'plugins.catalog.a11yPro.category',
-  },
-  performance: {
-    name: 'plugins.catalog.performance.name',
-    description: 'plugins.catalog.performance.description',
-    category: 'plugins.catalog.performance.category',
-  },
-  'rtl-ready': {
-    name: 'plugins.catalog.rtlReady.name',
-    description: 'plugins.catalog.rtlReady.description',
-    category: 'plugins.catalog.rtlReady.category',
-  },
-  'legal-consent': {
-    name: 'plugins.catalog.legalConsent.name',
-    description: 'plugins.catalog.legalConsent.description',
-    category: 'plugins.catalog.legalConsent.category',
   },
   'conversion-cta': {
     name: 'plugins.catalog.conversionCta.name',
@@ -417,36 +382,10 @@ export default function PluginsDialog() {
           ) : catalog.length === 0 ? (
             <p className="text-sm text-surface-400">{t('plugins.empty')}</p>
           ) : (
-            <div className="space-y-4">
-              {(['design', 'launch'] as const).map((group) => {
-                const items = catalog.filter((item) => (item.group || 'launch') === group);
-                if (items.length === 0) return null;
-                if (group === 'launch') {
-                  return (
-                    <details
-                      key={group}
-                      className="rounded-lg border border-line bg-surface-900/40 p-2"
-                    >
-                      <summary className="cursor-pointer exposure-label text-surface-500">
-                        {t('plugins.groupLaunch')}
-                      </summary>
-                      <p className="text-[11px] text-surface-500 mt-1 mb-2">
-                        {t('plugins.groupLaunchHint')}
-                      </p>
-                      <ul className="space-y-2">{items.map(renderPluginCard)}</ul>
-                    </details>
-                  );
-                }
-                return (
-                  <div key={group}>
-                    <p className="exposure-label text-surface-500">{t('plugins.groupDesign')}</p>
-                    <p className="text-[11px] text-surface-500 mb-2">
-                      {t('plugins.groupDesignHint')}
-                    </p>
-                    <ul className="space-y-2">{items.map(renderPluginCard)}</ul>
-                  </div>
-                );
-              })}
+            <div>
+              <p className="exposure-label text-surface-500">{t('plugins.groupDesign')}</p>
+              <p className="text-[11px] text-surface-500 mb-2">{t('plugins.groupDesignHint')}</p>
+              <ul className="space-y-2">{catalog.map(renderPluginCard)}</ul>
             </div>
           )}
         </section>

@@ -225,15 +225,8 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
     catalog = client.get('/api/plugins').json()['catalog']
     ids = {item['slug'] for item in catalog}
     assert {
-        'seo-social',
-        'structured-data',
-        'local-business',
         'forms-design',
-        'pwa',
         'a11y-pro',
-        'performance',
-        'rtl-ready',
-        'legal-consent',
         'conversion-cta',
         'ecommerce-kit',
         'content-studio',
@@ -249,25 +242,13 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
     assert all(item['builtin'] for item in catalog)
     by_slug = {item['slug']: item for item in catalog}
     assert by_slug['brand-kit']['group'] == 'design'
-    assert by_slug['seo-social']['group'] == 'launch'
 
     try:
-        enabled = client.post('/api/plugins/seo-social/enable')
+        enabled = client.post('/api/plugins/a11y-pro/enable')
         assert enabled.status_code == 200
         assert enabled.json()['enabled'] is True
-        assert client.delete('/api/plugins/seo-social').status_code == 400
+        assert client.delete('/api/plugins/a11y-pro').status_code == 400
 
-        resp = client.post(
-            '/api/generate',
-            json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-seo'},
-        )
-        html = extract_complete_html(resp.text)
-        assert 'property="og:title"' in html
-        assert 'application/ld+json' in html
-        assert 'data-purl-plugin="seo-social"' in html
-
-        a11y = client.post('/api/plugins/a11y-pro/enable')
-        assert a11y.status_code == 200
         resp = client.post(
             '/api/generate',
             json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-a11y'},
@@ -283,7 +264,6 @@ def test_builtin_plugin_catalog_toggle_and_generation(client):
         json={'prompt': 'Landing page for a coffee shop', 'session_id': 'plugin-off'},
     )
     html = extract_complete_html(resp.text)
-    assert 'property="og:title"' not in html
     assert 'purl-skip-link' not in html
 
 
@@ -316,7 +296,7 @@ def test_builtin_plugin_assets_and_custom_manifest(client, create_project):
 
         reserved = client.post(
             '/api/plugins/install',
-            json={'manifest': {'id': 'seo-social', 'name': 'Duplicate', 'prompt': 'x'}},
+            json={'manifest': {'id': 'conversion-cta', 'name': 'Duplicate', 'prompt': 'x'}},
         )
         assert reserved.status_code == 409
 
@@ -349,12 +329,22 @@ def test_builtin_plugin_assets_and_custom_manifest(client, create_project):
 
 @pytest.mark.asyncio
 async def test_builtin_plugin_transforms_are_idempotent():
-    plugins = [
+    design_plugins = [
         {'slug': item['id'], 'name': item['name'], 'manifest': item} for item in BUILTIN_PLUGINS
     ]
+    launch_manifest = {
+        'id': 'launch-pack',
+        'name': 'Launch pack',
+        'postprocess': ['seo', 'schema', 'localbusiness', 'pwa', 'performance', 'rtl', 'consent'],
+    }
+    plugins = [
+        {'slug': 'launch-pack', 'name': 'Launch pack', 'manifest': launch_manifest}
+    ] + design_plugins
     html = _HTML.replace(
         '<footer data-purl-section="footer"><p>Footer</p></footer>',
         '<footer data-purl-section="footer"><p>Footer</p></footer>'
+        '<address>12 Market Street</address><a href="tel:+15550101234">Call</a>'
+        '<p data-purl-section="hours">Mon-Fri 7-18</p>'
         '<img src="hero.png"><iframe src="https://example.com"></iframe>'
         '<a href="https://example.com" target="_blank">External</a>',
     )
@@ -372,16 +362,20 @@ async def test_builtin_plugin_transforms_are_idempotent():
     assert 'prefers-reduced-motion: reduce' in once
     assert apply_plugins_to_html(once, plugins, prompt='Landing page for a coffee shop') == once
 
-    rtl_manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'rtl-ready')
-    rtl = [{'slug': 'rtl-ready', 'name': 'RTL', 'manifest': rtl_manifest}]
+    rtl = [{'slug': 'rtl-ready', 'name': 'RTL', 'manifest': {'postprocess': ['rtl']}}]
     arabic = apply_plugins_to_html(_HTML, rtl, prompt='صفحة هبوط لمقهى')
     assert 'dir="rtl"' in arabic
     assert 'lang="ar"' in arabic
 
 
 def test_structured_data_plugin_extracts_article_product_and_faq():
-    manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'structured-data')
-    plugins = [{'slug': 'structured-data', 'name': 'Structured Data', 'manifest': manifest}]
+    plugins = [
+        {
+            'slug': 'structured-data',
+            'name': 'Structured Data',
+            'manifest': {'postprocess': ['schema']},
+        }
+    ]
     html = (
         '<!DOCTYPE html><html lang="en"><head><title>Widget</title></head><body>'
         '<article><h1>Widget</h1><p>A useful widget for teams.</p>'
@@ -401,32 +395,26 @@ def test_structured_data_plugin_extracts_article_product_and_faq():
     assert apply_plugins_to_html(out, plugins, prompt='Product page for Widget') == out
 
 
-def test_local_business_plugin_adds_schema_and_templates(client):
-    _disable_all_plugins(client)
-    try:
-        enabled = client.post('/api/plugins/local-business/enable')
-        assert enabled.status_code == 200
-        assert len(enabled.json()['template_slugs']) == 2
-        templates = client.get('/api/templates').json()['templates']
-        assert any(item['name'] == 'Cafe / restaurant' for item in templates)
-        assert any(item['name'] == 'Service business' for item in templates)
-
-        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'local-business')
-        plugins = [{'slug': 'local-business', 'name': 'Local Business', 'manifest': manifest}]
-        html = (
-            '<!DOCTYPE html><html lang="en"><head><title>Cafe</title></head><body>'
-            '<h1>Cafe</h1><address>12 Market Street</address>'
-            '<a href="tel:+15550101234">Call</a>'
-            '<p data-purl-section="hours">Mon-Fri 7-18</p></body></html>'
-        )
-        out = apply_plugins_to_html(html, plugins, prompt='Cafe page')
-        assert 'data-schema-type="LocalBusiness"' in out
-        assert '"telephone": "+15550101234"' in out
-        assert '"streetAddress": "12 Market Street"' in out
-        assert '"openingHours": "Mon-Fri 7-18"' in out
-        assert apply_plugins_to_html(out, plugins, prompt='Cafe page') == out
-    finally:
-        _disable_all_plugins(client)
+def test_local_business_postprocess_adds_schema():
+    plugins = [
+        {
+            'slug': 'local-business',
+            'name': 'Local Business',
+            'manifest': {'postprocess': ['localbusiness']},
+        }
+    ]
+    html = (
+        '<!DOCTYPE html><html lang="en"><head><title>Cafe</title></head><body>'
+        '<h1>Cafe</h1><address>12 Market Street</address>'
+        '<a href="tel:+15550101234">Call</a>'
+        '<p data-purl-section="hours">Mon-Fri 7-18</p></body></html>'
+    )
+    out = apply_plugins_to_html(html, plugins, prompt='Cafe page')
+    assert 'data-schema-type="LocalBusiness"' in out
+    assert '"telephone": "+15550101234"' in out
+    assert '"streetAddress": "12 Market Street"' in out
+    assert '"openingHours": "Mon-Fri 7-18"' in out
+    assert apply_plugins_to_html(out, plugins, prompt='Cafe page') == out
 
 
 def test_forms_design_plugin_and_custom_netlify_postprocess(client):
@@ -471,37 +459,20 @@ def test_forms_design_plugin_and_custom_netlify_postprocess(client):
         _disable_all_plugins(client)
 
 
-def test_pwa_plugin(client):
+def test_pwa_postprocess():
+    plugins = [{'slug': 'pwa', 'name': 'PWA & Mobile', 'manifest': {'postprocess': ['pwa']}}]
+    out = apply_plugins_to_html(_HTML, plugins, prompt='Landing page')
+    assert 'rel="manifest"' in out
+    assert 'href="manifest.webmanifest"' in out
+    assert 'name="theme-color"' in out
+    assert 'rel="apple-touch-icon"' in out
+    assert 'name="mobile-web-app-capable"' in out
+    assert apply_plugins_to_html(out, plugins, prompt='Landing page') == out
+
+
+def test_content_studio_plugin_templates(client):
     _disable_all_plugins(client)
     try:
-        enabled = client.post('/api/plugins/pwa/enable')
-        assert enabled.status_code == 200
-        assert enabled.json()['template_slugs'] == []
-
-        manifest = next(item for item in BUILTIN_PLUGINS if item['id'] == 'pwa')
-        plugins = [{'slug': 'pwa', 'name': 'PWA & Mobile', 'manifest': manifest}]
-        out = apply_plugins_to_html(_HTML, plugins, prompt='Landing page')
-        assert 'rel="manifest"' in out
-        assert 'href="manifest.webmanifest"' in out
-        assert 'name="theme-color"' in out
-        assert 'rel="apple-touch-icon"' in out
-        assert 'name="mobile-web-app-capable"' in out
-        assert apply_plugins_to_html(out, plugins, prompt='Landing page') == out
-
-    finally:
-        _disable_all_plugins(client)
-
-
-def test_legal_and_content_plugin_templates(client):
-    _disable_all_plugins(client)
-    try:
-        legal = client.post('/api/plugins/legal-consent/enable')
-        assert legal.status_code == 200
-        assert len(legal.json()['template_slugs']) == 2
-        templates = client.get('/api/templates').json()['templates']
-        assert any(item['name'] == 'Privacy policy' for item in templates)
-        assert any(item['name'] == 'Terms of service' for item in templates)
-
         content = client.post('/api/plugins/content-studio/enable')
         assert content.status_code == 200
         assert len(content.json()['template_slugs']) == 3

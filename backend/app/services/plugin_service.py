@@ -53,8 +53,7 @@ _POSTPROCESS = {
     'icons',
 }
 
-# Design add-ons shape the visual result; launch add-ons prepare a page for
-# hosting, SEO and compliance. The UI groups the catalog by this field.
+# Design add-ons shape the visual result. The UI groups the catalog by this field.
 _PLUGIN_GROUPS = {
     'brand-kit': 'design',
     'typography-pairing': 'design',
@@ -66,13 +65,6 @@ _PLUGIN_GROUPS = {
     'conversion-cta': 'design',
     'ecommerce-kit': 'design',
     'content-studio': 'design',
-    'seo-social': 'launch',
-    'structured-data': 'launch',
-    'local-business': 'launch',
-    'pwa': 'launch',
-    'performance': 'launch',
-    'rtl-ready': 'launch',
-    'legal-consent': 'launch',
 }
 
 
@@ -356,150 +348,7 @@ def _contact_templates() -> list[dict[str, Any]]:
     ]
 
 
-def _local_templates() -> list[dict[str, Any]]:
-    return [
-        {
-            'name': 'Cafe / restaurant',
-            'description': 'Local venue page with menu highlights, hours, address and phone.',
-            'category': 'local',
-            'tags': ['local', 'cafe', 'restaurant'],
-            'prompt': 'Cafe or restaurant page with menu highlights, opening hours, address and phone',
-            'html': _template_html(
-                'Cafe — Northstar Coffee',
-                '<header data-purl-section="header"><strong>Northstar Coffee</strong>'
-                '<nav aria-label="Main"><a href="#menu">Menu</a><a href="#visit">Visit</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Slow coffee, baked daily</h1>'
-                '<p>Small-batch roasts and fresh pastries in the old town.</p>'
-                '<a class="btn" href="tel:+15550101234">Call to reserve</a></section>'
-                '<section id="menu" data-purl-section="menu"><h2>Menu highlights</h2>'
-                '<div class="grid"><div class="card"><h3>Filter coffee</h3><p>$4 · Single origin</p></div>'
-                '<div class="card"><h3>Flat white</h3><p>$4.50 · House blend</p></div>'
-                '<div class="card"><h3>Almond croissant</h3><p>$4 · Baked this morning</p></div></div></section>'
-                '<section id="visit" data-purl-section="location"><h2>Visit us</h2>'
-                '<address>12 Market Street, Portland, OR 97205</address>'
-                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
-                '<p data-purl-section="hours">Mon–Fri 7:00–18:00 · Sat–Sun 8:00–17:00</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar Coffee</p></footer>',
-            ),
-        },
-        {
-            'name': 'Service business',
-            'description': 'Local service page with offer, service area, hours and phone CTA.',
-            'category': 'local',
-            'tags': ['local', 'services', 'booking'],
-            'prompt': 'Local service business page with services, service area, hours and phone CTA',
-            'html': _template_html(
-                'Service business — Northstar Studio',
-                '<header data-purl-section="header"><strong>Northstar Studio</strong>'
-                '<nav aria-label="Main"><a href="#services">Services</a><a href="#contact">Contact</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Friendly help for your home</h1>'
-                '<p>Trusted local team, transparent pricing and same-week appointments.</p>'
-                '<a class="btn" href="tel:+15550101234">Call for a quote</a></section>'
-                '<section id="services" data-purl-section="services"><h2>What we do</h2>'
-                '<div class="grid"><div class="card"><h3>Repairs</h3><p>Fast fixes with a clear estimate.</p></div>'
-                '<div class="card"><h3>Installations</h3><p>Done right the first time.</p></div>'
-                '<div class="card"><h3>Maintenance</h3><p>Keep everything running smoothly.</p></div></div></section>'
-                '<section id="contact" data-purl-section="location"><h2>Contact</h2>'
-                '<address>48 Oak Avenue, Portland, OR 97209</address>'
-                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
-                '<p data-purl-section="hours">Mon–Sat 8:00–18:00</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar Studio</p></footer>',
-            ),
-        },
-    ]
-
-
-def _legal_templates() -> list[dict[str, Any]]:
-    return [
-        {
-            'name': 'Privacy policy',
-            'description': 'Plain-language privacy policy starter with cookies and rights sections.',
-            'category': 'legal',
-            'tags': ['legal', 'privacy', 'compliance'],
-            'prompt': 'Privacy policy page with data collection, cookies, sharing and rights sections',
-            'html': _template_html(
-                'Privacy policy',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
-                '<main><article><section data-purl-section="hero"><h1>Privacy policy</h1>'
-                '<p>Last updated: March 2026</p></section>'
-                '<section data-purl-section="data"><h2>What we collect</h2>'
-                '<p>We collect the details you submit through forms, plus basic usage data.</p></section>'
-                '<section data-purl-section="cookies"><h2>Cookies</h2>'
-                '<p>We use essential cookies and, with consent, analytics cookies.</p></section>'
-                '<section data-purl-section="rights"><h2>Your rights</h2>'
-                '<p>You can request access, correction or deletion of your personal data.</p></section>'
-                '<section id="contact" data-purl-section="contact"><h2>Contact</h2>'
-                '<p>Questions? Email privacy@example.com.</p></section></article></main>'
-                '<footer data-purl-section="footer"><p>© Northstar. Replace this starter with legal advice.</p></footer>',
-            ),
-        },
-        {
-            'name': 'Terms of service',
-            'description': 'Terms of service starter with acceptable use and liability sections.',
-            'category': 'legal',
-            'tags': ['legal', 'terms', 'compliance'],
-            'prompt': 'Terms of service page with acceptance, use, payments and liability sections',
-            'html': _template_html(
-                'Terms of service',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
-                '<main><article><section data-purl-section="hero"><h1>Terms of service</h1>'
-                '<p>Last updated: March 2026</p></section>'
-                '<section data-purl-section="acceptance"><h2>Acceptance</h2>'
-                '<p>By using this site you agree to these terms.</p></section>'
-                '<section data-purl-section="use"><h2>Acceptable use</h2>'
-                '<p>Do not misuse the service or attempt to disrupt it.</p></section>'
-                '<section data-purl-section="payments"><h2>Payments</h2>'
-                '<p>Paid plans renew automatically until cancelled.</p></section>'
-                '<section data-purl-section="liability"><h2>Liability</h2>'
-                '<p>The service is provided as is, to the extent permitted by law.</p></section>'
-                '<section id="contact" data-purl-section="contact"><h2>Contact</h2>'
-                '<p>Questions? Email legal@example.com.</p></section></article></main>'
-                '<footer data-purl-section="footer"><p>© Northstar. Replace this starter with legal advice.</p></footer>',
-            ),
-        },
-    ]
-
-
 BUILTIN_PLUGINS: list[dict[str, Any]] = [
-    {
-        'id': 'seo-social',
-        'name': 'SEO & Social',
-        'version': '1.0.0',
-        'description': 'Adds meta description, Open Graph, Twitter cards and WebSite JSON-LD.',
-        'category': 'seo',
-        'prompt': (
-            'Include a concise meta description, Open Graph and Twitter card tags, and a '
-            'WebSite JSON-LD block. Use one clear H1 and semantic headings.'
-        ),
-        'postprocess': ['seo'],
-    },
-    {
-        'id': 'structured-data',
-        'name': 'Structured Data',
-        'version': '1.0.0',
-        'description': 'Adds WebPage, Article, Product and FAQPage JSON-LD for rich search results.',
-        'category': 'seo',
-        'prompt': (
-            'Use semantic HTML for articles, products and FAQs (headings, <time>, <details>) '
-            'so structured data can be extracted.'
-        ),
-        'postprocess': ['schema'],
-    },
-    {
-        'id': 'local-business',
-        'name': 'Local Business',
-        'version': '1.0.0',
-        'description': 'Adds LocalBusiness JSON-LD plus cafe and service-business templates.',
-        'category': 'local',
-        'prompt': (
-            'For local businesses include the business name, address, phone (tel: link), opening '
-            'hours, service area and a clear contact or booking CTA.'
-        ),
-        'postprocess': ['localbusiness'],
-        'templates': _local_templates(),
-    },
     {
         'id': 'forms-design',
         'name': 'Forms & Booking',
@@ -514,18 +363,6 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
         'templates': _contact_templates(),
     },
     {
-        'id': 'pwa',
-        'name': 'PWA & Mobile',
-        'version': '1.0.0',
-        'description': 'Adds a web app manifest, theme color and mobile meta tags.',
-        'category': 'mobile',
-        'prompt': (
-            'Keep mobile navigation simple, touch targets at least 44px and content readable '
-            'at 320px.'
-        ),
-        'postprocess': ['pwa'],
-    },
-    {
         'id': 'a11y-pro',
         'name': 'Accessibility Pro',
         'version': '1.0.0',
@@ -536,43 +373,6 @@ BUILTIN_PLUGINS: list[dict[str, Any]] = [
             'controls, descriptive alt text and reduced-motion support.'
         ),
         'postprocess': ['a11y'],
-    },
-    {
-        'id': 'performance',
-        'name': 'Performance',
-        'version': '1.0.0',
-        'description': 'Lazy-loads images and iframes and adds async decoding.',
-        'category': 'performance',
-        'prompt': (
-            'Keep the page lightweight: avoid heavy libraries, use one or two font families, '
-            'lazy-load below-the-fold media and reserve space for images to avoid layout shift.'
-        ),
-        'postprocess': ['performance'],
-    },
-    {
-        'id': 'rtl-ready',
-        'name': 'RTL & Localization',
-        'version': '1.0.0',
-        'description': 'Sets document direction and language for RTL locales and logical CSS.',
-        'category': 'localization',
-        'prompt': (
-            'Use logical CSS properties (margin-inline, padding-inline, inset-inline), avoid '
-            'direction-specific floats and keep layouts mirrorable for RTL languages.'
-        ),
-        'postprocess': ['rtl'],
-    },
-    {
-        'id': 'legal-consent',
-        'name': 'Legal & Consent',
-        'version': '1.0.0',
-        'description': 'Adds a cookie consent banner and safe external link attributes.',
-        'category': 'legal',
-        'prompt': (
-            'Include an accessible cookie consent notice and make external links safe with '
-            'rel="noopener noreferrer".'
-        ),
-        'postprocess': ['consent'],
-        'templates': _legal_templates(),
     },
     {
         'id': 'conversion-cta',

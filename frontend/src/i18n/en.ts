@@ -594,25 +594,7 @@ export const en: RuDictionary = {
       'Connect only what you need: plugins affect new generations and can be applied to the current project.',
     groupDesign: 'Design add-ons',
     groupDesignHint: 'Brand, typography, palette, layout and motion',
-    groupLaunch: 'Launch add-ons',
-    groupLaunchHint:
-      'Optional SEO, hosting, compliance and performance extras — outside the design loop.',
     catalog: {
-      seoSocial: {
-        name: 'SEO & Social',
-        description: 'Adds meta description, Open Graph, Twitter cards and JSON-LD.',
-        category: 'SEO',
-      },
-      structuredData: {
-        name: 'Structured Data',
-        description: 'Adds WebPage, Article, Product and FAQPage JSON-LD for rich search results.',
-        category: 'SEO',
-      },
-      localBusiness: {
-        name: 'Local Business',
-        description: 'LocalBusiness JSON-LD plus cafe and service-business templates.',
-        category: 'Local business',
-      },
       formsDesign: {
         name: 'Forms & Booking',
         description: 'Adds accessible contact and booking page templates.',
@@ -654,30 +636,10 @@ export const en: RuDictionary = {
         description: 'Keeps icons and illustrations in one coherent stroke and color style.',
         category: 'Imagery',
       },
-      pwa: {
-        name: 'PWA & Mobile',
-        description: 'Adds a web app manifest, theme color and mobile meta tags.',
-        category: 'Mobile',
-      },
       a11yPro: {
         name: 'Accessibility Pro',
         description: 'Adds a skip link, visible focus, landmarks and alt fixes.',
         category: 'Accessibility',
-      },
-      performance: {
-        name: 'Performance',
-        description: 'Lazy-loads images and iframes and adds async decoding.',
-        category: 'Speed',
-      },
-      rtlReady: {
-        name: 'RTL & Localization',
-        description: 'Sets document direction and language for RTL locales.',
-        category: 'Localization',
-      },
-      legalConsent: {
-        name: 'Legal & Consent',
-        description: 'Adds a cookie consent banner and safe external links.',
-        category: 'Compliance',
       },
       conversionCta: {
         name: 'Conversion & CTA',

@@ -166,7 +166,6 @@ const pluginBase = {
 
 const catalog: PluginInfo[] = [
   { ...pluginBase, id: 1, slug: 'brand-kit', name: 'Brand Kit', group: 'design', category: 'brand' },
-  { ...pluginBase, id: 2, slug: 'seo-social', name: 'SEO & Social', group: 'launch', category: 'seo' },
 ];
 
 beforeEach(() => {
@@ -581,14 +580,13 @@ describe('design platform features', () => {
     expect(screen.getAllByTitle(/Предпросмотр дизайна/).length).toBe(2);
   });
 
-  it('PluginsDialog groups design and launch add-ons', async () => {
+  it('PluginsDialog lists design add-ons', async () => {
     vi.mocked(listPlugins).mockResolvedValue({ plugins: [], catalog, active: [] });
     useAppStore.setState({ pluginsOpen: true });
     render(<PluginsDialog />);
     expect(await screen.findByText('Дизайн-плагины')).toBeInTheDocument();
-    expect(screen.getByText('Плагины запуска')).toBeInTheDocument();
     expect(screen.getByText('Бренд-кит')).toBeInTheDocument();
-    expect(screen.getByText('SEO и соцсети')).toBeInTheDocument();
+    expect(screen.queryByText('Плагины запуска')).not.toBeInTheDocument();
   });
 
   it('ReviewOverlay creates and updates comment severity and category', async () => {

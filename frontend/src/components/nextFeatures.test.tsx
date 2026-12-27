@@ -114,16 +114,17 @@ const plugin: PluginInfo = {
 
 const builtinPlugin: PluginInfo = {
   id: 2,
-  slug: 'seo-social',
-  name: 'SEO & Social',
+  slug: 'brand-kit',
+  name: 'Brand Kit',
   version: '1.0.0',
-  description: 'SEO',
+  description: 'Brand',
   manifest: { presets: [], templates: [] },
   preset_slugs: [],
   template_slugs: [],
   enabled: false,
   builtin: true,
-  category: 'seo',
+  group: 'design',
+  category: 'brand',
   created_at: '2024-01-01T00:00:00Z',
 };
 
@@ -291,7 +292,7 @@ describe('next feature pass', () => {
     vi.mocked(enablePlugin).mockResolvedValue({ ...builtinPlugin, enabled: true });
     vi.mocked(disablePlugin).mockResolvedValue({ ...builtinPlugin, enabled: false });
     const appliedHtml =
-      '<!DOCTYPE html><html><head><meta property="og:title" content="x"></head><body></body></html>';
+      '<!DOCTYPE html><html><body data-purl-plugin="brand-kit"></body></html>';
     vi.mocked(applyPluginsToProject).mockResolvedValue({
       pages: [
         {
@@ -304,7 +305,7 @@ describe('next feature pass', () => {
           is_home: true,
         },
       ],
-      applied: ['seo-social'],
+      applied: ['brand-kit'],
       current_code: appliedHtml,
     });
     useAppStore.setState({
@@ -316,13 +317,13 @@ describe('next feature pass', () => {
     const user = userEvent.setup();
 
     render(<PluginsDialog />);
-    expect(await screen.findByText('SEO и соцсети')).toBeInTheDocument();
+    expect(await screen.findByText('Бренд-кит')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Подключить' }));
-    await waitFor(() => expect(enablePlugin).toHaveBeenCalledWith('seo-social'));
+    await waitFor(() => expect(enablePlugin).toHaveBeenCalledWith('brand-kit'));
     expect(await screen.findByRole('button', { name: 'Отключить' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Применить к проекту' }));
     await waitFor(() => expect(applyPluginsToProject).toHaveBeenCalledWith(7));
-    expect(useAppStore.getState().currentCode).toContain('og:title');
+    expect(useAppStore.getState().currentCode).toContain('brand-kit');
   });
 
   it('VisualEditorPanel opens section variants from a section row', async () => {

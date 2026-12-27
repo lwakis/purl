@@ -35,19 +35,18 @@ test('plugins dialog: switch theme, connect a plugin and apply it to the project
   const dialog = page.getByRole('dialog', { name: 'Плагины и темы' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Встроенные плагины', { exact: true })).toBeVisible();
-  await dialog.getByText('Плагины запуска').click();
-  await expect(dialog.getByText('SEO и соцсети')).toBeVisible();
+  await expect(dialog.getByText('Доступность Pro')).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Daylight' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'daylight');
   await dialog.getByRole('button', { name: 'Darkroom' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'darkroom');
 
-  const seoCard = dialog.getByRole('listitem').filter({ hasText: 'SEO и соцсети' });
-  await seoCard.getByRole('button', { name: 'Подключить' }).click();
-  await expect(seoCard.getByRole('button', { name: 'Отключить' })).toBeVisible();
+  const a11yCard = dialog.getByRole('listitem').filter({ hasText: 'Доступность Pro' });
+  await a11yCard.getByRole('button', { name: 'Подключить' }).click();
+  await expect(a11yCard.getByRole('button', { name: 'Отключить' })).toBeVisible();
 
   await dialog.getByRole('button', { name: 'Применить к проекту' }).click();
   await expect(page.getByText('Плагины применены: 1')).toBeVisible();
-  await expect(previewFrame.locator('meta[property="og:title"]')).toHaveCount(1);
+  await expect(previewFrame.locator('.purl-skip-link')).toHaveCount(1);
 });

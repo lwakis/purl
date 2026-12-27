@@ -85,7 +85,7 @@ What's in the repo right now:
 - [x] Presentation export — render the current page to PNG or PDF from the preview header
 - [x] Brand lock and moodboard wiring — brand-kit logo/palette in the design-system prompt, locked tokens/logo preserved, moodboard reference notes merged into the brief
 - [x] Component Library and Icon & Illustration Library deterministic postprocess steps
-- [x] Main UI repositioned around the design loop — Share is direct in the topbar; launch add-ons and custom plugin manifests are advanced/optional surfaces
+- [x] Main UI repositioned around the design loop — Share is direct in the topbar; custom plugin manifests are an advanced/optional surface
 
 ### P0 — generation quality and control
 
@@ -99,7 +99,7 @@ What's in the repo right now:
 - [x] Figma frames export + plugin import (editable page/section frames and text layers) and focus-order (`tabindex`) editing in the inspector
 - [x] Design-system contrast checker and curated font pairings
 - [x] Responsive element overrides for mobile/tablet/desktop and a visual-diff slider in version comparison
-- [x] Design/Launch plugin groups with Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets (with deterministic motion postprocess), Component Library, Icon & Illustration Library and Forms & Booking add-ons
+- [x] Design add-ons with Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets (with deterministic motion postprocess), Component Library, Icon & Illustration Library and Forms & Booking
 - [x] Project favorites and tags in the sidebar, drag-and-drop section reordering in the visual editor, hover/focus state editing, image alt-text editing and logo palette extraction
 - [x] Component-library editor in the design-system panel
 - [x] Streaming continuation — truncated model responses are continued automatically instead of being cut off
@@ -127,7 +127,7 @@ What's in the repo right now:
 - [x] Multi-page visual editing — copy sections between pages and sync shared header/footer sections across the site
 - [x] Live design system + brand kit — logo upload, palette import and one-click apply to every page; save as custom preset
 - [x] Figma plugin — sync design-system tokens into Figma Variables and Paint Styles (`figma-plugin/`)
-- [x] Plugin and theme system — built-in connectable plugins for SEO, structured data, local business, forms, PWA/mobile, accessibility, performance, RTL, legal/consent, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
+- [x] Plugin and theme system — built-in connectable design add-ons for brand, typography, palette, layout, motion, components, icons, forms, accessibility, conversion, e-commerce and content; installable JSON bundles; six shell themes (Darkroom, Graphite, Amber, Midnight, Daylight, Contrast)
 - [x] First-run onboarding card and responsive mobile topbar
 - [x] Custom templates from projects and public preview links for saved versions
 
