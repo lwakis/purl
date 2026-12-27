@@ -21,9 +21,8 @@ import { createDefaultDesignSystem } from '../utils/designTokens';
 import { derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { useT } from '../i18n';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { MAX_ASSET_BYTES } from '../constants';
 import type { Asset, DesignSystem } from '../types';
-
-const MAX_ASSET_BYTES = 5 * 1024 * 1024;
 
 function readDimensions(dataUrl: string): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {

@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants import MAX_SLUG_LENGTH
 from app.database import ProjectPage, QaBaseline, get_db
 from app.models import QaBrowserRequest
 from app.routers.projects import _get_project_or_404, _loads
@@ -67,7 +68,7 @@ async def _resolve_code(
 @router.get('/{project_id}/qa/baselines')
 async def list_qa_baselines(
     project_id: int,
-    page_slug: str | None = Query(None, max_length=80),
+    page_slug: str | None = Query(None, max_length=MAX_SLUG_LENGTH),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     await _get_project_or_404(db, project_id)
@@ -183,7 +184,7 @@ async def run_project_browser_qa(
 @router.delete('/{project_id}/qa/baselines', status_code=204)
 async def delete_qa_baselines(
     project_id: int,
-    page_slug: str | None = Query(None, max_length=80),
+    page_slug: str | None = Query(None, max_length=MAX_SLUG_LENGTH),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     await _get_project_or_404(db, project_id)

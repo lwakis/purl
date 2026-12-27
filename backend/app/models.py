@@ -8,10 +8,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-# ── Attachments ──────────────────────────────────────────────────────────────
+from app.constants import (
+    MAX_AUTHOR_LENGTH,
+    MAX_CODE_LENGTH,
+    MAX_GUEST_AUTHOR_LENGTH,
+    MAX_IMAGE_BYTES,
+    MAX_IMAGES,
+    MAX_SLUG_LENGTH,
+    MAX_TEXT_LENGTH,
+)
 
-MAX_IMAGES = 8
-MAX_IMAGE_BYTES = 5 * 1024 * 1024
+# ── Attachments ──────────────────────────────────────────────────────────────
 
 
 def validate_images(value: list[str]) -> list[str]:
@@ -39,7 +46,9 @@ def validate_images(value: list[str]) -> list[str]:
 
 
 class GenerateRequest(BaseModel):
-    prompt: str = Field(..., max_length=2000, description='User prompt describing the design')
+    prompt: str = Field(
+        ..., max_length=MAX_TEXT_LENGTH, description='User prompt describing the design'
+    )
     session_id: str | None = Field(None, description='Client-generated browser session identifier')
     model: str | None = Field(None, description='Provider override in "provider:model" format')
     plan: bool = Field(False, description='Ask the model to plan before generating code')
@@ -59,7 +68,7 @@ class GenerateRequest(BaseModel):
 
 
 class SiteGenerateRequest(BaseModel):
-    prompt: str = Field(..., max_length=2000)
+    prompt: str = Field(..., max_length=MAX_TEXT_LENGTH)
     session_id: str | None = None
     model: str | None = None
     preset: str | None = Field(None, max_length=32)
@@ -70,9 +79,9 @@ class SiteGenerateRequest(BaseModel):
 
 
 class SectionRegenerateRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
-    section_id: str = Field(..., min_length=1, max_length=80)
-    instruction: str = Field(..., min_length=1, max_length=2000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
+    section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    instruction: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     model: str | None = None
     preset: str | None = Field(None, max_length=32)
     design_system: dict | None = None
@@ -81,9 +90,9 @@ class SectionRegenerateRequest(BaseModel):
 
 
 class SectionVariantsRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
-    section_id: str = Field(..., min_length=1, max_length=80)
-    instruction: str = Field('', max_length=2000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
+    section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    instruction: str = Field('', max_length=MAX_TEXT_LENGTH)
     count: int = Field(3, ge=2, le=3)
     model: str | None = None
     preset: str | None = Field(None, max_length=32)
@@ -99,9 +108,9 @@ class SectionLibraryRequest(BaseModel):
 
 
 class SectionInsertRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
-    template_id: str = Field(..., min_length=1, max_length=80)
-    after_section_id: str | None = Field(None, max_length=80)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
+    template_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    after_section_id: str | None = Field(None, max_length=MAX_SLUG_LENGTH)
     design_system: dict | None = None
     project_id: int | None = None
 
@@ -110,47 +119,47 @@ class CustomSectionCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
     description: str = Field('', max_length=300)
     category: str = Field('custom', max_length=32)
-    html: str = Field(..., min_length=1, max_length=200_000)
+    html: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
 
 
 class ContentEdit(BaseModel):
     selector: str = Field(..., min_length=1, max_length=500)
-    text: str = Field('', max_length=2000)
+    text: str = Field('', max_length=MAX_TEXT_LENGTH)
 
 
 class ContentExtractRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
 
 
 class ContentApplyRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     edits: list[ContentEdit] = Field(default_factory=list, max_length=250)
 
 
 class PatchRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     selector: str = Field(..., min_length=1, max_length=300)
     changes: dict = Field(default_factory=dict)
 
 
 class SectionReorderRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     order: list[str] = Field(default_factory=list, max_length=100)
 
 
 class SectionTransferRequest(BaseModel):
-    source_code: str = Field(..., min_length=1, max_length=200_000)
-    target_code: str = Field(..., min_length=1, max_length=200_000)
-    section_id: str = Field(..., min_length=1, max_length=80)
+    source_code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
+    target_code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
+    section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
     target_index: int | None = Field(None, ge=0, le=100)
 
 
 class AutoFixRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
 
 
 class QaRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     design_system: dict | None = None
     model: str | None = None
     use_browser: bool | None = None
@@ -159,14 +168,14 @@ class QaRequest(BaseModel):
 
 
 class QaBrowserRequest(BaseModel):
-    code: str | None = Field(None, max_length=200_000)
-    page_slug: str | None = Field(None, max_length=80)
+    code: str | None = Field(None, max_length=MAX_CODE_LENGTH)
+    page_slug: str | None = Field(None, max_length=MAX_SLUG_LENGTH)
     update_baseline: bool = False
 
 
 class DesignSystemExtractRequest(BaseModel):
-    url: str | None = Field(None, max_length=2000)
-    code: str | None = Field(None, max_length=200_000)
+    url: str | None = Field(None, max_length=MAX_TEXT_LENGTH)
+    code: str | None = Field(None, max_length=MAX_CODE_LENGTH)
     name: str | None = Field(None, max_length=120)
 
 
@@ -175,7 +184,7 @@ class DesignSystemImportRequest(BaseModel):
 
 
 class DesignSystemCssImportRequest(BaseModel):
-    css: str = Field(..., min_length=1, max_length=200_000)
+    css: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
 
 
 class DesignSystemUpdate(BaseModel):
@@ -183,17 +192,17 @@ class DesignSystemUpdate(BaseModel):
 
 
 class ImportUrlRequest(BaseModel):
-    url: str = Field(..., min_length=4, max_length=2000)
+    url: str = Field(..., min_length=4, max_length=MAX_TEXT_LENGTH)
 
 
 class PresentationExportRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     format: Literal['png', 'pdf'] = 'png'
     full_page: bool = True
 
 
 class ExportRequest(BaseModel):
-    code: str = Field(..., min_length=1, max_length=200_000)
+    code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
     format: str = Field('react', max_length=32)
     model: str | None = None
     design_system: dict | None = None
@@ -202,12 +211,12 @@ class ExportRequest(BaseModel):
 
 
 class DiffRequest(BaseModel):
-    old_code: str = Field('', max_length=200_000)
-    new_code: str = Field('', max_length=200_000)
+    old_code: str = Field('', max_length=MAX_CODE_LENGTH)
+    new_code: str = Field('', max_length=MAX_CODE_LENGTH)
 
 
 class ShareCreateRequest(BaseModel):
-    page_slug: str | None = Field(None, max_length=80)
+    page_slug: str | None = Field(None, max_length=MAX_SLUG_LENGTH)
     version_id: int | None = Field(None, ge=1)
     expires_in_hours: int | None = Field(None, ge=1, le=24 * 365)
 
@@ -217,15 +226,15 @@ class PageReorderRequest(BaseModel):
 
 
 class PageSectionTransferRequest(BaseModel):
-    source_slug: str = Field(..., min_length=1, max_length=80)
-    target_slug: str = Field(..., min_length=1, max_length=80)
-    section_id: str = Field(..., min_length=1, max_length=80)
+    source_slug: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    target_slug: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
     target_index: int | None = Field(None, ge=0, le=100)
 
 
 class PageSectionSyncRequest(BaseModel):
-    source_slug: str = Field(..., min_length=1, max_length=80)
-    section_id: str = Field(..., min_length=1, max_length=80)
+    source_slug: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
+    section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
     target_slugs: list[str] | None = Field(None, max_length=100)
 
 
@@ -275,7 +284,7 @@ def validate_page_slug(value: str | None) -> str | None:
 
 
 class PageCreate(BaseModel):
-    slug: str = Field(..., min_length=1, max_length=80)
+    slug: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
     title: str = Field('Page', max_length=255)
     html: str = ''
     order: int = 0
@@ -285,7 +294,7 @@ class PageCreate(BaseModel):
 
 
 class PageUpdate(BaseModel):
-    slug: str | None = Field(None, min_length=1, max_length=80)
+    slug: str | None = Field(None, min_length=1, max_length=MAX_SLUG_LENGTH)
     title: str | None = Field(None, max_length=255)
     html: str | None = None
     order: int | None = None
@@ -295,21 +304,24 @@ class PageUpdate(BaseModel):
 
 
 class EnhancePromptRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
+    prompt: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     model: str | None = None
     session_id: str | None = None
 
 
 class ReactExportRequest(BaseModel):
     code: str = Field(
-        ..., min_length=1, max_length=200_000, description='Single-file HTML page to convert'
+        ...,
+        min_length=1,
+        max_length=MAX_CODE_LENGTH,
+        description='Single-file HTML page to convert',
     )
     model: str | None = Field(None, description='Provider override in "provider:model" format')
 
 
 class IterateRequest(BaseModel):
     session_id: str | None = None
-    message: str = Field(..., max_length=2000)
+    message: str = Field(..., max_length=MAX_TEXT_LENGTH)
     current_code: str
     history: list[ChatMessage] = Field(default_factory=list)
     model: str | None = Field(None, description='Provider override in "provider:model" format')
@@ -322,7 +334,9 @@ class IterateRequest(BaseModel):
         None, description='Element the user clicked for iteration context'
     )
     project_id: int | None = Field(None, description='Project the iteration belongs to')
-    section_id: str | None = Field(None, max_length=80, description='Regenerate only this section')
+    section_id: str | None = Field(
+        None, max_length=MAX_SLUG_LENGTH, description='Regenerate only this section'
+    )
     design_system: dict | None = Field(None, description='Design-system tokens to apply')
     auto_qa: bool | None = Field(None, description='Run automated QA after iteration')
     use_browser: bool | None = Field(None, description='Use headless browser QA checks')
@@ -451,7 +465,7 @@ class BranchFromVersionRequest(BaseModel):
 
 
 class VariantRequest(BaseModel):
-    prompt: str = Field(..., min_length=1, max_length=2000)
+    prompt: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     count: int = Field(3, ge=2, le=4)
     session_id: str | None = None
     model: str | None = None
@@ -462,30 +476,30 @@ class VariantRequest(BaseModel):
 
 
 class ReviewCommentCreate(BaseModel):
-    page_slug: str = Field('', max_length=80)
+    page_slug: str = Field('', max_length=MAX_SLUG_LENGTH)
     version_id: int | None = None
     x: float = Field(50.0, ge=0, le=100)
     y: float = Field(50.0, ge=0, le=100)
     selector: str | None = Field(None, max_length=500)
-    text: str = Field(..., min_length=1, max_length=2000)
-    author: str = Field('Designer', max_length=120)
+    text: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
+    author: str = Field('Designer', max_length=MAX_AUTHOR_LENGTH)
     severity: Literal['low', 'medium', 'high'] = 'medium'
     category: str = Field('general', max_length=32)
 
 
 class ReviewCommentUpdate(BaseModel):
-    text: str | None = Field(None, min_length=1, max_length=2000)
+    text: str | None = Field(None, min_length=1, max_length=MAX_TEXT_LENGTH)
     status: Literal['open', 'resolved'] | None = None
     severity: Literal['low', 'medium', 'high'] | None = None
     category: str | None = Field(None, max_length=32)
 
 
 class PublicReviewCommentCreate(BaseModel):
-    page_slug: str = Field('', max_length=80)
+    page_slug: str = Field('', max_length=MAX_SLUG_LENGTH)
     x: float = Field(50.0, ge=0, le=100)
     y: float = Field(50.0, ge=0, le=100)
     text: str = Field(..., min_length=1, max_length=1000)
-    author: str = Field('Guest', max_length=80)
+    author: str = Field('Guest', max_length=MAX_GUEST_AUTHOR_LENGTH)
     severity: Literal['low', 'medium', 'high'] = 'medium'
     category: str = Field('general', max_length=32)
 

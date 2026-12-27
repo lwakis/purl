@@ -1,4 +1,5 @@
 import type { DesignSystem } from '../types';
+import { BRAND_COLORS } from '../theme';
 
 export function createDefaultDesignSystem(): DesignSystem {
   return {
@@ -7,12 +8,12 @@ export function createDefaultDesignSystem(): DesignSystem {
     locked: false,
     tokens: {
       colors: {
-        background: '#F7F5F0',
+        background: BRAND_COLORS.paper,
         surface: '#FFFFFF',
         text: '#171614',
         muted: '#6B665E',
         primary: '#D8492F',
-        accent: '#F06A52',
+        accent: BRAND_COLORS.primary,
         border: '#E4DFD5',
       },
       fonts: { display: 'Space Grotesk', body: 'DM Sans', google_fonts: [] },

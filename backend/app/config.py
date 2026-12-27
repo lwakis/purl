@@ -2,6 +2,8 @@
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.constants import MAX_TEXT_LENGTH
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables or defaults."""
@@ -82,7 +84,7 @@ class Settings(BaseSettings):
     ]
 
     # ── Limits ────────────────────────────────────────────────────────────
-    max_prompt_length: int = 2000
+    max_prompt_length: int = MAX_TEXT_LENGTH
     max_upload_bytes: int = 2 * 1024 * 1024
     # Optional directory with built frontend assets served at `/`.
     static_dir: str = ''

@@ -23,6 +23,7 @@ from bs4 import BeautifulSoup, Comment
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants import MAX_TEXT_LENGTH
 from app.database import Plugin, async_session_factory
 from app.services.custom_presets import (
     create_custom_preset,
@@ -697,8 +698,8 @@ def _validate_manifest(raw: dict) -> dict:
     prompt = str(raw.get('prompt') or '').strip()
     head = str(raw.get('head') or '').strip()
     body = str(raw.get('body') or '').strip()
-    if len(prompt) > 2000:
-        raise PluginError('Plugin prompt must be at most 2000 characters', 422)
+    if len(prompt) > MAX_TEXT_LENGTH:
+        raise PluginError(f'Plugin prompt must be at most {MAX_TEXT_LENGTH} characters', 422)
     if len(head) > 4000:
         raise PluginError('Plugin head snippet must be at most 4000 characters', 422)
     if len(body) > 8000:

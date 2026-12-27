@@ -14,8 +14,7 @@ import GenerationProgress from './GenerationProgress';
 import ErrorAlert from './ErrorAlert';
 import PresetPicker from './PresetPicker';
 import { useT } from '../i18n';
-
-const MAX_PROMPT_LENGTH = 2000;
+import { MAX_PROMPT_LENGTH } from '../constants';
 
 export default function PromptInput() {
   const {

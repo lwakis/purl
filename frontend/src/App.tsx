@@ -6,6 +6,7 @@ import { createSessionId, loadSession, saveSession } from './services/session';
 import { getInstanceInfo, unlockInstance } from './services/api';
 import { UNAUTHORIZED_EVENT } from './services/instanceAuth';
 import { useT } from './i18n';
+import { BRAND_COLORS } from './theme';
 import Header from './components/Header';
 import Topbar from './components/Topbar';
 import PromptInput from './components/PromptInput';
@@ -202,8 +203,8 @@ export default function App() {
         position="top-right"
         toastOptions={{
           style: {
-            background: '#1A1917',
-            color: '#F1EDE6',
+            background: BRAND_COLORS.surface,
+            color: BRAND_COLORS.text,
             border: '1px solid rgba(241,237,230,0.14)',
             borderRadius: '8px',
             fontSize: '14px',
@@ -211,14 +212,14 @@ export default function App() {
           },
           success: {
             iconTheme: {
-              primary: '#F06A52',
-              secondary: '#1A1917',
+              primary: BRAND_COLORS.primary,
+              secondary: BRAND_COLORS.surface,
             },
           },
           error: {
             iconTheme: {
-              primary: '#F2555A',
-              secondary: '#1A1917',
+              primary: BRAND_COLORS.error,
+              secondary: BRAND_COLORS.surface,
             },
           },
         }}

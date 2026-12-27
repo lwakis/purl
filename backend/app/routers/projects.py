@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants import MAX_ARCHIVE_BYTES
 from app.database import (
     Asset,
     ChatMessage,
@@ -186,7 +187,7 @@ async def import_project(
 ):
     """Import a project exported as a zip archive."""
     raw = await file.read()
-    if len(raw) > 20 * 1024 * 1024:
+    if len(raw) > MAX_ARCHIVE_BYTES:
         raise HTTPException(status_code=413, detail='Archive is too large')
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:

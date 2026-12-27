@@ -5,6 +5,7 @@ import { useAppStore } from '../store/appStore';
 import { patchElement, saveProjectVersion } from '../services/api';
 import { connectSectionSSE } from '../services/sse';
 import { useT } from '../i18n';
+import { PREVIEW_SIZE_CYCLE as BREAKPOINTS } from '../constants';
 import SectionVariantsDialog from './SectionVariantsDialog';
 
 const STYLE_FIELDS = [
@@ -26,7 +27,6 @@ const STYLE_FIELDS = [
   { key: 'opacity', labelKey: 'inspector.opacity', placeholder: '1' },
 ] as const;
 
-const BREAKPOINTS = ['desktop', 'tablet', 'mobile'] as const;
 const STATES = ['default', 'hover', 'focus'] as const;
 
 export default function ElementInspector() {

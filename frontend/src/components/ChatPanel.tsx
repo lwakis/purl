@@ -26,6 +26,7 @@ import {
   testProvider,
 } from '../services/api';
 import { useT } from '../i18n';
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '../constants';
 import { diffLines } from '../utils/lineDiff';
 import type { ProjectVersion, ProviderInfo } from '../types';
 import MarkdownMessage from './MarkdownMessage';
@@ -38,8 +39,6 @@ interface ChatPanelProps {
 }
 
 const MAX_VERSIONS_SHOWN = 3;
-const MAX_ATTACHMENTS = 8;
-const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 export default function ChatPanel({ hideInput }: ChatPanelProps) {
   const {

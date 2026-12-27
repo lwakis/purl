@@ -11,6 +11,7 @@ import { useAppStore } from '../store/appStore';
 import { createCustomPreset, deleteCustomPreset, getPresets } from '../services/api';
 import { useT } from '../i18n';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import { BRAND_COLORS } from '../theme';
 import type { PresetInfo } from '../types';
 
 interface PresetPickerProps {
@@ -20,6 +21,7 @@ interface PresetPickerProps {
 }
 
 const AUTO_VALUE = 'auto';
+const DEFAULT_SWATCH: string[] = [BRAND_COLORS.surface, BRAND_COLORS.paper, BRAND_COLORS.primary];
 
 function presetName(preset: PresetInfo, locale: 'ru' | 'en'): string {
   return preset.name[locale] || preset.name.en;
@@ -84,7 +86,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
     name: '',
     description: '',
     fragment: '',
-    swatch: ['#1A1917', '#F7F5F0', '#F06A52'],
+    swatch: DEFAULT_SWATCH,
   });
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -140,7 +142,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
         name: '',
         description: '',
         fragment: '',
-        swatch: ['#1A1917', '#F7F5F0', '#F06A52'],
+        swatch: DEFAULT_SWATCH,
       });
       reloadPresets();
     } catch (err) {

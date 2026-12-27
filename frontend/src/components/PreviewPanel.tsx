@@ -24,6 +24,8 @@ import {
   saveProjectVersion,
 } from '../services/api';
 import { useT } from '../i18n';
+import { PREVIEW_SIZE_CYCLE, PREVIEW_WIDTHS } from '../constants';
+import { BRAND_COLORS } from '../theme';
 import { slugifyProjectName } from '../utils/slugify';
 import {
   PREVIEW_ERROR_GUARD,
@@ -33,11 +35,10 @@ import {
   type PreviewError,
 } from '../utils/previewErrorGuard';
 
-const PREVIEW_SIZES: { value: PreviewSize; width: string }[] = [
-  { value: 'desktop', width: '100%' },
-  { value: 'tablet', width: '768px' },
-  { value: 'mobile', width: '375px' },
-];
+const PREVIEW_SIZES: { value: PreviewSize; width: string }[] = PREVIEW_SIZE_CYCLE.map((value) => ({
+  value,
+  width: PREVIEW_WIDTHS[value],
+}));
 
 // Injected at the end of every preview document. The iframe is sandboxed
 // without allow-same-origin, so a plain link click navigates the iframe
@@ -87,7 +88,7 @@ const SELECT_GUARD = `<script>
   'use strict';
   var active = false;
   var current = null;
-  var PRIMARY_HEX = '#F06A52';
+  var PRIMARY_HEX = '${BRAND_COLORS.primary}';
 
   function clearHighlight() {
     if (current) {
@@ -196,7 +197,7 @@ const EDIT_GUARD = `<script>
   var editing = null;
   var dragId = null;
   var a11yActive = false;
-  var PRIMARY_HEX = '#F06A52';
+  var PRIMARY_HEX = '${BRAND_COLORS.primary}';
   function buildSelector(el) {
     var tag = el.tagName.toLowerCase();
     if (el.id) { return tag + '#' + el.id; }
@@ -405,7 +406,7 @@ const EDIT_GUARD = `<script>
     var badge = document.createElement('div');
     badge.id = 'purl-a11y-badge';
     badge.textContent = total ? 'A11y · ' + total + ' · ' + parts.join(' · ') : 'A11y · no issues';
-    badge.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;padding:8px 12px;border-radius:8px;background:#1A1917;color:#F1EDE6;font:12px/1.4 system-ui,sans-serif;border:1px solid rgba(241,237,230,.2);box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:320px';
+    badge.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:2147483647;padding:8px 12px;border-radius:8px;background:${BRAND_COLORS.surface};color:${BRAND_COLORS.text};font:12px/1.4 system-ui,sans-serif;border:1px solid rgba(241,237,230,.2);box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:320px';
     document.body.appendChild(badge);
   }
   document.addEventListener('click', function (e) {

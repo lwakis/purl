@@ -25,11 +25,10 @@ import { useAppStore } from '../store/appStore';
 import { useAutosave } from '../hooks/useAutosave';
 import { useProjects } from '../hooks/useProjects';
 import { useT } from '../i18n';
+import { PREVIEW_SIZE_CYCLE } from '../constants';
 import { getProjectVersions, updateProject } from '../services/api';
 import { loadProjectIntoStore, resetProjectState } from '../services/projectLoader';
-import type { PreviewSize, Project, ProjectVersion } from '../types';
-
-const PREVIEW_SIZE_CYCLE: PreviewSize[] = ['desktop', 'tablet', 'mobile'];
+import type { Project, ProjectVersion } from '../types';
 
 interface ProjectsPopoverProps {
   onClose: () => void;

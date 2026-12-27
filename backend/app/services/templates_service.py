@@ -13,6 +13,7 @@ import secrets
 
 from sqlalchemy import delete, func, select
 
+from app.constants import MAX_TEXT_LENGTH
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
@@ -213,7 +214,7 @@ async def create_custom_template(
             category=category.strip()[:64] or 'landing',
             tags=json.dumps([str(tag)[:32] for tag in tags[:10]]),
             preset=preset,
-            prompt=prompt[:2000],
+            prompt=prompt[:MAX_TEXT_LENGTH],
             html=html,
             custom=True,
             source_project_id=source_project_id,
