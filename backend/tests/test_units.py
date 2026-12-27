@@ -18,7 +18,14 @@ from app.services.prompt_service import (
     build_system_prompt,
 )
 from app.services.token_usage import TokenUsage, UsageAccumulator, usage_store
-from app.utils import hash_prompt, parse_sse_event, slugify, unique_slug, validate_html
+from app.utils import (
+    hash_prompt,
+    parse_sse_event,
+    slugify,
+    squash_whitespace,
+    unique_slug,
+    validate_html,
+)
 
 
 def test_validate_html_valid_document_has_no_errors():
@@ -43,6 +50,11 @@ def test_slugify_normalizes_and_trims():
     assert slugify('a--b') == 'a-b'
     assert slugify('!!!', fallback='page-1') == 'page-1'
     assert slugify('long-name', max_length=4) == 'long'
+
+
+def test_squash_whitespace_collapses_runs_and_trims():
+    assert squash_whitespace('  a\n\t b   c  ') == 'a b c'
+    assert squash_whitespace('') == ''
 
 
 def test_unique_slug_appends_incrementing_suffix():

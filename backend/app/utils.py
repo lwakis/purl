@@ -9,6 +9,7 @@ from html.parser import HTMLParser
 from app.constants import MAX_SLUG_LENGTH
 
 _SLUG_RE = re.compile(r'[^a-z0-9]+')
+_WHITESPACE_RE = re.compile(r'\s+')
 
 
 def generate_session_id() -> str:
@@ -25,6 +26,11 @@ def slugify(value: str, *, fallback: str = '', max_length: int = MAX_SLUG_LENGTH
     """
     slug = _SLUG_RE.sub('-', value.lower()).strip('-')
     return slug[:max_length].strip('-') or fallback
+
+
+def squash_whitespace(value: str) -> str:
+    """Collapse runs of whitespace into single spaces and trim the ends."""
+    return _WHITESPACE_RE.sub(' ', value or '').strip()
 
 
 def unique_slug(base: str, used: set[str]) -> str:

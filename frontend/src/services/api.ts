@@ -39,6 +39,7 @@ import { instanceAuthHeaders, notifyUnauthorized, setInstanceToken } from './ins
 // (Vite dev proxy or a reverse proxy in production).
 export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
+/** Fetch with base URL, JSON content type (unless FormData), and instance auth headers. */
 async function sendRequest(path: string, options?: RequestInit): Promise<Response> {
   const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData;
   try {
@@ -55,6 +56,7 @@ async function sendRequest(path: string, options?: RequestInit): Promise<Respons
   }
 }
 
+/** Map HTTP failures to localized errors and notify listeners on 401. */
 async function ensureOk(response: Response): Promise<void> {
   if (response.status === 401) {
     notifyUnauthorized();

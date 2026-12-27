@@ -13,7 +13,7 @@ from html import escape
 
 from bs4 import BeautifulSoup, Tag
 
-from app.utils import slugify, unique_slug
+from app.utils import slugify, squash_whitespace, unique_slug
 
 _SECTION_TAGS = ('header', 'nav', 'main', 'section', 'article', 'aside', 'footer')
 _STYLE_RE = re.compile(r'([a-zA-Z-]+)\s*:\s*([^;]+)')
@@ -76,7 +76,7 @@ def split_sections(html: str) -> list[dict]:
 
 
 def _normalize_section_html(html: str) -> str:
-    return re.sub(r'\s+', ' ', html or '').strip()
+    return squash_whitespace(html)
 
 
 def semantic_diff(old_html: str, new_html: str) -> dict:

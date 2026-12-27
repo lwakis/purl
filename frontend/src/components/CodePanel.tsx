@@ -30,6 +30,7 @@ import type { TranslationKey } from '../i18n';
 import { useT } from '../i18n';
 import { BRAND_COLORS } from '../theme';
 import { slugifyProjectName } from '../utils/slugify';
+import { downloadBlob, downloadText } from '../utils/download';
 import { clampMatchIndex, findMatches, nextMatchIndex, prevMatchIndex } from '../utils/findMatches';
 
 // Register only the markup grammar — it covers HTML (alias) and keeps the
@@ -321,12 +322,10 @@ export default function CodePanel() {
           selectedModel,
           { projectId: currentProject?.id ?? null },
         );
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${slugifyProjectName(currentProject?.name ?? '', 'App')}-${format}.zip`;
-        a.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(
+          blob,
+          `${slugifyProjectName(currentProject?.name ?? '', 'App')}-${format}.zip`,
+        );
         toast.success(verified ? t('code.exportDone') : t('code.exportDoneUnverified'));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t('code.reactError'));
@@ -415,13 +414,7 @@ export default function CodePanel() {
 
   const handleDownload = useCallback(() => {
     if (!currentCode) return;
-    const blob = new Blob([currentCode], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'index.html';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadText(currentCode, 'index.html');
     toast.success(t('code.downloadStarted'));
   }, [currentCode, t]);
 
@@ -430,12 +423,7 @@ export default function CodePanel() {
     setExporting(true);
     try {
       const blob = await exportReactProject(currentCode, selectedModel);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${slugifyProjectName(currentProject?.name ?? '', 'App')}.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `${slugifyProjectName(currentProject?.name ?? '', 'App')}.zip`);
       toast.success(t('code.reactDone'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('code.reactError'));

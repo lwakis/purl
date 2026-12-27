@@ -30,7 +30,7 @@ from app.services.custom_presets import (
     delete_custom_preset,
 )
 from app.services.templates_service import create_custom_template, delete_custom_template
-from app.utils import parse_json_dict, parse_json_list, slugify
+from app.utils import parse_json_dict, parse_json_list, slugify, squash_whitespace
 
 _SLUG_RE = re.compile(rf'^[a-z0-9][a-z0-9-]{{0,{MAX_SLUG_LENGTH - 1}}}$')
 _RTL_CHAR_RE = re.compile(r'[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]')
@@ -960,7 +960,7 @@ def _page_title(soup: BeautifulSoup) -> str:
     if not title:
         h1 = soup.find('h1')
         title = h1.get_text(' ', strip=True) if h1 else 'Page'
-    return re.sub(r'\s+', ' ', title).strip()
+    return squash_whitespace(title)
 
 
 def _page_description(soup: BeautifulSoup, title: str) -> str:
@@ -971,7 +971,7 @@ def _page_description(soup: BeautifulSoup, title: str) -> str:
     if not description:
         paragraph = soup.find('p')
         description = paragraph.get_text(' ', strip=True) if paragraph else title
-    return re.sub(r'\s+', ' ', description).strip()[:160]
+    return squash_whitespace(description)[:160]
 
 
 def _apply_seo(soup: BeautifulSoup, head: Any, slug: str) -> None:

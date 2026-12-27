@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import re
-
 from bs4 import BeautifulSoup, NavigableString, Tag
+
+from app.utils import squash_whitespace
 
 _TEXT_TAGS = (
     'h1',
@@ -138,7 +138,7 @@ def audit_content(html: str) -> list[dict]:
             )
     cta_counts: dict[str, int] = {}
     for element in soup.find_all(['a', 'button']):
-        text = re.sub(r'\s+', ' ', element.get_text(' ', strip=True)).strip().lower()
+        text = squash_whitespace(element.get_text(' ', strip=True)).lower()
         if text:
             cta_counts[text] = cta_counts.get(text, 0) + 1
     for text, count in cta_counts.items():

@@ -35,6 +35,7 @@ import { useAppStore } from '../store/appStore';
 import { THEME_IDS } from '../theme';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
+import { downloadText } from '../utils/download';
 
 type IconType = ComponentType<{ className?: string }>;
 
@@ -110,13 +111,7 @@ export default function CommandPalette() {
   const commands = useMemo<PaletteCommand[]>(() => {
     const handleDownload = () => {
       if (!hasCode) return;
-      const blob = new Blob([currentCode], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'index.html';
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadText(currentCode, 'index.html');
       toast.success(t('code.downloadStarted'));
     };
 

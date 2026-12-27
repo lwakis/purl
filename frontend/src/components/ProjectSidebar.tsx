@@ -17,6 +17,7 @@ import {
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { useProjects } from '../hooks/useProjects';
+import { downloadBlob } from '../utils/download';
 import {
   duplicateProject,
   exportProjectZip,
@@ -89,12 +90,7 @@ export default function ProjectSidebar() {
       if (typeof exportProjectZip !== 'function') return;
       try {
         const blob = await exportProjectZip(project.id);
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = `${project.name || 'project'}.zip`;
-        anchor.click();
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `${project.name || 'project'}.zip`);
         toast.success(t('sidebar.exported'));
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t('sidebar.exportFailed'));

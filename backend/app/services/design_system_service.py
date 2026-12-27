@@ -37,6 +37,7 @@ from bs4 import BeautifulSoup
 from app.config import settings
 from app.presets import get_preset
 from app.services.section_service import split_sections
+from app.utils import squash_whitespace
 
 _HEX_RE = re.compile(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b')
 _RGB_RE = re.compile(r'rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})')
@@ -510,7 +511,7 @@ async def extract_from_url(url: str) -> dict:
             nav_links.append(text[:60])
     for tag in soup(['script', 'style', 'noscript']):
         tag.decompose()
-    text_excerpt = re.sub(r'\s+', ' ', soup.get_text(' ', strip=True))[:1500]
+    text_excerpt = squash_whitespace(soup.get_text(' ', strip=True))[:1500]
 
     design_system = extract_from_html(
         combined,

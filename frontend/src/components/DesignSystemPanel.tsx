@@ -11,11 +11,15 @@ import {
   saveProjectAsPreset,
   updateDesignSystem,
 } from '../services/api';
-import { createDefaultDesignSystem, designTokensCss } from '../utils/designTokens';
+import {
+  createDefaultDesignSystem,
+  DEFAULT_DESIGN_COLORS,
+  designTokensCss,
+} from '../utils/designTokens';
 import { contrastRatio, derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
+import { downloadBlob } from '../utils/download';
 import { useT } from '../i18n';
 import { MAX_UPLOAD_BYTES } from '../constants';
-import { DEFAULT_DESIGN_COLORS } from '../utils/designTokens';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import type { DesignSystem } from '../types';
 
@@ -343,12 +347,7 @@ export default function DesignSystemPanel() {
     setBusy(`export-${format}`);
     try {
       const blob = await exportDesignSystem(currentProject.id, format);
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = objectUrl;
-      anchor.download = format === 'handoff' ? 'purl-handoff.zip' : `design-system.${ext}`;
-      anchor.click();
-      URL.revokeObjectURL(objectUrl);
+      downloadBlob(blob, format === 'handoff' ? 'purl-handoff.zip' : `design-system.${ext}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('ds.exportFailed'));
     } finally {

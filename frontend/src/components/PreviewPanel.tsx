@@ -27,6 +27,7 @@ import { useT } from '../i18n';
 import { PREVIEW_SIZE_CYCLE, PREVIEW_WIDTHS } from '../constants';
 import { BRAND_COLORS } from '../theme';
 import { slugifyProjectName } from '../utils/slugify';
+import { downloadBlob } from '../utils/download';
 import {
   PREVIEW_ERROR_GUARD,
   PREVIEW_ERROR_MAX_VISIBLE,
@@ -739,12 +740,10 @@ export default function PreviewPanel() {
     setPresentationBusy(format);
     try {
       const blob = await exportPresentation(currentCode, format);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${slugifyProjectName(currentProject?.name ?? '', 'presentation')}.${format}`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(
+        blob,
+        `${slugifyProjectName(currentProject?.name ?? '', 'presentation')}.${format}`,
+      );
       toast.success(t('preview.exported'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('preview.exportFailed'));
