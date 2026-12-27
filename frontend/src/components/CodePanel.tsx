@@ -12,7 +12,6 @@ import markup from 'react-syntax-highlighter/dist/esm/languages/prism/markup';
 import {
   ClipboardIcon,
   ArrowDownTrayIcon,
-  BoltIcon,
   CodeBracketIcon,
   MagnifyingGlassIcon,
   ChevronUpIcon,
@@ -28,7 +27,6 @@ import { useAppStore } from '../store/appStore';
 import { exportProjectArchive, exportReactProject, saveProjectVersion } from '../services/api';
 import type { ExportFormat } from '../types';
 import type { TranslationKey } from '../i18n';
-import { openInStackBlitz } from '../services/stackblitz';
 import { useT } from '../i18n';
 import { clampMatchIndex, findMatches, nextMatchIndex, prevMatchIndex } from '../utils/findMatches';
 
@@ -443,13 +441,6 @@ export default function CodePanel() {
     }
   }, [currentCode, exporting, selectedModel, currentProject, t]);
 
-  const handleOpenStackBlitz = useCallback(() => {
-    if (!currentCode) return;
-    // A form POST to StackBlitz opens a new tab synchronously, so it keeps the
-    // click's user gesture and is not treated as a popup.
-    openInStackBlitz(currentCode, currentProject?.name);
-  }, [currentCode, currentProject]);
-
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
     // Return focus to the control that owns the bar.
@@ -809,15 +800,6 @@ export default function CodePanel() {
             className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
           >
             <ArrowDownTrayIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleOpenStackBlitz}
-            disabled={!currentCode}
-            title={t('code.stackblitzTitle')}
-            aria-label={t('code.stackblitzTitle')}
-            className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
-          >
-            <BoltIcon className="w-4 h-4" />
           </button>
           <button
             onClick={handleExportReact}

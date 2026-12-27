@@ -82,7 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The custom plugin manifest editor is collapsed behind an advanced section in the Plugins dialog.
 - Token usage is no longer shown in the header.
 - Purl is positioned as a design platform: the topbar exposes Share directly, and the pages bar keeps page editing without a site structure editor.
-- The command palette focuses on design actions, and StackBlitz only appears while the code view is active.
+- The command palette focuses on design actions.
 - Built-in plugins are Design add-ons; the catalog includes Brand Kit, Typography Pairing, Palette & Contrast, Layout Grid, Motion Presets and Forms & Booking.
 - The QA panel can filter between Design and Technical checks while keeping all sections visible by default.
 
@@ -91,6 +91,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Forms is no longer a built-in plugin; it remains available as a custom manifest using the `netlifyforms` postprocess.
 - Deploy and rollback to Netlify/GitHub Pages, custom domains/DNS, quality gate and the site structure editor (sitemap, robots.txt, 404, favicon, OG image) were removed; Purl is a design platform, not a website development tool.
 - Built-in Launch add-ons (SEO & Social, Structured Data, Local Business, PWA & Mobile, Performance, RTL & Localization, Legal & Consent) were removed from the catalog; custom plugin manifests can still use their postprocess steps.
+- Open in StackBlitz was removed from the code toolbar and command palette.
 
 ### Fixed
 

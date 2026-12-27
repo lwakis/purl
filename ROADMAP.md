@@ -14,7 +14,6 @@ What's in the repo right now:
 - [x] Sandboxed iframe preview (`sandbox="allow-scripts"`, no `allow-same-origin`)
 - [x] Copy and download HTML
 - [x] React export — download the finished page as a ready-to-run Vite + React project (zip)
-- [x] Open in StackBlitz — post the current page to a throwaway StackBlitz project from the code toolbar (and from the command palette while the code view is active; client-side form POST, no backend call)
 - [x] Iterative chat on existing designs (history + current code sent with each request)
 - [x] Plan mode — a design-planning pass before code generation
 - [x] Style presets — seven curated visual directions (`swiss`, `editorial`, `brutalist`, `minimal`, `warm`, `playful`, `retro`; Auto by default) via `GET /api/presets` and the `preset` request field on generate/iterate, stored per project and included in the result-cache key

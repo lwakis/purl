@@ -9,10 +9,6 @@ vi.mock('../services/api', () => ({
   exportReactProject: vi.fn(),
 }));
 
-vi.mock('../services/stackblitz', () => ({
-  openInStackBlitz: vi.fn(),
-}));
-
 vi.mock('react-hot-toast', () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast };
@@ -36,7 +32,6 @@ vi.mock('react-syntax-highlighter/dist/esm/styles/prism/one-dark', () => ({
 
 import toast from 'react-hot-toast';
 import { exportReactProject } from '../services/api';
-import { openInStackBlitz } from '../services/stackblitz';
 
 const CODE = '<html><body>Hello</body></html>';
 const SEARCH_CODE = '<p>match</p><p>match</p><p>match</p>';
@@ -58,7 +53,6 @@ beforeEach(() => {
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
   vi.mocked(exportReactProject).mockReset();
-  vi.mocked(openInStackBlitz).mockReset();
   useAppStore.setState({ currentCode: '', currentProject: null, selectedModel: null });
 });
 
@@ -71,7 +65,6 @@ describe('CodePanel', () => {
     render(<CodePanel />);
     expect(screen.getByRole('button', { name: /Копировать/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Скачать/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /StackBlitz/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /React/ })).toBeDisabled();
     expect(screen.getByText('Сгенерированный код появится здесь')).toBeInTheDocument();
   });
@@ -81,18 +74,7 @@ describe('CodePanel', () => {
     render(<CodePanel />);
     expect(screen.getByRole('button', { name: /Копировать/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Скачать/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /StackBlitz/ })).toBeEnabled();
     expect(screen.getByRole('button', { name: /React/ })).toBeEnabled();
-  });
-
-  it('opens the current page in StackBlitz with the project name', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE, currentProject: PROJECT });
-    render(<CodePanel />);
-
-    await user.click(screen.getByRole('button', { name: /StackBlitz/ }));
-
-    expect(openInStackBlitz).toHaveBeenCalledWith(CODE, 'My Project');
   });
 
   it('copies the code to the clipboard and shows a success toast', async () => {

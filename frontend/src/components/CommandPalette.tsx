@@ -11,7 +11,6 @@ import {
 import { createPortal } from 'react-dom';
 import {
   ArrowDownTrayIcon,
-  BoltIcon,
   ClipboardIcon,
   CodeBracketIcon,
   EyeIcon,
@@ -33,7 +32,6 @@ import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
 import { THEME_IDS } from '../theme';
 import { useGeneration } from '../hooks/useGeneration';
-import { openInStackBlitz } from '../services/stackblitz';
 import { useT } from '../i18n';
 
 type IconType = ComponentType<{ className?: string }>;
@@ -64,7 +62,6 @@ export default function CommandPalette() {
   const currentCode = useAppStore((s) => s.currentCode);
   const currentProject = useAppStore((s) => s.currentProject);
   const isGenerating = useAppStore((s) => s.isGenerating);
-  const workspaceView = useAppStore((s) => s.workspaceView);
   const setWorkspaceView = useAppStore((s) => s.setWorkspaceView);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
   const setLocale = useAppStore((s) => s.setLocale);
@@ -127,11 +124,6 @@ export default function CommandPalette() {
       } catch {
         toast.error(t('code.copyFailed'));
       }
-    };
-
-    const handleStackBlitz = () => {
-      if (!hasCode) return;
-      openInStackBlitz(currentCode, currentProject?.name);
     };
 
     const list: PaletteCommand[] = [
@@ -213,25 +205,6 @@ export default function CommandPalette() {
           icon: ArrowDownTrayIcon,
           run: handleDownload,
         },
-        ...(workspaceView === 'code'
-          ? [
-              {
-                id: 'stackblitz',
-                label: t('code.stackblitzTitle'),
-                keywords: [
-                  'stackblitz',
-                  'sandbox',
-                  'playground',
-                  'run',
-                  'открыть',
-                  'стекблиц',
-                  'песочница',
-                ],
-                icon: BoltIcon,
-                run: handleStackBlitz,
-              },
-            ]
-          : []),
         {
           id: 'copy',
           label: t('code.copyTitle'),
@@ -318,7 +291,6 @@ export default function CommandPalette() {
     t,
     locale,
     hasCode,
-    workspaceView,
     currentCode,
     currentProject,
     isGenerating,

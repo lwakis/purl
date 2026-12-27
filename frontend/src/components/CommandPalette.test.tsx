@@ -10,12 +10,7 @@ vi.mock('react-hot-toast', () => {
   return { default: toast };
 });
 
-vi.mock('../services/stackblitz', () => ({
-  openInStackBlitz: vi.fn(),
-}));
-
 import toast from 'react-hot-toast';
-import { openInStackBlitz } from '../services/stackblitz';
 
 const CODE = '<html><body>hello</body></html>';
 
@@ -39,7 +34,6 @@ beforeEach(() => {
   vi.mocked(toast).mockReset();
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
-  vi.mocked(openInStackBlitz).mockReset();
   useAppStore.setState({
     locale: 'ru',
     currentCode: '',
@@ -102,7 +96,6 @@ describe('CommandPalette', () => {
     expect(screen.queryByTestId('palette-option-code')).toBeNull();
     expect(screen.queryByTestId('palette-option-find')).toBeNull();
     expect(screen.queryByTestId('palette-option-download')).toBeNull();
-    expect(screen.queryByTestId('palette-option-stackblitz')).toBeNull();
     expect(screen.queryByTestId('palette-option-copy')).toBeNull();
     expect(screen.queryByTestId('palette-option-cancel')).toBeNull();
   });
@@ -116,7 +109,6 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('palette-option-code')).toBeInTheDocument();
     expect(screen.getByTestId('palette-option-find')).toBeInTheDocument();
     expect(screen.getByTestId('palette-option-download')).toBeInTheDocument();
-    expect(screen.getByTestId('palette-option-stackblitz')).toBeInTheDocument();
     expect(screen.getByTestId('palette-option-copy')).toBeInTheDocument();
     expect(screen.getByTestId('palette-option-cancel')).toBeInTheDocument();
   });
@@ -281,17 +273,6 @@ describe('CommandPalette', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
     expect(toast.success).toHaveBeenCalledWith('Скачивание начато');
-  });
-
-  it('opens the current page in StackBlitz from code view', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE, currentProject: project, workspaceView: 'code' });
-    render(<CommandPalette />);
-    openPalette();
-    await user.type(screen.getByRole('combobox'), 'stackblitz');
-    await user.keyboard('{Enter}');
-
-    expect(openInStackBlitz).toHaveBeenCalledWith(CODE, 'Лендинг');
   });
 
   it('copies the current code to the clipboard', async () => {
