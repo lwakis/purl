@@ -165,7 +165,8 @@ export default function QaPanel() {
       const iframe = document.querySelector(
         '[data-testid="preview-iframe"]',
       ) as HTMLIFrameElement | null;
-      if (!iframe?.contentWindow) {
+      const contentWindow = iframe?.contentWindow;
+      if (!contentWindow) {
         resolve({ x: 50, y: 50 });
         return;
       }
@@ -174,6 +175,7 @@ export default function QaPanel() {
         resolve({ x: 50, y: 50 });
       }, 500);
       const onMessage = (event: MessageEvent) => {
+        if (event.source !== contentWindow) return;
         const data = event.data as { type?: string; selector?: string; x?: number; y?: number };
         if (!data || data.type !== 'purl:located' || data.selector !== selector) return;
         window.clearTimeout(timer);
@@ -181,7 +183,7 @@ export default function QaPanel() {
         resolve({ x: Number(data.x) || 50, y: Number(data.y) || 50 });
       };
       window.addEventListener('message', onMessage);
-      iframe.contentWindow.postMessage({ type: 'purl:locate', selector }, '*');
+      contentWindow.postMessage({ type: 'purl:locate', selector }, '*');
     });
 
   const handleShowIssue = (issue: QaDesignIssue) => {

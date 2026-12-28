@@ -119,6 +119,7 @@ const SELECT_GUARD = `<script>
   }
 
   window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) { return; }
     var data = e.data;
     if (!data || data.type !== 'purl:select-toggle') { return; }
     active = !!data.active;
@@ -272,6 +273,7 @@ const EDIT_GUARD = `<script>
     });
   }
   window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) { return; }
     var data = e.data;
     if (!data) { return; }
     if (data.type === 'purl:edit-toggle') {
@@ -564,6 +566,7 @@ export default function PreviewPanel() {
   // instead of being blocked; everything else keeps the old toast behaviour.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
+      if (e.source !== iframeRef.current?.contentWindow) return;
       const data = e.data as { type?: unknown; href?: unknown; blocked?: unknown } | null;
       if (!data || data.type !== 'purl:navigation' || typeof data.href !== 'string') return;
       if (data.blocked) {
@@ -597,6 +600,7 @@ export default function PreviewPanel() {
   // Shaped like every other guard report; malformed payloads are dropped.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
+      if (e.source !== iframeRef.current?.contentWindow) return;
       const error = parsePreviewError(e.data);
       if (!error) return;
       setPreviewErrors((prev) => appendPreviewError(prev, error));
@@ -641,6 +645,7 @@ export default function PreviewPanel() {
   // Deterministic visual edits reported by the edit guard.
   useEffect(() => {
     const onMessage = async (e: MessageEvent) => {
+      if (e.source !== iframeRef.current?.contentWindow) return;
       const data = e.data as {
         type?: unknown;
         selector?: unknown;
@@ -680,6 +685,7 @@ export default function PreviewPanel() {
   // Reports from the select guard inside the preview iframe.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
+      if (e.source !== iframeRef.current?.contentWindow) return;
       const data = e.data as { type?: unknown; element?: unknown } | null;
       if (!data || data.type !== 'purl:selected') return;
       const el = data.element as SelectedElement | null;

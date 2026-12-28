@@ -171,7 +171,7 @@ async def import_project(
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """Import a project exported as a zip archive."""
-    raw = await file.read()
+    raw = await file.read(MAX_ARCHIVE_BYTES + 1)
     if len(raw) > MAX_ARCHIVE_BYTES:
         raise HTTPException(status_code=413, detail='Archive is too large')
     try:

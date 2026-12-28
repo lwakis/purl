@@ -470,6 +470,7 @@ describe('next feature pass', () => {
     window.dispatchEvent(
       new MessageEvent('message', {
         data: { type: 'purl:located', selector: 'h1', x: 12, y: 34 },
+        source: iframe.contentWindow,
       }),
     );
     await waitFor(() =>

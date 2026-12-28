@@ -160,6 +160,17 @@ def test_project_import_rejects_bad_zip(client):
     assert resp.status_code == 400
 
 
+def test_project_import_rejects_oversized_archive(client, monkeypatch):
+    from app.routers import projects
+
+    monkeypatch.setattr(projects, 'MAX_ARCHIVE_BYTES', 10)
+    resp = client.post(
+        '/api/projects/import',
+        files={'file': ('big.zip', b'x' * 11, 'application/zip')},
+    )
+    assert resp.status_code == 413
+
+
 def test_pages_crud(client, create_project):
     project = create_project()
     project_id = project['id']

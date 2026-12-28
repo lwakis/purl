@@ -20,12 +20,20 @@ describe('session', () => {
     );
   });
 
-  it('createSessionId falls back to a random string without crypto.randomUUID', () => {
-    vi.stubGlobal('crypto', { randomUUID: undefined });
+  it('createSessionId falls back to random bytes without crypto.randomUUID', () => {
+    const getRandomValues = vi.fn((array: Uint8Array) => {
+      array.fill(0xab);
+      return array;
+    });
+    vi.stubGlobal('crypto', { randomUUID: undefined, getRandomValues });
     const id = createSessionId();
-    expect(typeof id).toBe('string');
-    expect(id.length).toBeGreaterThan(0);
-    expect(id).toMatch(/^[a-z0-9]+$/);
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(id).toBe('ab'.repeat(16));
+  });
+
+  it('createSessionId refuses to generate a predictable id without secure randomness', () => {
+    vi.stubGlobal('crypto', { randomUUID: undefined });
+    expect(() => createSessionId()).toThrow('Secure random generator is unavailable');
   });
 
   it('saveSession writes the id under the session key', () => {

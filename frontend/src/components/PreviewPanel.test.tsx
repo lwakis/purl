@@ -23,6 +23,11 @@ vi.mock('../hooks/useGeneration', () => ({
   }),
 }));
 
+const postFromPreview = (data: unknown, _targetOrigin?: string) => {
+  const iframe = screen.getByTestId('preview-iframe') as HTMLIFrameElement;
+  window.dispatchEvent(new MessageEvent('message', { data, source: iframe.contentWindow }));
+};
+
 beforeEach(() => {
   vi.mocked(toast).mockReset();
   vi.mocked(toast.success).mockReset();
@@ -121,7 +126,7 @@ describe('PreviewPanel', () => {
     useAppStore.setState({ currentCode: '<html></html>', selectMode: true });
     render(<PreviewPanel />);
 
-    window.postMessage(
+    postFromPreview(
       {
         type: 'purl:selected',
         element: {
@@ -152,7 +157,7 @@ describe('PreviewPanel', () => {
     useAppStore.setState({ currentCode: '<html></html>' });
     render(<PreviewPanel />);
 
-    window.postMessage(
+    postFromPreview(
       {
         type: 'purl:selected',
         element: { tag: 'div', id: 123, classes: [], text: '', selector: 'div' },
@@ -175,28 +180,47 @@ describe('PreviewPanel', () => {
     useAppStore.setState({ currentCode: '<html></html>', selectMode: true });
     render(<PreviewPanel />);
 
-    window.postMessage({ type: 'purl:selected', element: null }, '*');
-    window.postMessage(
+    postFromPreview({ type: 'purl:selected', element: null }, '*');
+    postFromPreview(
       { type: 'purl:selected', element: { tag: 42, selector: 'x', text: 'y', classes: [] } },
       '*',
     );
-    window.postMessage(
+    postFromPreview(
       { type: 'purl:selected', element: { tag: 'div', selector: 'x', text: 'y', classes: 'nope' } },
       '*',
     );
-    window.postMessage({ type: 'purl:selected' }, '*');
-    window.postMessage({ type: 'unrelated' }, '*');
+    postFromPreview({ type: 'purl:selected' }, '*');
+    postFromPreview({ type: 'unrelated' }, '*');
 
     expect(useAppStore.getState().selectedElement).toBeNull();
     expect(useAppStore.getState().selectMode).toBe(true);
     expect(toast.success).not.toHaveBeenCalled();
   });
 
+  it('ignores messages from windows other than the preview iframe', () => {
+    useAppStore.setState({ currentCode: '<html></html>', selectMode: true });
+    render(<PreviewPanel />);
+
+    const send = (data: unknown) =>
+      window.dispatchEvent(new MessageEvent('message', { data, source: window }));
+    send({
+      type: 'purl:selected',
+      element: { tag: 'div', id: null, classes: [], text: '', selector: 'div' },
+    });
+    send({ type: 'purl:navigation', href: '/internal', blocked: true });
+    send({ type: 'purl:preview-error', message: 'boom' });
+
+    expect(useAppStore.getState().selectedElement).toBeNull();
+    expect(useAppStore.getState().selectMode).toBe(true);
+    expect(toast).not.toHaveBeenCalled();
+    expect(screen.queryByText('Ошибка в предпросмотре')).not.toBeInTheDocument();
+  });
+
   it('toasts when the navigation guard reports a blocked link', async () => {
     useAppStore.setState({ currentCode: '<html></html>' });
     render(<PreviewPanel />);
 
-    window.postMessage({ type: 'purl:navigation', href: '/internal', blocked: true }, '*');
+    postFromPreview({ type: 'purl:navigation', href: '/internal', blocked: true }, '*');
 
     await waitFor(() => {
       expect(toast).toHaveBeenCalledWith('Внутренние ссылки в предпросмотре недоступны');
@@ -207,7 +231,7 @@ describe('PreviewPanel', () => {
     useAppStore.setState({ currentCode: '<html></html>' });
     render(<PreviewPanel />);
 
-    window.postMessage({ type: 'purl:navigation', href: 'https://example.com', blocked: false }, '*');
+    postFromPreview({ type: 'purl:navigation', href: 'https://example.com', blocked: false }, '*');
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Ссылка открыта в новой вкладке');
@@ -218,8 +242,8 @@ describe('PreviewPanel', () => {
     useAppStore.setState({ currentCode: '<html></html>' });
     render(<PreviewPanel />);
 
-    window.postMessage({ type: 'purl:navigation', href: 123, blocked: true }, '*');
-    window.postMessage({ type: 'purl:navigation' }, '*');
+    postFromPreview({ type: 'purl:navigation', href: 123, blocked: true }, '*');
+    postFromPreview({ type: 'purl:navigation' }, '*');
 
     expect(toast).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
@@ -278,7 +302,7 @@ describe('PreviewPanel', () => {
 });
 
 const postPreviewError = (message: unknown, extra: Record<string, unknown> = {}) => {
-  window.postMessage({ type: 'purl:preview-error', message, ...extra }, '*');
+  postFromPreview({ type: 'purl:preview-error', message, ...extra }, '*');
 };
 
 describe('PreviewPanel preview errors', () => {
@@ -375,11 +399,11 @@ describe('PreviewPanel preview errors', () => {
 
   it('ignores malformed preview-error reports', () => {
     render(<PreviewPanel />);
-    window.postMessage({ type: 'purl:preview-error' }, '*');
-    window.postMessage({ type: 'purl:preview-error', message: 42 }, '*');
-    window.postMessage({ type: 'purl:preview-error', message: '   ' }, '*');
-    window.postMessage({ type: 'unrelated', message: 'boom' }, '*');
-    window.postMessage(null, '*');
+    postFromPreview({ type: 'purl:preview-error' }, '*');
+    postFromPreview({ type: 'purl:preview-error', message: 42 }, '*');
+    postFromPreview({ type: 'purl:preview-error', message: '   ' }, '*');
+    postFromPreview({ type: 'unrelated', message: 'boom' }, '*');
+    postFromPreview(null, '*');
 
     expect(screen.queryByText('Ошибка в предпросмотре')).not.toBeInTheDocument();
   });

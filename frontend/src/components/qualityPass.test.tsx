@@ -303,10 +303,12 @@ describe('quality pass features', () => {
     expect(useAppStore.getState().editMode).toBe(true);
     expect(screen.getByTestId('visual-editor-panel')).toBeInTheDocument();
 
+    const iframe = screen.getByTestId('preview-iframe') as HTMLIFrameElement;
     fireEvent(
       window,
       new MessageEvent('message', {
         data: { type: 'purl:edit-text', selector: 'h1', text: 'New title' },
+        source: iframe.contentWindow,
       }),
     );
     await waitFor(() => expect(patchElement).toHaveBeenCalledWith(html, 'h1', { text: 'New title' }));
