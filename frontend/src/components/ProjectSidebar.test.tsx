@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ProjectSidebar from './ProjectSidebar';
@@ -14,13 +14,22 @@ vi.mock('../services/api', () => ({
   getPages: vi.fn(() => Promise.resolve([])),
   exportProjectZip: vi.fn(),
   importProjectZip: vi.fn(),
+  updateProject: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
-import { getProjects, getProjectVersions, deleteProject, duplicateProject } from '../services/api';
+import {
+  getProjects,
+  getProjectVersions,
+  deleteProject,
+  duplicateProject,
+  exportProjectZip,
+  importProjectZip,
+  updateProject,
+} from '../services/api';
 import toast from 'react-hot-toast';
 
 const projectA: Project = {
@@ -80,6 +89,7 @@ beforeEach(() => {
   vi.mocked(getProjectVersions).mockResolvedValue(versions);
   vi.mocked(deleteProject).mockResolvedValue(undefined);
   vi.mocked(duplicateProject).mockResolvedValue({ ...projectA, id: 99, name: 'Лендинг A (копия)' });
+  vi.mocked(updateProject).mockImplementation(async (id, data) => ({ ...projectA, id, ...data }));
   useAppStore.setState({
     sessionId: 's1',
     sidebarOpen: true,
@@ -87,6 +97,10 @@ beforeEach(() => {
     currentProject: projectA,
     preset: null,
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('ProjectSidebar', () => {
@@ -363,5 +377,80 @@ describe('ProjectSidebar', () => {
 
     const prev = screen.getByRole('button', { name: 'Предыдущая страница' });
     expect(prev).toBeDisabled();
+  });
+
+  it('exports a project zip and reports export failures', async () => {
+    const createObjectURL = vi.fn(() => 'blob:zip');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.mocked(exportProjectZip).mockResolvedValue(new Blob(['zip']));
+    const user = userEvent.setup();
+    render(<ProjectSidebar />);
+    await screen.findByText('Лендинг A');
+
+    await user.click(screen.getAllByRole('button', { name: 'Экспортировать проект' })[0]);
+    await waitFor(() => expect(exportProjectZip).toHaveBeenCalledWith(1));
+    expect(toast.success).toHaveBeenCalledWith('Проект экспортирован');
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:zip');
+
+    vi.mocked(exportProjectZip).mockRejectedValue(new Error('export failed'));
+    await user.click(screen.getAllByRole('button', { name: 'Экспортировать проект' })[0]);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('export failed'));
+    clickSpy.mockRestore();
+  });
+
+  it('imports a project zip and reports import failures', async () => {
+    vi.mocked(importProjectZip).mockResolvedValue({ ...projectA, id: 55, name: 'Imported' });
+    const user = userEvent.setup();
+    const { container } = render(<ProjectSidebar />);
+    await screen.findByText('Лендинг A');
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+    await user.upload(input, new File(['zip'], 'project.zip', { type: 'application/zip' }));
+    await waitFor(() => expect(importProjectZip).toHaveBeenCalledWith(expect.any(File), 's1'));
+    expect(toast.success).toHaveBeenCalledWith('Проект импортирован');
+    expect(useAppStore.getState().sidebarOpen).toBe(false);
+
+    vi.mocked(importProjectZip).mockRejectedValue(new Error('bad zip'));
+    await user.upload(input, new File(['zip'], 'bad.zip', { type: 'application/zip' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('bad zip'));
+  });
+
+  it('toggles favorite and edits tags for the current project', async () => {
+    const user = userEvent.setup();
+    render(<ProjectSidebar />);
+    await screen.findByText('Лендинг A');
+
+    await user.click(screen.getAllByRole('button', { name: 'В избранное' })[0]);
+    await waitFor(() => expect(updateProject).toHaveBeenCalledWith(1, { favorite: true }));
+    expect(useAppStore.getState().currentProject?.favorite).toBe(true);
+
+    await user.click(screen.getAllByRole('button', { name: 'Изменить теги' })[0]);
+    const input = screen.getByLabelText('Теги через запятую');
+    await user.type(input, 'saas, landing, ,');
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(updateProject).toHaveBeenCalledWith(1, { tags: ['saas', 'landing'] }),
+    );
+    expect(useAppStore.getState().currentProject?.tags).toEqual(['saas', 'landing']);
+  });
+
+  it('cancels tag editing with Escape and shows no versions on load failure', async () => {
+    vi.mocked(getProjectVersions).mockRejectedValue(new Error('offline'));
+    const user = userEvent.setup();
+    render(<ProjectSidebar />);
+    await screen.findByText('Лендинг A');
+
+    await user.click(screen.getAllByRole('button', { name: 'Изменить теги' })[0]);
+    const input = screen.getByLabelText('Теги через запятую');
+    await user.type(input, 'draft');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('Теги через запятую')).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Версии проекта' })[0]);
+    expect(await screen.findByText('Версий пока нет')).toBeInTheDocument();
   });
 });

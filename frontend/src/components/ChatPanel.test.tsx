@@ -381,4 +381,188 @@ describe('ChatPanel', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Соединение в порядке'));
     await waitFor(() => expect(testButton).toBeEnabled());
   });
+
+  it('attaches images, rejects oversized files and removes attachments', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ChatPanel />);
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+
+    await user.upload(input, new File(['img'], 'logo.png', { type: 'image/png' }));
+    expect(await screen.findByText('logo.png')).toBeInTheDocument();
+    expect(useAppStore.getState().attachments).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Убрать вложение' }));
+    expect(useAppStore.getState().attachments).toHaveLength(0);
+
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' });
+    await user.upload(input, big);
+    expect(toast.error).toHaveBeenCalledWith('Файл больше 5 МБ');
+
+    useAppStore.setState({
+      attachments: Array.from({ length: 8 }, (_, index) => ({
+        id: `a${index}`,
+        name: `img${index}.png`,
+        type: 'image/png',
+        dataUrl: 'data:image/png;base64,AAAA',
+      })),
+    });
+    await user.upload(input, new File(['img'], 'extra.png', { type: 'image/png' }));
+    expect(toast.error).toHaveBeenCalledWith('Максимум 8 вложений');
+  });
+
+  it('copies, likes, dislikes and shows more actions on assistant messages', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      chatHistory: [{ role: 'assistant', content: 'Design updated' }],
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<ChatPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Копировать' }));
+    expect(writeText).toHaveBeenCalledWith('Design updated');
+    expect(toast.success).toHaveBeenCalledWith('Скопировано');
+
+    const like = screen.getByRole('button', { name: 'Нравится' });
+    await user.click(like);
+    expect(like).toHaveAttribute('aria-pressed', 'true');
+    await user.click(like);
+    expect(like).toHaveAttribute('aria-pressed', 'false');
+
+    const dislike = screen.getByRole('button', { name: 'Не нравится' });
+    await user.click(dislike);
+    expect(dislike).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Ещё' }));
+    expect(toast).toHaveBeenCalledWith('Ещё');
+  });
+
+  it('reports clipboard failures for assistant messages', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      chatHistory: [{ role: 'assistant', content: 'Design updated' }],
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+    });
+    render(<ChatPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Копировать' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не удалось скопировать код'));
+  });
+
+  it('loads models, selects one and closes the popover on Escape and outside click', async () => {
+    const user = userEvent.setup();
+    render(<ChatPanel />);
+    const trigger = screen.getByRole('button', { name: /Выбор модели/ });
+
+    await user.click(trigger);
+    expect(await screen.findByRole('option', { name: 'GPT-4o' })).toBeInTheDocument();
+    await user.click(screen.getByRole('option', { name: 'GPT-4o' }));
+    expect(useAppStore.getState().selectedModel).toBe('openai:gpt-4o');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    await user.click(trigger);
+    await user.click(document.body);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('reports model loading failures and disables unready providers', async () => {
+    vi.mocked(getModels).mockRejectedValueOnce(new Error('offline'));
+    const user = userEvent.setup();
+    const { unmount } = render(<ChatPanel />);
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не удалось загрузить модели'));
+    unmount();
+
+    vi.mocked(getModels).mockResolvedValue([
+      {
+        id: 'openai',
+        name: 'OpenAI',
+        ready: false,
+        models: [{ id: 'gpt-4o', label: 'GPT-4o' }],
+      },
+    ]);
+    render(<ChatPanel />);
+    await user.click(screen.getByRole('button', { name: /Выбор модели/ }));
+    expect(await screen.findByRole('option', { name: 'GPT-4o' })).toBeDisabled();
+  });
+
+  it('toggles select mode, brief and plan controls and clears the selected element', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      selectMode: false,
+      planOn: false,
+      brief: null,
+      selectedElement: {
+        tag: 'h1',
+        id: null,
+        classes: [],
+        text: 'Title',
+        selector: 'h1',
+      },
+    });
+    render(<ChatPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Режим' }));
+    expect(useAppStore.getState().selectMode).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Нажмите на элемент в предпросмотре' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Дизайн-бриф' }));
+    expect(useAppStore.getState().briefOpen).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'План' }));
+    expect(useAppStore.getState().planOn).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Убрать выделение' }));
+    expect(useAppStore.getState().selectedElement).toBeNull();
+  });
+
+  it('downloads and bookmarks a version snapshot', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({ currentProject: project });
+    vi.mocked(getProjectVersions).mockResolvedValue(versions);
+    const createObjectURL = vi.fn(() => 'blob:version');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<ChatPanel />);
+
+    const downloadButtons = await screen.findAllByRole('button', { name: 'Скачать снимок' });
+    await user.click(downloadButtons[0]);
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:version');
+    expect(toast.success).toHaveBeenCalledWith('Скачивание начато');
+
+    const bookmark = screen.getAllByRole('button', { name: 'В закладки' })[0];
+    await user.click(bookmark);
+    expect(toast).toHaveBeenCalledWith('Добавлено в закладки');
+    expect(screen.getAllByRole('button', { name: 'Добавлено в закладки' })[0]).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    clickSpy.mockRestore();
+  });
+
+  it('sends on Enter and keeps Shift+Enter for a newline', async () => {
+    const user = userEvent.setup();
+    render(<ChatPanel />);
+    const input = screen.getByRole('textbox', { name: 'Сообщение в чат' });
+    await user.type(input, 'Line one');
+    await user.keyboard('{Shift>}{Enter}{/Shift}');
+    expect(input).toHaveValue('Line one\n');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(connectIterateSSE).toHaveBeenCalled());
+  });
 });

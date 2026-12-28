@@ -7,6 +7,8 @@ import type { Project } from '../types';
 
 vi.mock('../services/api', () => ({
   exportReactProject: vi.fn(),
+  exportProjectArchive: vi.fn(),
+  saveProjectVersion: vi.fn(),
 }));
 
 vi.mock('react-hot-toast', () => {
@@ -31,7 +33,7 @@ vi.mock('react-syntax-highlighter/dist/esm/styles/prism/one-dark', () => ({
 }));
 
 import toast from 'react-hot-toast';
-import { exportReactProject } from '../services/api';
+import { exportProjectArchive, exportReactProject, saveProjectVersion } from '../services/api';
 
 const CODE = '<html><body>Hello</body></html>';
 const SEARCH_CODE = '<p>match</p><p>match</p><p>match</p>';
@@ -53,11 +55,21 @@ beforeEach(() => {
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
   vi.mocked(exportReactProject).mockReset();
-  useAppStore.setState({ currentCode: '', currentProject: null, selectedModel: null });
+  vi.mocked(exportProjectArchive).mockReset();
+  vi.mocked(saveProjectVersion).mockReset();
+  useAppStore.setState({
+    currentCode: '',
+    currentProject: null,
+    selectedModel: null,
+    editMode: false,
+    codeHistory: [],
+    codeHistoryIndex: -1,
+  });
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('CodePanel', () => {
@@ -449,5 +461,101 @@ describe('CodePanel find in code', () => {
       window.dispatchEvent(new Event('purl:open-find'));
     });
     expect(screen.queryByLabelText(SEARCH_PLACEHOLDER)).not.toBeInTheDocument();
+  });
+
+  it('edits code, inserts spaces on Tab and saves a version', async () => {
+    vi.mocked(saveProjectVersion).mockResolvedValue({
+      id: 1,
+      project_id: 1,
+      version_num: 1,
+      code: CODE,
+      message: 'Ручная правка кода',
+      created_at: '2024-01-01T00:00:00Z',
+    });
+    useAppStore.setState({ currentCode: CODE, currentProject: PROJECT });
+    const user = userEvent.setup();
+    render(<CodePanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Редактировать код' }));
+    const editor = screen.getByTestId('code-editor');
+    expect(editor).toHaveValue(CODE);
+    await user.clear(editor);
+    await user.type(editor, '<div>');
+    await user.keyboard('{Tab}');
+    expect(editor).toHaveValue('<div>  ');
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить версию' }));
+    await waitFor(() =>
+      expect(saveProjectVersion).toHaveBeenCalledWith(1, '<div>  ', 'Ручная правка кода'),
+    );
+    expect(toast.success).toHaveBeenCalledWith('Версия сохранена');
+
+    await user.click(screen.getByRole('button', { name: 'Готово' }));
+    expect(useAppStore.getState().editMode).toBe(false);
+    expect(useAppStore.getState().currentCode).toBe('<div>  ');
+  });
+
+  it('saves a version with Ctrl+S in edit mode and reports failures', async () => {
+    vi.mocked(saveProjectVersion).mockRejectedValue(new Error('save failed'));
+    useAppStore.setState({ currentCode: CODE, currentProject: PROJECT, editMode: true });
+    render(<CodePanel />);
+
+    fireEvent.keyDown(document, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(saveProjectVersion).toHaveBeenCalled());
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('save failed'));
+  });
+
+  it('exports through the format menu and handles failures', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({
+      currentCode: CODE,
+      currentProject: PROJECT,
+      selectedModel: 'openai:gpt-4o',
+      designSystem: null,
+    });
+    vi.mocked(exportProjectArchive).mockResolvedValue({
+      blob: new Blob(['zip']),
+      verified: true,
+    });
+    const createObjectURL = vi.fn(() => 'blob:zip');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<CodePanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Экспорт' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Экспорт' }));
+    await user.click(screen.getByRole('menuitem', { name: 'HTML (.zip)' }));
+    await waitFor(() =>
+      expect(exportProjectArchive).toHaveBeenCalledWith(CODE, 'html', null, 'openai:gpt-4o', {
+        projectId: 1,
+      }),
+    );
+    expect(toast.success).toHaveBeenCalledWith('Экспорт скачан');
+    expect(clickSpy).toHaveBeenCalled();
+
+    vi.mocked(exportProjectArchive).mockRejectedValue(new Error('export failed'));
+    await user.click(screen.getByRole('button', { name: 'Экспорт' }));
+    await user.click(screen.getByRole('menuitem', { name: 'HTML (.zip)' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('export failed'));
+  });
+
+  it('handles undo and redo keyboard shortcuts', () => {
+    useAppStore.setState({ currentCode: CODE });
+    useAppStore.getState().commitCode('<html>one</html>');
+    useAppStore.getState().commitCode('<html>two</html>');
+    render(<CodePanel />);
+
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+    expect(useAppStore.getState().currentCode).toBe('<html>one</html>');
+    fireEvent.keyDown(document, { key: 'y', ctrlKey: true });
+    expect(useAppStore.getState().currentCode).toBe('<html>two</html>');
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(useAppStore.getState().currentCode).toBe('<html>two</html>');
   });
 });

@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '../store/appStore';
 import type { PluginInfo, Project, QaReport } from '../types';
 
 vi.mock('../services/api', () => ({
   autoFixQa: vi.fn(),
+  createComment: vi.fn(),
+  createMessage: vi.fn(() => Promise.resolve({ id: 1 })),
   runQa: vi.fn(),
   runProjectBrowserQa: vi.fn(),
   deleteQaBaselines: vi.fn(),
@@ -26,13 +28,24 @@ vi.mock('../services/api', () => ({
   uninstallPlugin: vi.fn(),
 }));
 
+vi.mock('../services/sse', () => ({
+  connectGenerateSSE: vi.fn(),
+  connectIterateSSE: vi.fn(),
+  connectSiteSSE: vi.fn(),
+  connectSectionSSE: vi.fn(),
+}));
+
 vi.mock('react-hot-toast', () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast };
 });
 
+import toast from 'react-hot-toast';
 import {
   applyPluginsToProject,
+  autoFixQa,
+  createComment,
+  deleteQaBaselines,
   disablePlugin,
   enablePlugin,
   generateSectionVariants,
@@ -44,6 +57,7 @@ import {
   syncSectionToPages,
   transferSectionToPage,
 } from '../services/api';
+import { connectIterateSSE } from '../services/sse';
 import QaPanel from './QaPanel';
 import VisualEditorPanel from './VisualEditorPanel';
 import PluginsDialog from './PluginsDialog';
@@ -367,4 +381,154 @@ describe('next feature pass', () => {
     expect(screen.queryByTestId('onboarding-card')).not.toBeInTheDocument();
   });
 
+  it('QaPanel resets baselines and filters design vs technical sections', async () => {
+    vi.mocked(runProjectBrowserQa).mockResolvedValue({
+      report,
+      visual_images: {
+        desktop: { current: 'Y3VycmVudA==', baseline: 'YmFzZWxpbmU=', diff: 'ZGlmZg==' },
+      },
+      baselines: [],
+    });
+    vi.mocked(deleteQaBaselines).mockResolvedValue(undefined);
+    useAppStore.setState({
+      qaPanelOpen: true,
+      currentProject: project,
+      currentCode: html,
+      activePageSlug: 'home',
+    });
+    const user = userEvent.setup();
+    render(<QaPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Запустить проверку' }));
+    expect(await screen.findByText('Визуальная регрессия')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Сбросить baseline' }));
+    await waitFor(() => expect(deleteQaBaselines).toHaveBeenCalledWith(7, 'home'));
+    expect(toast.success).toHaveBeenCalledWith('Визуальные baseline сброшены');
+    expect(screen.queryByAltText('Скриншот current для desktop')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Дизайн' }));
+    expect(screen.getByText('Дизайн-критика')).toBeInTheDocument();
+    expect(screen.queryByText('Браузерные проверки')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Технические' }));
+    expect(screen.getByText('Браузерные проверки')).toBeInTheDocument();
+    expect(screen.queryByText('Дизайн-критика')).not.toBeInTheDocument();
+  });
+
+  it('QaPanel highlights and pins design issues', async () => {
+    const issueReport: QaReport = {
+      ...report,
+      design: {
+        ...report.design!,
+        issues: [
+          {
+            severity: 'warning',
+            category: 'typography',
+            message: 'No explicit line-height',
+            fix: 'Set line-height around 1.5-1.7',
+            selector: 'h1',
+          },
+        ],
+      },
+    };
+    vi.mocked(createComment).mockResolvedValue({
+      id: 99,
+      project_id: 7,
+      page_slug: 'home',
+      x: 12,
+      y: 34,
+      selector: 'h1',
+      text: '[typography] No explicit line-height — Set line-height around 1.5-1.7',
+      author: 'Design QA',
+      status: 'open',
+      severity: 'medium',
+      category: 'typography',
+    });
+    useAppStore.setState({
+      qaPanelOpen: true,
+      qaReport: issueReport,
+      currentProject: project,
+      currentCode: html,
+      activePageSlug: 'home',
+      reviewComments: [],
+    });
+    const user = userEvent.setup();
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('data-testid', 'preview-iframe');
+    document.body.appendChild(iframe);
+    const postMessage = vi.spyOn(iframe.contentWindow!, 'postMessage');
+
+    render(<QaPanel />);
+    await user.click(screen.getByRole('button', { name: 'Показать в предпросмотре' }));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'purl:highlight', selector: 'h1' }, '*');
+    expect(useAppStore.getState().qaPanelOpen).toBe(false);
+
+    await act(async () => {
+      useAppStore.setState({ qaPanelOpen: true });
+    });
+    await user.click(screen.getByRole('button', { name: 'Закрепить комментарием' }));
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'purl:located', selector: 'h1', x: 12, y: 34 },
+      }),
+    );
+    await waitFor(() =>
+      expect(createComment).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({
+          x: 12,
+          y: 34,
+          selector: 'h1',
+          severity: 'medium',
+          category: 'typography',
+        }),
+      ),
+    );
+    expect(useAppStore.getState().reviewMode).toBe(true);
+    expect(useAppStore.getState().reviewComments).toHaveLength(1);
+    expect(useAppStore.getState().qaPanelOpen).toBe(false);
+    iframe.remove();
+  });
+
+  it('QaPanel reports rerun and auto-fix failures', async () => {
+    vi.mocked(runProjectBrowserQa).mockRejectedValue(new Error('qa down'));
+    vi.mocked(autoFixQa).mockRejectedValue(new Error('fix failed'));
+    useAppStore.setState({
+      qaPanelOpen: true,
+      qaReport: report,
+      currentProject: project,
+      currentCode: html,
+      activePageSlug: 'home',
+    });
+    const user = userEvent.setup();
+    render(<QaPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Запустить проверку' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('qa down'));
+
+    await user.click(screen.getByRole('button', { name: 'Автоисправление' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('fix failed'));
+  });
+
+  it('QaPanel sends failed issues to the AI fix flow', async () => {
+    vi.mocked(connectIterateSSE).mockResolvedValue(undefined);
+    const failedReport: QaReport = {
+      ...report,
+      passed: false,
+      issues: [{ severity: 'error', category: 'accessibility', message: 'Missing alt text' }],
+    };
+    useAppStore.setState({
+      qaPanelOpen: true,
+      qaReport: failedReport,
+      currentProject: project,
+      currentCode: html,
+      activePageSlug: 'home',
+    });
+    const user = userEvent.setup();
+    render(<QaPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Исправить с ИИ' }));
+    await waitFor(() => expect(connectIterateSSE).toHaveBeenCalled());
+    expect(useAppStore.getState().qaPanelOpen).toBe(false);
+  });
 });

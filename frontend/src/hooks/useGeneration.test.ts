@@ -1,15 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+import { renderHook, act, waitFor } from '@testing-library/react';
 import { useGeneration } from './useGeneration';
-import { connectGenerateSSE, connectIterateSSE } from '../services/sse';
-import { saveProjectVersion, getUsage } from '../services/api';
+import { connectGenerateSSE, connectIterateSSE, connectSiteSSE } from '../services/sse';
+import { saveProjectVersion, getUsage, createMessage, getPages, updateComment } from '../services/api';
 import { createSessionId } from '../services/session';
 import { useAppStore } from '../store/appStore';
-import type { Attachment, SelectedElement, Project } from '../types';
+import type { Attachment, SelectedElement, Project, ReviewComment } from '../types';
 
 vi.mock('../services/sse', () => ({
   connectGenerateSSE: vi.fn(),
   connectIterateSSE: vi.fn(),
+  connectSiteSSE: vi.fn(),
 }));
 
 vi.mock('../services/api', () => ({
@@ -17,6 +18,7 @@ vi.mock('../services/api', () => ({
   getUsage: vi.fn(),
   createMessage: vi.fn(() => Promise.resolve({ id: 1 })),
   getPages: vi.fn(() => Promise.resolve([])),
+  updateComment: vi.fn(() => Promise.resolve({})),
 }));
 
 vi.mock('../services/session', () => ({
@@ -42,6 +44,10 @@ const element: SelectedElement = {
 beforeEach(() => {
   vi.mocked(connectGenerateSSE).mockReset();
   vi.mocked(connectIterateSSE).mockReset();
+  vi.mocked(connectSiteSSE).mockReset();
+  vi.mocked(connectSiteSSE).mockResolvedValue(undefined);
+  vi.mocked(createMessage).mockClear();
+  vi.mocked(updateComment).mockClear();
   vi.mocked(saveProjectVersion).mockReset();
   vi.mocked(getUsage).mockReset();
   vi.mocked(connectGenerateSSE).mockResolvedValue(undefined);
@@ -472,5 +478,295 @@ describe('useGeneration', () => {
     expect(useAppStore.getState().generationError).toBeNull();
     expect(useAppStore.getState().isGenerating).toBe(false);
     expect(useAppStore.getState().selectedElement).not.toBeNull();
+  });
+
+  it('handles structured SSE events and ignores invalid payloads', async () => {
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.generate('Build a page');
+    });
+    const options = vi.mocked(connectGenerateSSE).mock.calls[0][1];
+
+    act(() => {
+      options.onEvent({ type: 'plan', content: '## Plan' });
+      options.onEvent({
+        type: 'spec',
+        content: JSON.stringify({
+          page_type: 'landing',
+          title: 'T',
+          language: 'en',
+          brand: 'B',
+          audience: '',
+          goal: '',
+          layout: '',
+          sections: [],
+          interactions: [],
+          imagery: '',
+        }),
+      });
+      options.onEvent({ type: 'design_system', content: JSON.stringify({ name: 'DS' }) });
+      options.onEvent({
+        type: 'qa',
+        content: JSON.stringify({ score: 90, passed: true, issues: [] }),
+      });
+      options.onEvent({ type: 'repair', content: '' });
+      options.onEvent({
+        type: 'site_plan',
+        content: JSON.stringify({ brand: 'B', language: 'en', page_type: 'landing', pages: [], nav: [] }),
+      });
+      options.onEvent({
+        type: 'page_start',
+        content: JSON.stringify({ slug: 'home', title: 'Home', index: 0, total: 2 }),
+      });
+      options.onEvent({
+        type: 'page_complete',
+        content: JSON.stringify({
+          slug: 'home',
+          title: 'Home',
+          html: '<html>home</html>',
+          index: 0,
+          total: 2,
+        }),
+      });
+      options.onEvent({ type: 'section', content: '' });
+      options.onEvent({ type: 'spec', content: 'not json' });
+    });
+
+    const state = useAppStore.getState();
+    expect(state.generationPlan).toBe('## Plan');
+    expect(state.generationSpec?.title).toBe('T');
+    expect(state.designSystem?.name).toBe('DS');
+    expect(state.qaReport?.score).toBe(90);
+    expect(state.generationStatus).toBe('status.generatingPage');
+    expect(state.sitePlan?.brand).toBe('B');
+    expect(state.generationPage?.slug).toBe('home');
+    expect(state.pages).toHaveLength(1);
+    expect(state.pages[0].html).toBe('<html>home</html>');
+  });
+
+  it('handles site_complete and refreshes saved pages', async () => {
+    const project: Project = {
+      id: 7,
+      name: 'P',
+      prompt: 'old',
+      current_code: 'old-code',
+      session_id: 'sess-1',
+      preset: null,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    };
+    useAppStore.setState({ currentProject: project });
+    vi.mocked(getPages).mockResolvedValue([
+      {
+        id: 1,
+        project_id: 7,
+        slug: 'home',
+        title: 'Home',
+        html: '<html>saved</html>',
+        order: 0,
+        is_home: true,
+      },
+    ]);
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.generate('Build a page');
+    });
+    const options = vi.mocked(connectGenerateSSE).mock.calls[0][1];
+
+    await act(async () => {
+      options.onEvent({
+        type: 'site_complete',
+        content: JSON.stringify({
+          site_plan: { brand: 'B', language: 'en', page_type: 'landing', pages: [], nav: [] },
+          design_system: { name: 'DS' },
+          pages: [{ slug: 'home', title: 'Home', html: '<html>home</html>' }],
+        }),
+      });
+    });
+
+    await waitFor(() => expect(useAppStore.getState().pages[0].html).toBe('<html>saved</html>'));
+    expect(useAppStore.getState().activePageSlug).toBe('home');
+  });
+
+  it('generateSite forwards extras and handles events and completion', async () => {
+    const project: Project = {
+      id: 7,
+      name: 'P',
+      prompt: 'old',
+      current_code: 'old-code',
+      session_id: 'sess-1',
+      preset: null,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    };
+    const designSystem = { name: 'DS' } as never;
+    const brief = { audience: 'Founders' };
+    useAppStore.setState({
+      currentProject: project,
+      designSystem,
+      brief,
+      preset: 'swiss',
+      selectedModel: 'openai:gpt-4o',
+    });
+    const { result } = renderHook(() => useGeneration());
+
+    await act(async () => {
+      await result.current.generateSite('Build a site');
+    });
+
+    expect(connectSiteSSE).toHaveBeenCalledWith(
+      'Build a site',
+      expect.any(Object),
+      expect.objectContaining({
+        session_id: 'sess-test',
+        model: 'openai:gpt-4o',
+        preset: 'swiss',
+        auto_qa: true,
+        project_id: 7,
+        design_system: designSystem,
+        brief,
+      }),
+    );
+    const options = vi.mocked(connectSiteSSE).mock.calls[0][1];
+    act(() => {
+      options.onEvent({ type: 'analysis', content: '' });
+    });
+    expect(useAppStore.getState().generationStatus).toBe('status.analysis');
+
+    await act(async () => {
+      options.onComplete('<html>site</html>');
+    });
+    expect(useAppStore.getState().currentCode).toBe('<html>site</html>');
+    expect(useAppStore.getState().generationStatus).toBe('status.done');
+    const history = useAppStore.getState().chatHistory;
+    expect(history[history.length - 1]?.content).toContain('Сайт');
+  });
+
+  it('generateSite reports errors and ignores events after cancel', async () => {
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.generateSite('Build a site');
+    });
+    const options = vi.mocked(connectSiteSSE).mock.calls[0][1];
+
+    act(() => {
+      options.onError(new Error('site boom'));
+    });
+    expect(useAppStore.getState().generationError).toBe('site boom');
+    expect(useAppStore.getState().isGenerating).toBe(false);
+
+    await act(async () => {
+      await result.current.generateSite('Build another site');
+    });
+    const second = vi.mocked(connectSiteSSE).mock.calls[1][1];
+    act(() => {
+      result.current.cancel();
+    });
+    act(() => {
+      second.onEvent({ type: 'design', content: '' });
+      second.onError(new Error('late'));
+      second.onComplete('<html>late</html>');
+    });
+    expect(useAppStore.getState().generationError).toBeNull();
+    expect(useAppStore.getState().isGenerating).toBe(false);
+  });
+
+  it('iterate resolves pending review comments on completion', async () => {
+    const project: Project = {
+      id: 7,
+      name: 'P',
+      prompt: 'old',
+      current_code: 'old-code',
+      session_id: 'sess-1',
+      preset: null,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    };
+    const comment = (id: number, status: 'open' | 'resolved'): ReviewComment => ({
+      id,
+      project_id: 7,
+      page_slug: 'home',
+      x: 10,
+      y: 20,
+      selector: 'h1',
+      text: 'Note',
+      author: 'Designer',
+      status,
+      severity: 'medium',
+      category: 'copy',
+    });
+    useAppStore.setState({
+      currentProject: project,
+      pendingReviewCommentIds: [5, 6],
+      reviewComments: [comment(5, 'open'), comment(6, 'open'), comment(7, 'open')],
+    });
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.iterate('Fix comments');
+    });
+    const options = vi.mocked(connectIterateSSE).mock.calls[0][4];
+
+    await act(async () => {
+      options.onComplete('<html>new</html>');
+    });
+
+    expect(updateComment).toHaveBeenCalledWith(7, 5, { status: 'resolved' });
+    expect(updateComment).toHaveBeenCalledWith(7, 6, { status: 'resolved' });
+    expect(useAppStore.getState().reviewComments.map((item) => item.status)).toEqual([
+      'resolved',
+      'resolved',
+      'open',
+    ]);
+    expect(useAppStore.getState().pendingReviewCommentIds).toEqual([]);
+  });
+
+  it('ignores usage refresh failures on completion', async () => {
+    vi.mocked(getUsage).mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.generate('Build a page');
+    });
+    const options = vi.mocked(connectGenerateSSE).mock.calls[0][1];
+
+    await act(async () => {
+      options.onComplete('<html>done</html>');
+    });
+    expect(useAppStore.getState().currentCode).toBe('<html>done</html>');
+    expect(useAppStore.getState().generationStatus).toBe('status.done');
+  });
+
+  it('persists messages to the project or the pending queue', async () => {
+    const project: Project = {
+      id: 7,
+      name: 'P',
+      prompt: 'old',
+      current_code: 'old-code',
+      session_id: 'sess-1',
+      preset: null,
+      created_at: '2024-01-01T00:00:00Z',
+      updated_at: '2024-01-01T00:00:00Z',
+    };
+    useAppStore.setState({ currentProject: project, pendingMessages: [] });
+    const { result } = renderHook(() => useGeneration());
+    await act(async () => {
+      await result.current.generate('Build a page');
+    });
+    expect(createMessage).toHaveBeenCalledWith(7, 'user', 'Build a page');
+    const options = vi.mocked(connectGenerateSSE).mock.calls[0][1];
+    await act(async () => {
+      options.onComplete('<html>done</html>');
+    });
+    expect(createMessage).toHaveBeenCalledWith(7, 'assistant', expect.any(String));
+
+    act(() => {
+      useAppStore.setState({ currentProject: null, pendingMessages: [] });
+    });
+    await act(async () => {
+      await result.current.generate('Unsaved page');
+    });
+    expect(useAppStore.getState().pendingMessages[0]).toEqual({
+      role: 'user',
+      content: 'Unsaved page',
+    });
   });
 });

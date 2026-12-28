@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '../store/appStore';
 import type { DesignSystem, Project, QaReport, SelectedElement, TemplateInfo } from '../types';
@@ -36,8 +36,10 @@ vi.mock('react-hot-toast', () => {
   return { default: toast };
 });
 
+import toast from 'react-hot-toast';
 import {
   createShare,
+  deleteShare,
   getMessages,
   getPages,
   getTemplates,
@@ -333,6 +335,109 @@ describe('new feature panels', () => {
     await waitFor(() =>
       expect(createShare).toHaveBeenCalledWith(7, expect.objectContaining({ page_slug: null })),
     );
+  });
+
+  it('ShareDialog copies, reviews, revokes and reports failures', async () => {
+    const link = {
+      id: 4,
+      token: 'tok',
+      project_id: 7,
+      page_id: null,
+      path: '/share/tok',
+      url: '/share/tok',
+      expires_at: '2026-01-02T00:00:00Z',
+      views: 3,
+      created_at: '2024-01-01T00:00:00Z',
+    };
+    vi.mocked(listShares).mockResolvedValue([link]);
+    vi.mocked(deleteShare).mockResolvedValue(undefined);
+    useAppStore.setState({ shareOpen: true, currentProject: project });
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    render(<ShareDialog />);
+    expect(await screen.findByText(/Просмотров: 3/)).toBeInTheDocument();
+    expect(screen.getByText(/до 2026-01-02/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Копировать ссылку' }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/share/tok`);
+
+    await user.click(screen.getByRole('button', { name: 'Скопировать ссылку для ревью' }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/share/tok?review=1`);
+
+    await user.click(screen.getByRole('button', { name: 'Отозвать ссылку' }));
+    await waitFor(() => expect(deleteShare).toHaveBeenCalledWith(4));
+    expect(screen.queryByText(/Просмотров: 3/)).not.toBeInTheDocument();
+  });
+
+  it('ShareDialog sends page and expiry options and handles API errors', async () => {
+    vi.mocked(listShares).mockRejectedValue(new Error('offline'));
+    vi.mocked(createShare).mockRejectedValue(new Error('quota exceeded'));
+    useAppStore.setState({
+      shareOpen: true,
+      currentProject: project,
+      pages: [
+        { id: 1, project_id: 7, slug: 'home', title: 'Home', html: '<html>home</html>', order: 0, is_home: true },
+        { id: 2, project_id: 7, slug: 'about', title: 'About', html: '<html>about</html>', order: 1, is_home: false },
+      ],
+    });
+    const user = userEvent.setup();
+
+    render(<ShareDialog />);
+    await waitFor(() => expect(listShares).toHaveBeenCalledWith(7));
+    await user.selectOptions(screen.getByLabelText('Страница'), 'about');
+    await user.selectOptions(screen.getByLabelText('Срок действия'), '24');
+    await user.click(screen.getByRole('button', { name: 'Создать ссылку' }));
+
+    await waitFor(() =>
+      expect(createShare).toHaveBeenCalledWith(7, {
+        page_slug: 'about',
+        expires_in_hours: 24,
+      }),
+    );
+    expect(toast.error).toHaveBeenCalledWith('quota exceeded');
+  });
+
+  it('ShareDialog shows a project prompt and handles clipboard and revoke failures', async () => {
+    const link = {
+      id: 5,
+      token: 'tok',
+      project_id: 7,
+      page_id: null,
+      path: '/share/tok',
+      url: 'https://purl.example/share/tok?x=1',
+      expires_at: null,
+      views: 0,
+      created_at: '2024-01-01T00:00:00Z',
+    };
+    vi.mocked(listShares).mockResolvedValue([link]);
+    vi.mocked(deleteShare).mockRejectedValue(new Error('revoke failed'));
+    useAppStore.setState({ shareOpen: true, currentProject: project });
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+      configurable: true,
+    });
+
+    render(<ShareDialog />);
+    await screen.findByText('https://purl.example/share/tok?x=1');
+    await user.click(screen.getByRole('button', { name: 'Копировать ссылку' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Не удалось скопировать ссылку'));
+
+    await user.click(screen.getByRole('button', { name: 'Скопировать ссылку для ревью' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+
+    await user.click(screen.getByRole('button', { name: 'Отозвать ссылку' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('revoke failed'));
+
+    await act(async () => {
+      useAppStore.setState({ currentProject: null });
+    });
+    expect(await screen.findByText('Сначала создайте проект')).toBeInTheDocument();
   });
 
   it('PlanSpecPanel shows the page spec and design plan after generation', async () => {

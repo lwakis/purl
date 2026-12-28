@@ -447,11 +447,13 @@ uv run --project backend python backend/evals/run_eval.py \
 ```bash
 # Backend (from backend/)
 uv run pytest           # run the test suite
+uv run pytest --cov=app # run with coverage (85% minimum)
 uv run ruff check .     # lint
 uv run ruff format .    # format
 
 # Frontend (from frontend/)
 npx vitest run          # run the test suite
+npm run test:coverage   # run with coverage thresholds
 npm run build           # type-check (tsc -b) and build
 npm run test:e2e        # end-to-end smoke, клавиатура, WCAG A/AA,
                         # визуальные регрессии тем, поток плагинов и

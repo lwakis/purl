@@ -188,7 +188,10 @@ export default function AssetLibrary() {
       const palette = Array.from(
         new Set(results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))),
       ).slice(0, 12);
-      if (!palette.length) throw new Error('No colors found');
+      if (!palette.length) {
+        toast.error(t('assets.paletteFailed'));
+        return;
+      }
       setMoodboardPalette(palette);
       const base = designSystem ?? createDefaultDesignSystem();
       const colors = derivePaletteTokens(palette, base.tokens.colors);

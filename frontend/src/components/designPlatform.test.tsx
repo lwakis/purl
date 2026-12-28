@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '../store/appStore';
 import type { Asset, DesignSystem, PluginInfo, Project, ProjectVersion, ReviewComment } from '../types';
@@ -39,10 +39,12 @@ vi.mock('../services/api', () => ({
   uninstallPlugin: vi.fn(),
   applyPluginsToProject: vi.fn(),
   getExamplePlugin: vi.fn(),
+  createMessage: vi.fn(() => Promise.resolve({ id: 1 })),
 }));
 
 vi.mock('../services/sse', () => ({
   connectSectionSSE: vi.fn(),
+  connectIterateSSE: vi.fn(),
 }));
 
 vi.mock('../utils/palette', async (importOriginal) => {
@@ -55,14 +57,21 @@ vi.mock('react-hot-toast', () => {
   return { default: toast };
 });
 
+import toast from 'react-hot-toast';
 import {
   applyContent,
   applyDesignSystem,
   auditContent,
+  createAsset,
   createComment,
   createCustomSection,
+  deleteAsset,
+  deleteComment,
+  exportDesignSystem,
   extractContent,
+  extractDesignSystem,
   generateSectionVariants,
+  importDesignSystem,
   importDesignSystemCss,
   insertSectionTemplate,
   listSectionTemplates,
@@ -71,11 +80,13 @@ import {
   listComments,
   listPlugins,
   patchElement,
+  saveProjectAsPreset,
   updateComment,
   updateDesignSystem,
   updateProject,
 } from '../services/api';
 import { extractPaletteFromDataUrl } from '../utils/palette';
+import { connectIterateSSE } from '../services/sse';
 import VariantsDialog from './VariantsDialog';
 import ReviewOverlay from './ReviewOverlay';
 import AssetLibrary from './AssetLibrary';
@@ -193,6 +204,10 @@ beforeEach(() => {
     pages: [],
     locale: 'ru',
   });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('design platform features', () => {
@@ -745,5 +760,335 @@ describe('design platform features', () => {
     await waitFor(() => {
       expect(importDesignSystemCss).toHaveBeenCalledWith(7, ':root { --primary: #123456; }');
     });
+  });
+
+  it('DesignSystemPanel imports a logo, palette JSON and generates a palette from the logo', async () => {
+    vi.mocked(extractPaletteFromDataUrl).mockResolvedValue(['#112233', '#F0F0F0', '#D8492F']);
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    const logoInput = screen.getByLabelText('Логотип');
+    await user.upload(logoInput, new File(['logo'], 'logo.png', { type: 'image/png' }));
+    const paletteButton = await screen.findByRole('button', { name: 'Собрать палитру из логотипа' });
+    await user.click(paletteButton);
+    await waitFor(() => {
+      expect(extractPaletteFromDataUrl).toHaveBeenCalled();
+    });
+
+    const paletteInput = screen.getByLabelText('Импорт палитры (.json)');
+    const paletteFile = new File([JSON.stringify(['#112233', '#445566'])], 'palette.json', {
+      type: 'application/json',
+    });
+    await user.upload(paletteInput, paletteFile);
+    await waitFor(() => {
+      expect(screen.getByLabelText('primary')).toHaveValue('#112233');
+    });
+  });
+
+  it('DesignSystemPanel rejects oversized logos and invalid palette JSON', async () => {
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    const bigLogo = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.png', {
+      type: 'image/png',
+    });
+    await user.upload(screen.getByLabelText('Логотип'), bigLogo);
+    expect(toast.error).toHaveBeenCalledWith('Логотип должен быть не больше 2 МБ');
+
+    const badPalette = new File(['not json'], 'palette.json', { type: 'application/json' });
+    await user.upload(screen.getByLabelText('Импорт палитры (.json)'), badPalette);
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Не удалось прочитать JSON палитры');
+    });
+  });
+
+  it('DesignSystemPanel imports Figma JSON and rejects invalid token files', async () => {
+    vi.mocked(importDesignSystem).mockResolvedValue({
+      ...designSystem,
+      name: 'Imported',
+    });
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    const input = screen.getByLabelText(/Импорт токенов/);
+    await user.upload(
+      input,
+      new File([JSON.stringify({ variables: {} })], 'tokens.json', { type: 'application/json' }),
+    );
+    await waitFor(() => {
+      expect(importDesignSystem).toHaveBeenCalledWith(7, { variables: {} });
+    });
+
+    await user.upload(
+      input,
+      new File(['not json'], 'broken.json', { type: 'application/json' }),
+    );
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Не удалось прочитать файл токенов');
+    });
+  });
+
+  it('DesignSystemPanel exports tokens, saves a preset and applies to all pages', async () => {
+    vi.mocked(exportDesignSystem).mockResolvedValue(new Blob(['tokens']));
+    vi.mocked(saveProjectAsPreset).mockResolvedValue({
+      id: 'custom-brand',
+      name: 'Brand',
+      description: '',
+      swatch: ['#000000', '#FFFFFF', '#FF0000'],
+      fragment: '',
+      custom: true,
+    });
+    vi.mocked(applyDesignSystem).mockResolvedValue({
+      design_system: designSystem,
+      pages: [],
+      current_code: null,
+    });
+    const createObjectURL = vi.fn(() => 'blob:mock-url');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'DESIGN.md' }));
+    await waitFor(() => {
+      expect(exportDesignSystem).toHaveBeenCalledWith(7, 'design-md');
+    });
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(clickSpy).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+
+    const presetInput = screen.getByLabelText('Название пресета');
+    await user.clear(presetInput);
+    await user.type(presetInput, 'Brand');
+    await user.click(screen.getByRole('button', { name: 'Сохранить как пресет' }));
+    await waitFor(() => {
+      expect(saveProjectAsPreset).toHaveBeenCalledWith(7, {
+        name: 'Brand',
+        description: 'Saved from Brand',
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Применить ко всем страницам' }));
+    await waitFor(() => {
+      expect(applyDesignSystem).toHaveBeenCalledWith(7, expect.objectContaining({ name: 'Brand' }));
+    });
+    clickSpy.mockRestore();
+  });
+
+  it('DesignSystemPanel extracts tokens from code and URL and edits components', async () => {
+    vi.mocked(extractDesignSystem).mockResolvedValue({
+      design_system: { ...designSystem, name: 'Extracted' },
+      meta: {},
+    });
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+      currentCode: '<html><body><h1>Hi</h1></body></html>',
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Извлечь из кода' }));
+    await waitFor(() => {
+      expect(extractDesignSystem).toHaveBeenCalledWith(7, {
+        code: '<html><body><h1>Hi</h1></body></html>',
+      });
+    });
+
+    await user.type(screen.getByPlaceholderText('https://example.com'), 'https://example.com');
+    await user.click(screen.getByRole('button', { name: 'Извлечь из URL' }));
+    await waitFor(() => {
+      expect(extractDesignSystem).toHaveBeenCalledWith(7, { url: 'https://example.com' });
+    });
+
+    const componentInput = screen.getByLabelText('Название компонента (например, button, card)');
+    await user.type(componentInput, 'button');
+    await user.click(screen.getByRole('button', { name: 'Добавить' }));
+    expect(screen.getByText('button')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Удалить button' }));
+    expect(screen.queryByText('button')).not.toBeInTheDocument();
+  });
+
+  it('AssetLibrary uploads, copies and deletes assets', async () => {
+    class FakeImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      naturalWidth = 120;
+      naturalHeight = 80;
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal('Image', FakeImage);
+    vi.mocked(listAssets).mockResolvedValue([]);
+    vi.mocked(createAsset).mockResolvedValue({ ...asset, id: 11, name: 'new.png' });
+    vi.mocked(deleteAsset).mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    useAppStore.setState({ assetsOpen: true, currentProject: project });
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<AssetLibrary />);
+
+    const input = screen.getByLabelText('Загрузить изображение');
+    await user.upload(input, new File(['img'], 'new.png', { type: 'image/png' }));
+    await waitFor(() => {
+      expect(createAsset).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ name: 'new.png', width: 120, height: 80 }),
+      );
+    });
+    expect(await screen.findByText('new.png')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Копировать data URL' }));
+    expect(writeText).toHaveBeenCalledWith(asset.data_url);
+
+    await user.click(screen.getByRole('button', { name: 'Удалить ассет' }));
+    await waitFor(() => {
+      expect(deleteAsset).toHaveBeenCalledWith(7, 11);
+    });
+  });
+
+  it('AssetLibrary rejects oversized uploads and reports palette failures', async () => {
+    vi.mocked(listAssets).mockResolvedValue([{ ...asset, id: 10, kind: 'reference' }]);
+    vi.mocked(extractPaletteFromDataUrl).mockRejectedValue(new Error('No colors found'));
+    useAppStore.setState({ assetsOpen: true, currentProject: project });
+    const user = userEvent.setup();
+    render(<AssetLibrary />);
+
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' });
+    await user.upload(screen.getByLabelText('Загрузить изображение'), big);
+    expect(toast.error).toHaveBeenCalledWith('Изображение должно быть не больше 5 МБ');
+
+    await user.click(screen.getByRole('tab', { name: 'Мудборд' }));
+    await user.click(screen.getByRole('button', { name: 'Палитра из мудборда' }));
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Не удалось собрать палитру из мудборда');
+    });
+  });
+
+  it('ReviewOverlay reports load, add, update and delete failures', async () => {
+    vi.mocked(listComments).mockRejectedValue(new Error('load failed'));
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    const { unmount } = render(<ReviewOverlay />);
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Не удалось загрузить комментарии'),
+    );
+    unmount();
+
+    vi.mocked(listComments).mockResolvedValue([comment]);
+    vi.mocked(createComment).mockRejectedValue(new Error('add failed'));
+    vi.mocked(updateComment).mockRejectedValue(new Error('update failed'));
+    vi.mocked(deleteComment).mockRejectedValue(new Error('delete failed'));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<ReviewOverlay />);
+
+    const overlay = screen.getByTestId('review-overlay');
+    vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 1000,
+      height: 500,
+      right: 1000,
+      bottom: 500,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(overlay, { clientX: 250, clientY: 100 });
+    await user.type(await screen.findByPlaceholderText('Что здесь изменить?'), 'New note');
+    await user.click(screen.getByRole('button', { name: 'Добавить комментарий' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('add failed'));
+
+    await user.click(await screen.findByRole('button', { name: 'Комментарий в 10%, 20%' }));
+    await user.click(screen.getByRole('button', { name: 'Решить' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('update failed'));
+
+    await user.click(screen.getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('delete failed'));
+  });
+
+  it('ReviewOverlay sends a comment and all open comments to chat', async () => {
+    vi.mocked(connectIterateSSE).mockResolvedValue(undefined);
+    vi.mocked(listComments).mockResolvedValue([
+      comment,
+      { ...comment, id: 6, status: 'resolved', text: 'Done' },
+    ]);
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+      currentCode: '<html></html>',
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+
+    const pins = await screen.findAllByRole('button', { name: 'Комментарий в 10%, 20%' });
+    await user.click(pins[0]);
+    await user.click(screen.getByRole('button', { name: 'Исправить в чате' }));
+    await waitFor(() => expect(connectIterateSSE).toHaveBeenCalled());
+    expect(useAppStore.getState().pendingReviewCommentIds).toEqual([5]);
+    expect(useAppStore.getState().reviewMode).toBe(false);
+
+    await act(async () => {
+      useAppStore.setState({ reviewMode: true });
+    });
+    await user.click(await screen.findByRole('button', { name: 'Исправить открытые (1)' }));
+    await waitFor(() => expect(connectIterateSSE).toHaveBeenCalledTimes(2));
+    expect(useAppStore.getState().pendingReviewCommentIds).toEqual([5]);
+  });
+
+  it('ReviewOverlay reopens resolved comments and deletes after confirmation', async () => {
+    vi.mocked(listComments).mockResolvedValue([{ ...comment, status: 'resolved' }]);
+    vi.mocked(updateComment).mockResolvedValue({ ...comment, status: 'open' });
+    vi.mocked(deleteComment).mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    useAppStore.setState({
+      currentProject: project,
+      activePageSlug: 'home',
+      reviewMode: true,
+    });
+    const user = userEvent.setup();
+    render(<ReviewOverlay />);
+
+    await user.click(await screen.findByRole('button', { name: 'Комментарий в 10%, 20%' }));
+    await user.click(screen.getByRole('button', { name: 'Вернуть' }));
+    await waitFor(() => expect(updateComment).toHaveBeenCalledWith(7, 5, { status: 'open' }));
+
+    await user.click(screen.getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(deleteComment).toHaveBeenCalledWith(7, 5));
+    expect(
+      screen.queryByRole('button', { name: 'Комментарий в 10%, 20%' }),
+    ).not.toBeInTheDocument();
   });
 });

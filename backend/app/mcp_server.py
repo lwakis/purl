@@ -388,7 +388,7 @@ async def _call_tool(name: str, arguments: dict) -> dict:
                 raise ValueError('Nothing to share yet')
             expires_at = None
             hours = arguments.get('expires_in_hours')
-            if hours:
+            if hours is not None:
                 hours_value = int(hours)
                 if hours_value < 1 or hours_value > 24 * 365:
                     raise ValueError('expires_in_hours must be between 1 and 8760')

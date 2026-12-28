@@ -387,7 +387,8 @@ async def _stream_llm(
     except httpx.HTTPError as exc:
         # A machine-readable code, not a localized string: the frontend maps it
         # to the active locale's dictionary (see `ERROR_CODE_TO_KEY` in sse.ts).
-        status = exc.response.status_code if exc.response is not None else ''
+        response = getattr(exc, 'response', None)
+        status = response.status_code if response is not None else ''
         yield _sse_event('error', f'llm_provider_error:{status}')
 
 
