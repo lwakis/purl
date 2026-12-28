@@ -58,6 +58,7 @@ Thumbs.db
 *.swo
 
 # ── Agent tooling ─────────────────────────────────────────────────────────────
+.audit/
 .omo/
 .opencode/
 .playwright-mcp/
