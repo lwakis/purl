@@ -13,6 +13,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator
 
+from app.constants import (
+    DEFAULT_DESIGN_COLORS,
+    DEFAULT_FONTS,
+    DEFAULT_RADII,
+    DEFAULT_SPACING,
+)
 from app.services.llm_service import _sse_event
 from app.services.mock_presets import render_preset_page
 
@@ -334,17 +340,17 @@ def _mock_generate_html(
     tokens = ds['tokens']
     colors = tokens['colors']
     fonts = tokens['fonts']
-    bg = colors.get('background', '#F7F5F0')
-    surface = colors.get('surface', '#FFFFFF')
-    text = colors.get('text', '#171614')
-    text_sec = colors.get('muted', '#6B665E')
-    primary = colors.get('primary', '#D8492F')
-    accent = colors.get('accent', '#F06A52')
-    border = colors.get('border', '#E4DFD5')
-    font_display = fonts.get('display') or 'Space Grotesk'
-    font_body = fonts.get('body') or 'DM Sans'
-    radii = tokens.get('radii') or ['0px', '8px', '16px']
-    spacing = tokens.get('spacing') or ['4px', '8px', '16px', '24px', '32px', '48px', '64px']
+    bg = colors.get('background', DEFAULT_DESIGN_COLORS['background'])
+    surface = colors.get('surface', DEFAULT_DESIGN_COLORS['surface'])
+    text = colors.get('text', DEFAULT_DESIGN_COLORS['text'])
+    text_sec = colors.get('muted', DEFAULT_DESIGN_COLORS['muted'])
+    primary = colors.get('primary', DEFAULT_DESIGN_COLORS['primary'])
+    accent = colors.get('accent', DEFAULT_DESIGN_COLORS['accent'])
+    border = colors.get('border', DEFAULT_DESIGN_COLORS['border'])
+    font_display = fonts.get('display') or DEFAULT_FONTS['display']
+    font_body = fonts.get('body') or DEFAULT_FONTS['body']
+    radii = tokens.get('radii') or DEFAULT_RADII
+    spacing = tokens.get('spacing') or DEFAULT_SPACING
 
     families: list[str] = []
     for name in (font_display, font_body):

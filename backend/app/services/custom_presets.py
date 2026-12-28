@@ -14,6 +14,7 @@ import secrets
 
 from sqlalchemy import delete, select
 
+from app.constants import BRAND_SURFACE, DEFAULT_DESIGN_COLORS
 from app.database import CustomPreset, async_session_factory
 from app.utils import slugify
 
@@ -26,7 +27,7 @@ def _row_to_dict(row: CustomPreset) -> dict:
     except json.JSONDecodeError:
         swatch = []
     while len(swatch) < 3:
-        swatch.append('#F06A52' if len(swatch) == 2 else '#1A1917')
+        swatch.append(DEFAULT_DESIGN_COLORS['accent'] if len(swatch) == 2 else BRAND_SURFACE)
     return {
         'id': row.slug,
         'name': row.name,
@@ -97,7 +98,7 @@ async def create_custom_preset(
         slug = f'custom-{base}-{secrets.token_hex(2)}'
     colors = [str(color) for color in swatch if str(color).strip()][:3]
     while len(colors) < 3:
-        colors.append('#F06A52' if len(colors) == 2 else '#1A1917')
+        colors.append(DEFAULT_DESIGN_COLORS['accent'] if len(colors) == 2 else BRAND_SURFACE)
     row = CustomPreset(
         slug=slug,
         name=name.strip(),

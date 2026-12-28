@@ -10,13 +10,23 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.constants import (
     MAX_AUTHOR_LENGTH,
+    MAX_CATEGORY_LENGTH,
     MAX_CODE_LENGTH,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_DISPLAY_NAME_LENGTH,
+    MAX_FORMAT_LENGTH,
     MAX_GUEST_AUTHOR_LENGTH,
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
+    MAX_MIME_LENGTH,
+    MAX_NAME_LENGTH,
+    MAX_NOTE_LENGTH,
     MAX_PATCH_SELECTOR_LENGTH,
+    MAX_PRESET_ID_LENGTH,
     MAX_SELECTOR_LENGTH,
+    MAX_SHORT_CATEGORY_LENGTH,
     MAX_SLUG_LENGTH,
+    MAX_TAGS,
     MAX_TEXT_LENGTH,
 )
 
@@ -54,7 +64,9 @@ class GenerateRequest(BaseModel):
     session_id: str | None = Field(None, description='Client-generated browser session identifier')
     model: str | None = Field(None, description='Provider override in "provider:model" format')
     plan: bool = Field(False, description='Ask the model to plan before generating code')
-    preset: str | None = Field(None, max_length=32, description='Style preset id (null = Auto)')
+    preset: str | None = Field(
+        None, max_length=MAX_PRESET_ID_LENGTH, description='Style preset id (null = Auto)'
+    )
     images: list[str] = Field(
         default_factory=list, description='Base64 data URLs for multimodal input'
     )
@@ -73,7 +85,7 @@ class SiteGenerateRequest(BaseModel):
     prompt: str = Field(..., max_length=MAX_TEXT_LENGTH)
     session_id: str | None = None
     model: str | None = None
-    preset: str | None = Field(None, max_length=32)
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH)
     project_id: int | None = None
     design_system: dict | None = None
     auto_qa: bool | None = None
@@ -85,7 +97,7 @@ class SectionRegenerateRequest(BaseModel):
     section_id: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
     instruction: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     model: str | None = None
-    preset: str | None = Field(None, max_length=32)
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH)
     design_system: dict | None = None
     session_id: str | None = None
     project_id: int | None = None
@@ -97,7 +109,7 @@ class SectionVariantsRequest(BaseModel):
     instruction: str = Field('', max_length=MAX_TEXT_LENGTH)
     count: int = Field(3, ge=2, le=3)
     model: str | None = None
-    preset: str | None = Field(None, max_length=32)
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH)
     design_system: dict | None = None
     session_id: str | None = None
     project_id: int | None = None
@@ -118,9 +130,9 @@ class SectionInsertRequest(BaseModel):
 
 
 class CustomSectionCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    description: str = Field('', max_length=300)
-    category: str = Field('custom', max_length=32)
+    name: str = Field(..., min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    description: str = Field('', max_length=MAX_DESCRIPTION_LENGTH)
+    category: str = Field('custom', max_length=MAX_SHORT_CATEGORY_LENGTH)
     html: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
 
 
@@ -178,7 +190,7 @@ class QaBrowserRequest(BaseModel):
 class DesignSystemExtractRequest(BaseModel):
     url: str | None = Field(None, max_length=MAX_TEXT_LENGTH)
     code: str | None = Field(None, max_length=MAX_CODE_LENGTH)
-    name: str | None = Field(None, max_length=120)
+    name: str | None = Field(None, max_length=MAX_DISPLAY_NAME_LENGTH)
 
 
 class DesignSystemImportRequest(BaseModel):
@@ -205,7 +217,7 @@ class PresentationExportRequest(BaseModel):
 
 class ExportRequest(BaseModel):
     code: str = Field(..., min_length=1, max_length=MAX_CODE_LENGTH)
-    format: str = Field('react', max_length=32)
+    format: str = Field('react', max_length=MAX_FORMAT_LENGTH)
     model: str | None = None
     design_system: dict | None = None
     project_id: int | None = None
@@ -245,25 +257,25 @@ class PluginInstallRequest(BaseModel):
 
 
 class TemplateSaveRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    description: str = Field('', max_length=300)
-    category: str = Field('landing', max_length=64)
-    tags: list[str] = Field(default_factory=list, max_length=10)
+    name: str = Field(..., min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    description: str = Field('', max_length=MAX_DESCRIPTION_LENGTH)
+    category: str = Field('landing', max_length=MAX_CATEGORY_LENGTH)
+    tags: list[str] = Field(default_factory=list, max_length=MAX_TAGS)
 
 
 class PresetFromProjectRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    description: str = Field('', max_length=300)
+    name: str = Field(..., min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    description: str = Field('', max_length=MAX_DESCRIPTION_LENGTH)
 
 
 class TemplateUseRequest(BaseModel):
     session_id: str | None = None
-    name: str | None = Field(None, max_length=120)
+    name: str | None = Field(None, max_length=MAX_DISPLAY_NAME_LENGTH)
 
 
 class CustomPresetCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=120)
-    description: str = Field('', max_length=300)
+    name: str = Field(..., min_length=1, max_length=MAX_DISPLAY_NAME_LENGTH)
+    description: str = Field('', max_length=MAX_DESCRIPTION_LENGTH)
     swatch: list[str] = Field(default_factory=list, max_length=3)
     fragment: str = Field(..., min_length=10, max_length=4000)
 
@@ -287,7 +299,7 @@ def validate_page_slug(value: str | None) -> str | None:
 
 class PageCreate(BaseModel):
     slug: str = Field(..., min_length=1, max_length=MAX_SLUG_LENGTH)
-    title: str = Field('Page', max_length=255)
+    title: str = Field('Page', max_length=MAX_NAME_LENGTH)
     html: str = ''
     order: int = 0
     is_home: bool = False
@@ -297,7 +309,7 @@ class PageCreate(BaseModel):
 
 class PageUpdate(BaseModel):
     slug: str | None = Field(None, min_length=1, max_length=MAX_SLUG_LENGTH)
-    title: str | None = Field(None, max_length=255)
+    title: str | None = Field(None, max_length=MAX_NAME_LENGTH)
     html: str | None = None
     order: int | None = None
     is_home: bool | None = None
@@ -328,7 +340,9 @@ class IterateRequest(BaseModel):
     history: list[ChatMessage] = Field(default_factory=list)
     model: str | None = Field(None, description='Provider override in "provider:model" format')
     plan: bool = Field(False, description='Ask the model to plan before generating code')
-    preset: str | None = Field(None, max_length=32, description='Style preset id (null = Auto)')
+    preset: str | None = Field(
+        None, max_length=MAX_PRESET_ID_LENGTH, description='Style preset id (null = Auto)'
+    )
     images: list[str] = Field(
         default_factory=list, description='Base64 data URLs for multimodal input'
     )
@@ -426,7 +440,7 @@ class ProjectCreate(BaseModel):
     prompt: str | None = None
     current_code: str | None = None
     session_id: str | None = None
-    preset: str | None = Field(None, max_length=32, description='Style preset id')
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH, description='Style preset id')
     design_system: dict | None = None
     qa_report: dict | None = None
     site_plan: dict | None = None
@@ -440,7 +454,7 @@ class ProjectUpdate(BaseModel):
     name: str | None = None
     prompt: str | None = None
     current_code: str | None = None
-    preset: str | None = Field(None, max_length=32, description='Style preset id')
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH, description='Style preset id')
     design_system: dict | None = None
     qa_report: dict | None = None
     site_plan: dict | None = None
@@ -471,7 +485,7 @@ class VariantRequest(BaseModel):
     count: int = Field(3, ge=2, le=4)
     session_id: str | None = None
     model: str | None = None
-    preset: str | None = Field(None, max_length=32)
+    preset: str | None = Field(None, max_length=MAX_PRESET_ID_LENGTH)
     project_id: int | None = None
     design_system: dict | None = None
     brief: dict | None = None
@@ -486,14 +500,14 @@ class ReviewCommentCreate(BaseModel):
     text: str = Field(..., min_length=1, max_length=MAX_TEXT_LENGTH)
     author: str = Field('Designer', max_length=MAX_AUTHOR_LENGTH)
     severity: Literal['low', 'medium', 'high'] = 'medium'
-    category: str = Field('general', max_length=32)
+    category: str = Field('general', max_length=MAX_SHORT_CATEGORY_LENGTH)
 
 
 class ReviewCommentUpdate(BaseModel):
     text: str | None = Field(None, min_length=1, max_length=MAX_TEXT_LENGTH)
     status: Literal['open', 'resolved'] | None = None
     severity: Literal['low', 'medium', 'high'] | None = None
-    category: str | None = Field(None, max_length=32)
+    category: str | None = Field(None, max_length=MAX_SHORT_CATEGORY_LENGTH)
 
 
 class PublicReviewCommentCreate(BaseModel):
@@ -503,16 +517,16 @@ class PublicReviewCommentCreate(BaseModel):
     text: str = Field(..., min_length=1, max_length=1000)
     author: str = Field('Guest', max_length=MAX_GUEST_AUTHOR_LENGTH)
     severity: Literal['low', 'medium', 'high'] = 'medium'
-    category: str = Field('general', max_length=32)
+    category: str = Field('general', max_length=MAX_SHORT_CATEGORY_LENGTH)
 
 
 class AssetCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
-    mime: str = Field('image/png', max_length=120)
+    name: str = Field(..., min_length=1, max_length=MAX_NAME_LENGTH)
+    mime: str = Field('image/png', max_length=MAX_MIME_LENGTH)
     data_url: str = Field(..., min_length=1)
     width: int | None = Field(None, ge=0, le=100000)
     height: int | None = Field(None, ge=0, le=100000)
-    note: str | None = Field(None, max_length=500)
+    note: str | None = Field(None, max_length=MAX_NOTE_LENGTH)
     kind: Literal['asset', 'reference'] = 'asset'
 
     @field_validator('data_url')

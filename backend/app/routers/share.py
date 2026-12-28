@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.constants import MAX_SHORT_CATEGORY_LENGTH
 from app.database import (
     Project,
     ProjectPage,
@@ -292,7 +293,7 @@ async def create_public_comment(
         author=req.author.strip() or 'Guest',
         status='open',
         severity=req.severity,
-        category=req.category.strip()[:32] or 'general',
+        category=req.category.strip()[:MAX_SHORT_CATEGORY_LENGTH] or 'general',
     )
     db.add(comment)
     await db.flush()

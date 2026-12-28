@@ -35,6 +35,12 @@ import httpx
 from bs4 import BeautifulSoup
 
 from app.config import settings
+from app.constants import (
+    DEFAULT_DESIGN_COLORS,
+    DEFAULT_FONTS,
+    DEFAULT_RADII,
+    DEFAULT_SPACING,
+)
 from app.presets import get_preset
 from app.services.section_service import split_sections
 from app.utils import squash_whitespace
@@ -47,18 +53,6 @@ _SPACING_RE = re.compile(r'(?:padding|margin|gap)\s*:\s*([^;}{]+)', re.IGNORECAS
 _CSS_VAR_RE = re.compile(r'(--[a-zA-Z0-9_-]+)\s*:\s*([^;}{]+)')
 _GOOGLE_FONT_RE = re.compile(r'fonts\.googleapis\.com/css2?\?([^"\'\s>]+)')
 
-_DEFAULT_COLORS = {
-    'background': '#F7F5F0',
-    'surface': '#FFFFFF',
-    'text': '#171614',
-    'muted': '#6B665E',
-    'primary': '#D8492F',
-    'accent': '#F06A52',
-    'border': '#E4DFD5',
-}
-_DEFAULT_FONTS = {'display': 'Space Grotesk', 'body': 'DM Sans'}
-_DEFAULT_SPACING = ['4px', '8px', '16px', '24px', '32px', '48px', '64px']
-_DEFAULT_RADII = ['0px', '8px', '16px']
 _DEFAULT_TYPE_SCALE = {
     'h1': 'clamp(2.5rem, 6vw, 4.5rem)',
     'h2': 'clamp(1.75rem, 3.5vw, 2.75rem)',
@@ -125,9 +119,9 @@ def _is_light(color: str) -> bool:
 
 def default_tokens(preset_id: str | None = None) -> dict:
     """Return a coherent token set, seeded from a style preset when given."""
-    colors = dict(_DEFAULT_COLORS)
-    fonts = dict(_DEFAULT_FONTS)
-    radii = list(_DEFAULT_RADII)
+    colors = dict(DEFAULT_DESIGN_COLORS)
+    fonts = dict(DEFAULT_FONTS)
+    radii = list(DEFAULT_RADII)
     preset = get_preset(preset_id)
     if preset is not None:
         swatch = list(preset.swatch)
@@ -164,7 +158,7 @@ def default_tokens(preset_id: str | None = None) -> dict:
     return {
         'colors': colors,
         'fonts': fonts,
-        'spacing': list(_DEFAULT_SPACING),
+        'spacing': list(DEFAULT_SPACING),
         'radii': radii,
         'shadows': ['0 1px 2px rgba(0,0,0,0.06)', '0 12px 32px rgba(0,0,0,0.12)'],
         'type_scale': dict(_DEFAULT_TYPE_SCALE),
@@ -301,13 +295,13 @@ def extract_from_html(html: str, *, name: str = 'Extracted', source: str = 'code
     dark = [color for color in ranked if not _is_light(color)]
     saturated = sorted(ranked, key=_saturation, reverse=True)
 
-    picked.setdefault('background', light[0] if light else _DEFAULT_COLORS['background'])
+    picked.setdefault('background', light[0] if light else DEFAULT_DESIGN_COLORS['background'])
     picked.setdefault('surface', light[1] if len(light) > 1 else picked['background'])
-    picked.setdefault('text', dark[0] if dark else _DEFAULT_COLORS['text'])
-    picked.setdefault('muted', dark[1] if len(dark) > 1 else _DEFAULT_COLORS['muted'])
-    picked.setdefault('primary', saturated[0] if saturated else _DEFAULT_COLORS['primary'])
+    picked.setdefault('text', dark[0] if dark else DEFAULT_DESIGN_COLORS['text'])
+    picked.setdefault('muted', dark[1] if len(dark) > 1 else DEFAULT_DESIGN_COLORS['muted'])
+    picked.setdefault('primary', saturated[0] if saturated else DEFAULT_DESIGN_COLORS['primary'])
     picked.setdefault('accent', saturated[1] if len(saturated) > 1 else picked['primary'])
-    picked.setdefault('border', dark[-1] if dark else _DEFAULT_COLORS['border'])
+    picked.setdefault('border', dark[-1] if dark else DEFAULT_DESIGN_COLORS['border'])
 
     font_families: Counter[str] = Counter()
     for match in _FONT_RE.finditer(css):
@@ -328,7 +322,7 @@ def extract_from_html(html: str, *, name: str = 'Extracted', source: str = 'code
     for family in google_fonts:
         if family not in fonts_ranked:
             fonts_ranked.append(family)
-    display = fonts_ranked[0] if fonts_ranked else _DEFAULT_FONTS['display']
+    display = fonts_ranked[0] if fonts_ranked else DEFAULT_FONTS['display']
     body = fonts_ranked[1] if len(fonts_ranked) > 1 else display
 
     radii: list[str] = []
@@ -337,7 +331,7 @@ def extract_from_html(html: str, *, name: str = 'Extracted', source: str = 'code
             if re.fullmatch(r'\d+(?:\.\d+)?(?:px|rem|em|%)', part) and part not in radii:
                 radii.append(part)
     if not radii:
-        radii = list(_DEFAULT_RADII)
+        radii = list(DEFAULT_RADII)
 
     spacing: list[str] = []
     for match in _SPACING_RE.finditer(css):
@@ -346,7 +340,7 @@ def extract_from_html(html: str, *, name: str = 'Extracted', source: str = 'code
                 spacing.append(part)
     spacing = sorted(spacing, key=lambda item: float(re.sub(r'[a-z%]+', '', item)))[:12]
     if not spacing:
-        spacing = list(_DEFAULT_SPACING)
+        spacing = list(DEFAULT_SPACING)
 
     components: list[str] = []
     for selector in (

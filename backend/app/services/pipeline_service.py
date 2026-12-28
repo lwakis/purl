@@ -25,6 +25,7 @@ from bs4 import BeautifulSoup
 from pydantic import BaseModel, Field, ValidationError
 
 from app.config import settings
+from app.constants import DEFAULT_DESIGN_COLORS
 from app.recipes import detect_recipe
 from app.services.design_system_service import (
     design_system_prompt_block,
@@ -838,8 +839,8 @@ def _apply_mock_section_variant(section_html: str, index: int, design_system: di
         return str(soup)
     ds = normalize_design_system(design_system) if design_system else None
     colors = ds['tokens']['colors'] if ds else {}
-    surface = colors.get('surface') or '#F7F5F0'
-    primary = colors.get('primary') or '#D8492F'
+    surface = colors.get('surface') or DEFAULT_DESIGN_COLORS['background']
+    primary = colors.get('primary') or DEFAULT_DESIGN_COLORS['primary']
     style = soup.new_tag('style')
     if index == 1:
         style.string = (

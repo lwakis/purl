@@ -22,7 +22,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase, relationship
 
 from app.config import settings
-from app.constants import MAX_AUTHOR_LENGTH, MAX_SELECTOR_LENGTH, MAX_SLUG_LENGTH
+from app.constants import (
+    MAX_AUTHOR_LENGTH,
+    MAX_CATEGORY_LENGTH,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_DISPLAY_NAME_LENGTH,
+    MAX_MESSAGE_LENGTH,
+    MAX_MIME_LENGTH,
+    MAX_NAME_LENGTH,
+    MAX_PRESET_ID_LENGTH,
+    MAX_SELECTOR_LENGTH,
+    MAX_SHORT_CATEGORY_LENGTH,
+    MAX_SLUG_LENGTH,
+)
 
 # ── Engine & Session ─────────────────────────────────────────────────────────
 
@@ -127,11 +139,11 @@ class Project(Base):
     __tablename__ = 'projects'
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    name = Column(String(255), default='Untitled')
+    name = Column(String(MAX_NAME_LENGTH), default='Untitled')
     session_id = Column(String(50), nullable=True, index=True)
     prompt = Column(Text, nullable=True)
     current_code = Column(Text, nullable=True)
-    preset = Column(String(32), nullable=True)
+    preset = Column(String(MAX_PRESET_ID_LENGTH), nullable=True)
     design_system = Column(Text, nullable=True)
     qa_report = Column(Text, nullable=True)
     site_plan = Column(Text, nullable=True)
@@ -164,7 +176,7 @@ class ProjectVersion(Base):
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False)
     version_num = Column(Integer, nullable=False)
     code = Column(Text, nullable=True)
-    message = Column(String(500), nullable=True)
+    message = Column(String(MAX_MESSAGE_LENGTH), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
     project = relationship('Project', back_populates='versions')
@@ -198,7 +210,7 @@ class ProjectPage(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
     slug = Column(String(MAX_SLUG_LENGTH), nullable=False)
-    title = Column(String(255), nullable=False, default='Page')
+    title = Column(String(MAX_NAME_LENGTH), nullable=False, default='Page')
     html = Column(Text, nullable=True)
     order = Column(Integer, nullable=False, default=0)
     is_home = Column(Boolean, nullable=False, default=False)
@@ -232,11 +244,11 @@ class Template(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     slug = Column(String(MAX_SLUG_LENGTH), nullable=False, unique=True, index=True)
-    name = Column(String(255), nullable=False)
+    name = Column(String(MAX_NAME_LENGTH), nullable=False)
     description = Column(Text, nullable=True)
-    category = Column(String(64), nullable=True)
+    category = Column(String(MAX_CATEGORY_LENGTH), nullable=True)
     tags = Column(Text, nullable=True)
-    preset = Column(String(32), nullable=True)
+    preset = Column(String(MAX_PRESET_ID_LENGTH), nullable=True)
     prompt = Column(Text, nullable=True)
     html = Column(Text, nullable=False)
     custom = Column(Boolean, nullable=False, default=False)
@@ -252,7 +264,7 @@ class CustomPreset(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     slug = Column(String(64), nullable=False, unique=True, index=True)
-    name = Column(String(120), nullable=False)
+    name = Column(String(MAX_DISPLAY_NAME_LENGTH), nullable=False)
     description = Column(Text, nullable=True)
     swatch = Column(Text, nullable=True)
     fragment = Column(Text, nullable=False)
@@ -312,7 +324,7 @@ class ReviewComment(Base):
     author = Column(String(MAX_AUTHOR_LENGTH), nullable=False, default='Designer')
     status = Column(String(16), nullable=False, default='open')
     severity = Column(String(16), nullable=False, default='medium')
-    category = Column(String(32), nullable=False, default='general')
+    category = Column(String(MAX_SHORT_CATEGORY_LENGTH), nullable=False, default='general')
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -327,8 +339,8 @@ class Asset(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    name = Column(String(255), nullable=False)
-    mime = Column(String(120), nullable=False, default='image/png')
+    name = Column(String(MAX_NAME_LENGTH), nullable=False)
+    mime = Column(String(MAX_MIME_LENGTH), nullable=False, default='image/png')
     data_url = Column(Text, nullable=False)
     width = Column(Integer, nullable=True)
     height = Column(Integer, nullable=True)
@@ -347,9 +359,9 @@ class CustomSection(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     project_id = Column(Integer, ForeignKey('projects.id'), nullable=False, index=True)
-    name = Column(String(120), nullable=False)
-    description = Column(String(300), nullable=False, default='')
-    category = Column(String(32), nullable=False, default='custom')
+    name = Column(String(MAX_DISPLAY_NAME_LENGTH), nullable=False)
+    description = Column(String(MAX_DESCRIPTION_LENGTH), nullable=False, default='')
+    category = Column(String(MAX_SHORT_CATEGORY_LENGTH), nullable=False, default='custom')
     html = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 

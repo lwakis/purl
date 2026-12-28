@@ -12,7 +12,14 @@ import secrets
 
 from sqlalchemy import delete, func, select
 
-from app.constants import MAX_TEXT_LENGTH
+from app.constants import (
+    MAX_CATEGORY_LENGTH,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_DISPLAY_NAME_LENGTH,
+    MAX_TAG_LENGTH,
+    MAX_TAGS,
+    MAX_TEXT_LENGTH,
+)
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
@@ -209,10 +216,10 @@ async def create_custom_template(
             slug = f'custom-{base}-{secrets.token_hex(2)}'
         row = Template(
             slug=slug,
-            name=name.strip()[:120],
-            description=description.strip()[:300],
-            category=category.strip()[:64] or 'landing',
-            tags=json.dumps([str(tag)[:32] for tag in tags[:10]]),
+            name=name.strip()[:MAX_DISPLAY_NAME_LENGTH],
+            description=description.strip()[:MAX_DESCRIPTION_LENGTH],
+            category=category.strip()[:MAX_CATEGORY_LENGTH] or 'landing',
+            tags=json.dumps([str(tag)[:MAX_TAG_LENGTH] for tag in tags[:MAX_TAGS]]),
             preset=preset,
             prompt=prompt[:MAX_TEXT_LENGTH],
             html=html,

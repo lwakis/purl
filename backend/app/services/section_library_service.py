@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bs4 import BeautifulSoup
 
+from app.constants import DEFAULT_DESIGN_COLORS, DEFAULT_FONTS
 from app.services.design_system_service import normalize_design_system
 
 
@@ -12,15 +13,15 @@ def _tokens(design_system: dict | None) -> dict:
     colors = (ds or {}).get('tokens', {}).get('colors', {})
     fonts = (ds or {}).get('tokens', {}).get('fonts', {})
     return {
-        'bg': colors.get('background') or '#F7F5F0',
-        'surface': colors.get('surface') or '#FFFFFF',
-        'text': colors.get('text') or '#171614',
-        'muted': colors.get('muted') or '#6B665E',
-        'primary': colors.get('primary') or '#D8492F',
-        'accent': colors.get('accent') or '#F06A52',
-        'border': colors.get('border') or '#E4DFD5',
-        'display': fonts.get('display') or 'Space Grotesk',
-        'body': fonts.get('body') or 'DM Sans',
+        'bg': colors.get('background') or DEFAULT_DESIGN_COLORS['background'],
+        'surface': colors.get('surface') or DEFAULT_DESIGN_COLORS['surface'],
+        'text': colors.get('text') or DEFAULT_DESIGN_COLORS['text'],
+        'muted': colors.get('muted') or DEFAULT_DESIGN_COLORS['muted'],
+        'primary': colors.get('primary') or DEFAULT_DESIGN_COLORS['primary'],
+        'accent': colors.get('accent') or DEFAULT_DESIGN_COLORS['accent'],
+        'border': colors.get('border') or DEFAULT_DESIGN_COLORS['border'],
+        'display': fonts.get('display') or DEFAULT_FONTS['display'],
+        'body': fonts.get('body') or DEFAULT_FONTS['body'],
     }
 
 

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.constants import MAX_SHORT_CATEGORY_LENGTH
 from app.database import (
     Asset,
     CustomSection,
@@ -198,7 +199,7 @@ async def create_comment(
         author=req.author,
         status='open',
         severity=req.severity,
-        category=req.category.strip()[:32] or 'general',
+        category=req.category.strip()[:MAX_SHORT_CATEGORY_LENGTH] or 'general',
     )
     db.add(comment)
     await db.flush()
@@ -224,7 +225,7 @@ async def update_comment(
     if req.severity is not None:
         comment.severity = req.severity
     if req.category is not None:
-        comment.category = req.category.strip()[:32] or 'general'
+        comment.category = req.category.strip()[:MAX_SHORT_CATEGORY_LENGTH] or 'general'
     await db.flush()
     await db.refresh(comment)
     return _comment_to_dict(comment)
@@ -298,7 +299,7 @@ async def create_custom_section(
         project_id=project_id,
         name=req.name.strip()[:120],
         description=req.description.strip()[:300],
-        category=req.category.strip()[:32] or 'custom',
+        category=req.category.strip()[:MAX_SHORT_CATEGORY_LENGTH] or 'custom',
         html=req.html,
     )
     db.add(section)

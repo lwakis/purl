@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.constants import DEFAULT_DESIGN_COLORS
 from app.database import Asset, CustomSection, Project, ProjectPage, async_session_factory, get_db
 from app.models import (
     MAX_IMAGE_BYTES,
@@ -1012,9 +1013,9 @@ async def api_save_project_as_preset(
         'Keep this palette, typography and spacing rhythm consistent across the page.'
     )
     swatch = [
-        colors.get('primary', '#D8492F'),
-        colors.get('background', '#F7F5F0'),
-        colors.get('text', '#171614'),
+        colors.get('primary', DEFAULT_DESIGN_COLORS['primary']),
+        colors.get('background', DEFAULT_DESIGN_COLORS['background']),
+        colors.get('text', DEFAULT_DESIGN_COLORS['text']),
     ]
     return await create_custom_preset(
         req.name, req.description or f'Saved from {ds["name"]}', swatch, fragment
