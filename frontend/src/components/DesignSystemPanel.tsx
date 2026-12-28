@@ -18,6 +18,7 @@ import {
 } from '../utils/designTokens';
 import { contrastRatio, derivePaletteTokens, extractPaletteFromDataUrl } from '../utils/palette';
 import { downloadBlob } from '../utils/download';
+import { parseJson, parseJsonObject } from '../utils/json';
 import { useT } from '../i18n';
 import { MAX_UPLOAD_BYTES } from '../constants';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -217,37 +218,32 @@ export default function DesignSystemPanel() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        const colors: Record<string, string> = {};
-        if (Array.isArray(parsed)) {
-          const keys = COLOR_KEYS;
-          parsed.slice(0, keys.length).forEach((value, index) => {
-            if (typeof value === 'string') colors[keys[index]] = value;
-          });
-        } else if (parsed && typeof parsed === 'object') {
-          for (const key of COLOR_KEYS) {
-            const value = (parsed as Record<string, unknown>)[key];
-            if (typeof value === 'string') colors[key] = value;
-          }
+      const parsed = parseJson<unknown>(String(reader.result || ''));
+      const colors: Record<string, string> = {};
+      if (Array.isArray(parsed)) {
+        parsed.slice(0, COLOR_KEYS.length).forEach((value, index) => {
+          if (typeof value === 'string') colors[COLOR_KEYS[index]] = value;
+        });
+      } else if (parsed && typeof parsed === 'object') {
+        for (const key of COLOR_KEYS) {
+          const value = (parsed as Record<string, unknown>)[key];
+          if (typeof value === 'string') colors[key] = value;
         }
-        if (!Object.keys(colors).length) {
-          toast.error(t('ds.paletteInvalid'));
-          return;
-        }
-        setDraft((prev) => ({
-          ...prev,
-          tokens: { ...prev.tokens, colors: { ...prev.tokens.colors, ...colors } },
-          brand_kit: {
-            logo_data_url: prev.brand_kit?.logo_data_url || '',
-            logo_alt: prev.brand_kit?.logo_alt || '',
-            palette: Object.values(colors),
-          },
-        }));
-        toast.success(t('ds.paletteImported'));
-      } catch {
-        toast.error(t('ds.paletteInvalid'));
       }
+      if (!Object.keys(colors).length) {
+        toast.error(t('ds.paletteInvalid'));
+        return;
+      }
+      setDraft((prev) => ({
+        ...prev,
+        tokens: { ...prev.tokens, colors: { ...prev.tokens.colors, ...colors } },
+        brand_kit: {
+          logo_data_url: prev.brand_kit?.logo_data_url || '',
+          logo_alt: prev.brand_kit?.logo_alt || '',
+          palette: Object.values(colors),
+        },
+      }));
+      toast.success(t('ds.paletteImported'));
     };
     reader.readAsText(file);
   };
@@ -316,16 +312,9 @@ export default function DesignSystemPanel() {
       setBusy('figma');
       const request = isJson
         ? (() => {
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(raw);
-            } catch {
-              return Promise.reject(new Error(t('ds.figmaInvalid')));
-            }
-            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-              return Promise.reject(new Error(t('ds.figmaInvalid')));
-            }
-            return importDesignSystem(currentProject.id, parsed as Record<string, unknown>);
+            const parsed = parseJsonObject(raw);
+            if (!parsed) return Promise.reject(new Error(t('ds.figmaInvalid')));
+            return importDesignSystem(currentProject.id, parsed);
           })()
         : importDesignSystemCss(currentProject.id, raw);
       request

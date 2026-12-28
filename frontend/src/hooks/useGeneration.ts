@@ -10,6 +10,7 @@ import {
 import { createSessionId, saveSession } from '../services/session';
 import { useAppStore } from '../store/appStore';
 import { useT } from '../i18n';
+import { parseJson } from '../utils/json';
 import type {
   ChatMessage,
   DesignSystem,
@@ -75,14 +76,6 @@ function createCodePublisher(
   };
 }
 
-function parseJson<T>(content: string): T | null {
-  try {
-    return JSON.parse(content) as T;
-  } catch {
-    return null;
-  }
-}
-
 function persistMessage(
   projectId: number | undefined,
   role: 'user' | 'assistant',
@@ -125,14 +118,13 @@ export function useGeneration() {
   }, [sessionId, setSessionId]);
 
   const refreshUsage = useCallback(async (sid: string) => {
-    const { tokenUsage } = useAppStore.getState();
     try {
       const usage = await getUsage(sid);
       // Best-effort: refresh the badge when the backend has recorded usage;
       // ignore failures so a transient network hiccup never breaks generation.
       if (usage) useAppStore.getState().setTokenUsage(usage);
     } catch {
-      if (tokenUsage !== null) return;
+      // Ignore transient usage-fetch failures.
     }
   }, []);
 

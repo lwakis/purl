@@ -20,6 +20,7 @@ import {
 import { useT, type TranslationKey } from '../i18n';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { THEME_IDS } from '../theme';
+import { parseJsonObject } from '../utils/json';
 import type { PluginInfo } from '../types';
 
 const BUILTIN_LABELS: Record<
@@ -209,20 +210,14 @@ export default function PluginsDialog() {
 
   const handleInstall = async () => {
     if (!manifestText.trim() || busy) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(manifestText);
-    } catch {
-      toast.error(t('plugins.invalidJson'));
-      return;
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const parsed = parseJsonObject(manifestText);
+    if (!parsed) {
       toast.error(t('plugins.invalidJson'));
       return;
     }
     setBusy(true);
     try {
-      const installed = await installPlugin(parsed as Record<string, unknown>);
+      const installed = await installPlugin(parsed);
       setPlugins((prev) => [...prev.filter((item) => item.slug !== installed.slug), installed]);
       setManifestText('');
       toast.success(t('plugins.installed', { name: installed.name }));

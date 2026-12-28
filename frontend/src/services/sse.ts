@@ -2,6 +2,7 @@ import type { ChatMessage, SSEEvent } from '../types';
 import { BASE_URL } from './api';
 import { instanceAuthHeaders, notifyUnauthorized } from './instanceAuth';
 import { t, type TranslationKey } from '../i18n';
+import { parseJson } from '../utils/json';
 
 // Backend sends machine-readable error codes in an `error` event's content
 // (e.g. `llm_provider_error:401`) rather than a localized string, so the
@@ -84,12 +85,7 @@ function parseSSELine(line: string): SSEEvent | null {
 
   const jsonStr = trimmed.slice(6).trim();
   if (!jsonStr) return null;
-
-  try {
-    return JSON.parse(jsonStr) as SSEEvent;
-  } catch {
-    return null;
-  }
+  return parseJson<SSEEvent>(jsonStr);
 }
 
 async function connectSSE(url: string, body: unknown, options: SSEOptions): Promise<void> {
