@@ -79,3 +79,35 @@ def test_iterate_streams_complete_with_message(client):
     html = extract_complete_html(resp.text)
     assert message in html
     assert '<!-- Iteration' in html
+
+
+def test_preserve_locked_complete_restores_locked_section_in_legacy_stream():
+    import asyncio
+    import json
+
+    from app.routers.generate import _preserve_locked_complete
+
+    old_html = (
+        '<!DOCTYPE html><html><body>'
+        '<section data-purl-section="hero"><h1>Hello</h1></section>'
+        '<section data-purl-section="features"><h2>Old</h2></section>'
+        '</body></html>'
+    )
+    changed_html = old_html.replace('<h1>Hello</h1>', '<h1>Changed</h1>').replace(
+        '<h2>Old</h2>', '<h2>New</h2>'
+    )
+
+    async def source():
+        yield 'data: {"type": "code", "content": "<html>"}\n\n'
+        yield f'data: {json.dumps({"type": "complete", "content": changed_html})}\n\n'
+
+    async def collect():
+        return [chunk async for chunk in _preserve_locked_complete(source(), old_html, ['hero'])]
+
+    chunks = asyncio.run(collect())
+    assert chunks[0] == 'data: {"type": "code", "content": "<html>"}\n\n'
+    complete = json.loads(chunks[1].removeprefix('data: ').strip())
+    assert complete['type'] == 'complete'
+    assert '<h1>Hello</h1>' in complete['content']
+    assert 'Changed' not in complete['content']
+    assert '<h2>New</h2>' in complete['content']

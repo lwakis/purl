@@ -380,7 +380,6 @@ async def _call_tool(name: str, arguments: dict) -> dict:
                 )
                 if pages:
                     home = next((item for item in pages if item.is_home), pages[0])
-                    page_id = home.id
                     html = home.html or ''
                 if not html:
                     html = project.current_code or ''

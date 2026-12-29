@@ -469,6 +469,23 @@ def _cache_version_for(
     return version
 
 
+async def _preserve_locked_complete(
+    generator: AsyncGenerator[str],
+    old_html: str,
+    locked_sections: Sequence[str],
+) -> AsyncGenerator[str]:
+    """Restore locked sections inside the streamed complete event."""
+    async for event in generator:
+        payload = parse_sse_event(event)
+        if payload is not None and payload.get('type') == 'complete':
+            html = str(payload.get('content') or '')
+            preserved = preserve_locked_sections(old_html, html, locked_sections)
+            if preserved != html:
+                yield f'data: {json.dumps({"type": "complete", "content": preserved}, ensure_ascii=False)}\n\n'
+                continue
+        yield event
+
+
 async def _relay_events(
     generator: AsyncGenerator[str],
     request: Request,
@@ -642,6 +659,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
             req.project_id,
             html=collected.get('html'),
             design_system=collected.get('design_system') or design_system,
+            qa_report=collected.get('qa'),
             site_plan=collected.get('site_plan')
             or (site.get('site_plan') if isinstance(site, dict) else None),
             pages=pages if isinstance(pages, list) else None,
@@ -720,6 +738,10 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
                 system_extra=legacy_extra,
                 plugins=plugins,
             )
+            if locked_sections and not req.section_id:
+                generator = _preserve_locked_complete(
+                    generator, req.current_code, locked_sections
+                )
         async for chunk in _relay_events(generator, request, collected):
             yield chunk
         html = collected.get('html')

@@ -19,6 +19,7 @@ from app.database import (
     Project,
     ProjectPage,
     ProjectVersion,
+    QaBaseline,
     ReviewComment,
     ShareLink,
     get_db,
@@ -176,8 +177,18 @@ async def import_project(
         raise HTTPException(status_code=413, detail='Archive is too large')
     try:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-            payload = json.loads(archive.read('project.json').decode('utf-8'))
-    except (zipfile.BadZipFile, KeyError, json.JSONDecodeError, UnicodeDecodeError):
+            info = archive.getinfo('project.json')
+            if info.file_size > MAX_ARCHIVE_BYTES:
+                raise HTTPException(status_code=413, detail='Archive is too large')
+            with archive.open(info) as entry:
+                project_json = entry.read(MAX_ARCHIVE_BYTES + 1)
+    except (zipfile.BadZipFile, KeyError, RuntimeError, OSError):
+        raise HTTPException(status_code=400, detail='Invalid project archive') from None
+    if len(project_json) > MAX_ARCHIVE_BYTES:
+        raise HTTPException(status_code=413, detail='Archive is too large')
+    try:
+        payload = json.loads(project_json.decode('utf-8'))
+    except (json.JSONDecodeError, UnicodeDecodeError):
         raise HTTPException(status_code=400, detail='Invalid project archive') from None
     if not isinstance(payload, dict):
         raise HTTPException(status_code=400, detail='Invalid project archive')
@@ -405,6 +416,7 @@ async def delete_project(
     await db.execute(delete(ReviewComment).where(ReviewComment.project_id == project_id))
     await db.execute(delete(Asset).where(Asset.project_id == project_id))
     await db.execute(delete(CustomSection).where(CustomSection.project_id == project_id))
+    await db.execute(delete(QaBaseline).where(QaBaseline.project_id == project_id))
     await db.delete(project)
     await db.flush()
     return None
@@ -729,6 +741,11 @@ async def delete_page(
     if page is None or page.project_id != project_id:
         raise HTTPException(status_code=404, detail='Page not found')
     await db.execute(delete(ShareLink).where(ShareLink.page_id == page_id))
+    await db.execute(
+        delete(QaBaseline).where(
+            QaBaseline.project_id == project_id, QaBaseline.page_slug == page.slug
+        )
+    )
     await db.delete(page)
     await db.flush()
     return None

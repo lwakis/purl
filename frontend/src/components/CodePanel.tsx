@@ -222,14 +222,41 @@ export default function CodePanel() {
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftRef = useRef(draft);
+  const selfFlushedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!editMode) setDraft(currentCode);
-  }, [currentCode, editMode]);
+    draftRef.current = draft;
+  }, [draft]);
+
+  // Keep the editor in sync when code changes from outside the textarea (page
+  // switch, generation, undo/redo). Own debounced flushes are ignored so a
+  // newer draft is never clobbered by the value that was just flushed.
+  useEffect(() => {
+    if (currentCode === selfFlushedRef.current) {
+      selfFlushedRef.current = null;
+      return;
+    }
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+    setDraft(currentCode);
+    draftRef.current = currentCode;
+  }, [currentCode]);
 
   useEffect(() => {
     return () => {
-      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+      if (!draftTimerRef.current) return;
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+      const store = useAppStore.getState();
+      if (!store.editMode || store.currentCode === draftRef.current) return;
+      store.setCurrentCode(draftRef.current, { history: false });
+      if (store.activePageSlug) {
+        const page = store.pages.find((item) => item.slug === store.activePageSlug);
+        if (page) store.upsertPage({ ...page, html: draftRef.current });
+      }
     };
   }, []);
 
@@ -252,7 +279,14 @@ export default function CodePanel() {
 
   const flushDraft = useCallback(
     (value: string) => {
+      if (draftTimerRef.current) {
+        clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+      const previous = useAppStore.getState().currentCode;
       setCurrentCode(value, { history: false });
+      selfFlushedRef.current = previous === value ? null : value;
+      draftRef.current = value;
       if (activePageSlug) {
         const page = pages.find((item) => item.slug === activePageSlug);
         if (page) upsertPage({ ...page, html: value });
@@ -263,10 +297,14 @@ export default function CodePanel() {
 
   const handleDraftChange = useCallback(
     (value: string) => {
+      draftRef.current = value;
       setDraft(value);
       setCodeDirty(true);
       if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
-      draftTimerRef.current = setTimeout(() => flushDraft(value), 300);
+      draftTimerRef.current = setTimeout(() => {
+        draftTimerRef.current = null;
+        flushDraft(value);
+      }, 300);
     },
     [flushDraft, setCodeDirty],
   );
@@ -294,6 +332,12 @@ export default function CodePanel() {
       commitCode(draft);
       setEditMode(false);
     } else {
+      if (draftTimerRef.current) {
+        clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+      selfFlushedRef.current = null;
+      draftRef.current = currentCode;
       setDraft(currentCode);
       setEditMode(true);
     }
@@ -557,6 +601,13 @@ export default function CodePanel() {
             aria-label={t('code.editorAria')}
             value={draft}
             onChange={(event) => handleDraftChange(event.target.value)}
+            onBlur={() => {
+              if (draftTimerRef.current) {
+                clearTimeout(draftTimerRef.current);
+                draftTimerRef.current = null;
+                flushDraft(draft);
+              }
+            }}
             onKeyDown={(event) => {
               if (event.key === 'Tab') {
                 event.preventDefault();

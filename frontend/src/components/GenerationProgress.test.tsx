@@ -21,6 +21,20 @@ describe('GenerationProgress', () => {
     expect(screen.getByText('01/3')).toBeInTheDocument();
   });
 
+  it('keeps the stage counter valid for repair and site-page statuses', () => {
+    useAppStore.setState({ isGenerating: true, generationStatus: 'status.repairing' });
+    const { rerender } = render(<GenerationProgress />);
+    expect(screen.getByText('03/3')).toBeInTheDocument();
+
+    useAppStore.setState({ generationStatus: 'status.generatingPage' });
+    rerender(<GenerationProgress />);
+    expect(screen.getByText('03/3')).toBeInTheDocument();
+
+    useAppStore.setState({ generationStatus: 'status.processingEdits' });
+    rerender(<GenerationProgress />);
+    expect(screen.getByText('03/3')).toBeInTheDocument();
+  });
+
   it('cancels generation via the cancel button', async () => {
     const user = userEvent.setup();
     useAppStore.setState({ isGenerating: true, generationStatus: 'status.code' });

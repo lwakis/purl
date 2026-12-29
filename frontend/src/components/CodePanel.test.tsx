@@ -495,6 +495,19 @@ describe('CodePanel find in code', () => {
     expect(useAppStore.getState().currentCode).toBe('<div>  ');
   });
 
+  it('syncs the editor draft when code changes externally while editing', () => {
+    useAppStore.setState({ currentCode: CODE, currentProject: PROJECT, editMode: true });
+    render(<CodePanel />);
+    const editor = screen.getByTestId('code-editor');
+
+    fireEvent.change(editor, { target: { value: '<html>edited page one</html>' } });
+    act(() => {
+      useAppStore.getState().setCurrentCode('<html>page two</html>', { resetHistory: true });
+    });
+
+    expect(editor).toHaveValue('<html>page two</html>');
+  });
+
   it('saves a version with Ctrl+S in edit mode and reports failures', async () => {
     vi.mocked(saveProjectVersion).mockRejectedValue(new Error('save failed'));
     useAppStore.setState({ currentCode: CODE, currentProject: PROJECT, editMode: true });

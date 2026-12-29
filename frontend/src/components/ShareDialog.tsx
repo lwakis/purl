@@ -32,11 +32,13 @@ export default function ShareDialog() {
   const [expires, setExpires] = useState<string>('');
   const [busy, setBusy] = useState(false);
 
+  const projectId = currentProject?.id;
+
   useEffect(() => {
-    if (!shareOpen || !currentProject) return;
+    if (!shareOpen || !projectId) return;
     setPageSlug(activePageSlug ?? '');
     let alive = true;
-    listShares(currentProject.id)
+    listShares(projectId)
       .then((items) => {
         if (alive) setLinks(items);
       })
@@ -46,7 +48,7 @@ export default function ShareDialog() {
     return () => {
       alive = false;
     };
-  }, [shareOpen, currentProject, activePageSlug]);
+  }, [shareOpen, projectId, activePageSlug]);
 
   if (!shareOpen) return null;
 

@@ -180,9 +180,12 @@ export default function DesignSystemPanel() {
     if (!currentProject || !presetName.trim()) return;
     setBusy('preset');
     try {
+      const saved = (await updateDesignSystem(currentProject.id, draft)) ?? draft;
+      setDesignSystem(saved);
+      setDraft(structuredClone(saved));
       await saveProjectAsPreset(currentProject.id, {
         name: presetName.trim(),
-        description: `Saved from ${draft.name}`,
+        description: `Saved from ${saved.name}`,
       });
       toast.success(t('ds.presetSaved'));
     } catch (err) {

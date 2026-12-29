@@ -1155,6 +1155,8 @@ async def generate_site_stream(
                 use_browser=False,
                 use_vision=False,
             )
+            if index == 0:
+                yield _sse_event('qa', json.dumps(report, ensure_ascii=False))
         generated.append(
             {
                 'slug': page['slug'],

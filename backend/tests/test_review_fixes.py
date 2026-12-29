@@ -130,6 +130,17 @@ def test_import_sanitizes_page_slugs_and_export_has_no_traversal(client):
     assert all('..' not in name for name in names)
 
 
+def test_import_rejects_decompressed_zip_bomb(client):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('project.json', 'A' * (20 * 1024 * 1024 + 1))
+    imported = client.post(
+        '/api/projects/import',
+        files={'file': ('bomb.zip', buffer.getvalue(), 'application/zip')},
+    )
+    assert imported.status_code == 413
+
+
 def test_delete_project_removes_share_links(client, create_project):
     project = create_project(current_code='<html>share me</html>')
     project_id = project['id']

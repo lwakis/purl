@@ -150,6 +150,33 @@ describe('sse client', () => {
     });
   });
 
+  it('aborts the in-flight request when the caller signal aborts', async () => {
+    const controller = new AbortController();
+    let requestSignal: AbortSignal | undefined;
+    fetchMock.mockImplementation((_url: string, init: RequestInit) => {
+      requestSignal = init.signal as AbortSignal;
+      return new Promise<Response>((_resolve, reject) => {
+        requestSignal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+    const onError = vi.fn();
+
+    const promise = connectGenerateSSE('Build a page', {
+      onEvent: noopEvent,
+      onError,
+      onComplete: noopComplete,
+      signal: controller.signal,
+    });
+    controller.abort();
+    await promise;
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
+  });
+
   it('notifies and reports the unauthorized error on 401 without retrying', async () => {
     const onError = vi.fn();
     const onUnauthorized = vi.fn();

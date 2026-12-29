@@ -167,6 +167,14 @@ async def test_create_share_link_validation_and_success(client, create_project):
     )
     assert page_link['page_id']
 
+    site_link = await _call_tool('create_share_link', {'project_id': project_id})
+    assert site_link['page_id'] is None
+    assert client.get(site_link['path']).status_code == 200
+    assert client.get(f"{site_link['path']}/about").status_code == 200
+    raw_home = client.get(f"{site_link['path']}?raw=1")
+    assert raw_home.status_code == 200
+    assert 'home' in raw_home.text
+
 
 async def test_create_share_link_requires_content(client, create_project):
     project = create_project(name='Empty project', current_code='')

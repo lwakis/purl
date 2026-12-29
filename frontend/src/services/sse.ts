@@ -22,6 +22,8 @@ interface SSEOptions {
   onEvent: (event: SSEEvent) => void;
   onError: (error: Error) => void;
   onComplete: (finalHtml: string) => void;
+  /** Optional caller-owned signal used to cancel the in-flight request. */
+  signal?: AbortSignal;
 }
 
 // Optional extra fields forwarded into the request body. Kept separate from
@@ -89,7 +91,7 @@ function parseSSELine(line: string): SSEEvent | null {
 }
 
 async function connectSSE(url: string, body: unknown, options: SSEOptions): Promise<void> {
-  const { onEvent, onError, onComplete } = options;
+  const { onEvent, onError, onComplete, signal: externalSignal } = options;
   let finalHtml = '';
   let completed = false;
   let settled = false;
@@ -97,6 +99,15 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
   let abortRequested = false;
   const controller = new AbortController();
   let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const abortFromExternal = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', abortFromExternal, { once: true });
+  }
+  const detachExternal = () => {
+    externalSignal?.removeEventListener('abort', abortFromExternal);
+  };
 
   const clearTimer = () => {
     if (inactivityTimer) {
@@ -117,6 +128,7 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
     if (settled) return;
     settled = true;
     clearTimer();
+    detachExternal();
     fn();
   };
 
@@ -227,11 +239,17 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
     retried = true;
     clearTimer();
     await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS));
-    if (settled || isAborted()) return;
+    if (settled || isAborted()) {
+      clearTimer();
+      detachExternal();
+      return;
+    }
     // Discard any partial output from the failed attempt before retrying.
     finalHtml = '';
     await runAttempt();
   }
+  clearTimer();
+  detachExternal();
 }
 
 export function connectGenerateSSE(

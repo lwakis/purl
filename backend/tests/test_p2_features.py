@@ -283,6 +283,7 @@ def test_generate_site_streams_pages_and_persists(client, create_project):
     assert 'page_start' in types
     assert 'page_complete' in types
     assert 'site_complete' in types
+    assert 'qa' in types
     assert 'complete' in types
 
     site = json.loads(next(e['content'] for e in events if e['type'] == 'site_complete'))
@@ -294,6 +295,7 @@ def test_generate_site_streams_pages_and_persists(client, create_project):
     assert pages[0]['is_home'] is True
     project_after = client.get(f'/api/projects/{project_id}').json()
     assert project_after['site_plan']['pages']
+    assert project_after['qa_report']['score'] >= 0
 
 
 def test_import_url_endpoint(client, monkeypatch):

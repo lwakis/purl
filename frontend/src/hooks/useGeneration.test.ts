@@ -456,6 +456,35 @@ describe('useGeneration', () => {
     expect(useAppStore.getState().isGenerating).toBe(false);
   });
 
+  it('passes an abort signal and ignores stale events after a new run starts', async () => {
+    const { result } = renderHook(() => useGeneration());
+
+    await act(async () => {
+      await result.current.generate('first');
+    });
+    const firstOptions = vi.mocked(connectGenerateSSE).mock.calls[0][1];
+    expect(firstOptions.signal).toBeInstanceOf(AbortSignal);
+
+    act(() => {
+      result.current.cancel();
+    });
+    expect(firstOptions.signal?.aborted).toBe(true);
+
+    await act(async () => {
+      await result.current.generate('second');
+    });
+    const secondOptions = vi.mocked(connectGenerateSSE).mock.calls[1][1];
+
+    act(() => {
+      firstOptions.onEvent({ type: 'design', content: '' });
+      firstOptions.onComplete('<html>stale</html>');
+      secondOptions.onComplete('<html>fresh</html>');
+    });
+
+    expect(useAppStore.getState().currentCode).toBe('<html>fresh</html>');
+    expect(useAppStore.getState().generationError).toBeNull();
+  });
+
   it('iterate ignores SSE events after cancel', async () => {
     const { result } = renderHook(() => useGeneration());
 

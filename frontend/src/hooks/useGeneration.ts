@@ -21,10 +21,10 @@ import type {
   SitePlan,
 } from '../types';
 
-// Module-level abort state: the Cancel button lives in a different component
-// instance than the one that started the generation, so the flag and the
-// active AbortController must be shared across all useGeneration() callers.
-let abortRequested = false;
+// Module-level run state: the Cancel button lives in a different component
+// instance than the one that started the generation, so the active run id,
+// AbortController and publisher must be shared across all useGeneration() callers.
+let activeRunId = 0;
 let activeController: AbortController | null = null;
 let activePublisher: CodePublisher | null = null;
 
@@ -236,9 +236,10 @@ export function useGeneration() {
   const generate = useCallback(
     async (prompt: string) => {
       const sid = ensureSession();
-
-      abortRequested = false;
-      activeController = new AbortController();
+      const runId = ++activeRunId;
+      const isActive = () => runId === activeRunId;
+      const controller = new AbortController();
+      activeController = controller;
       setGenerationError(null);
       setGenerating(true);
       setGenerationStatus('status.analysis');
@@ -263,7 +264,7 @@ export function useGeneration() {
       activePublisher = publisher;
 
       const handleEvent = (event: SSEEvent) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
         if (handleStructuredEvent(event)) return;
 
         switch (event.type) {
@@ -281,7 +282,8 @@ export function useGeneration() {
       };
 
       const handleError = (err: Error) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.dispose();
         setGenerationError(err.message);
@@ -290,7 +292,8 @@ export function useGeneration() {
       };
 
       const handleComplete = (finalHtml: string) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.finalize(finalHtml);
         setGenerating(false);
@@ -327,6 +330,7 @@ export function useGeneration() {
           onEvent: handleEvent,
           onError: handleError,
           onComplete: handleComplete,
+          signal: controller.signal,
         },
         extras,
       );
@@ -348,8 +352,10 @@ export function useGeneration() {
   const generateSite = useCallback(
     async (prompt: string) => {
       const sid = ensureSession();
-      abortRequested = false;
-      activeController = new AbortController();
+      const runId = ++activeRunId;
+      const isActive = () => runId === activeRunId;
+      const controller = new AbortController();
+      activeController = controller;
       setGenerationError(null);
       setGenerating(true);
       setGenerationStatus('status.analysis');
@@ -374,7 +380,7 @@ export function useGeneration() {
       activePublisher = publisher;
 
       const handleEvent = (event: SSEEvent) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
         if (handleStructuredEvent(event)) return;
         switch (event.type) {
           case 'analysis':
@@ -391,7 +397,8 @@ export function useGeneration() {
       };
 
       const handleError = (err: Error) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.dispose();
         setGenerationError(err.message);
@@ -400,7 +407,8 @@ export function useGeneration() {
       };
 
       const handleComplete = (finalHtml: string) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.finalize(finalHtml);
         setGenerating(false);
@@ -428,7 +436,12 @@ export function useGeneration() {
       if (brief) extras.brief = brief;
       await connectSiteSSE(
         prompt,
-        { onEvent: handleEvent, onError: handleError, onComplete: handleComplete },
+        {
+          onEvent: handleEvent,
+          onError: handleError,
+          onComplete: handleComplete,
+          signal: controller.signal,
+        },
         extras,
       );
     },
@@ -449,9 +462,10 @@ export function useGeneration() {
   const iterate = useCallback(
     async (message: string) => {
       const sid = ensureSession();
-
-      abortRequested = false;
-      activeController = new AbortController();
+      const runId = ++activeRunId;
+      const isActive = () => runId === activeRunId;
+      const controller = new AbortController();
+      activeController = controller;
       setGenerationError(null);
       setGenerating(true);
       setGenerationStatus('status.processingEdits');
@@ -472,7 +486,7 @@ export function useGeneration() {
       activePublisher = publisher;
 
       const handleEvent = (event: SSEEvent) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
         if (handleStructuredEvent(event)) return;
 
         switch (event.type) {
@@ -490,7 +504,8 @@ export function useGeneration() {
       };
 
       const handleError = (err: Error) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.dispose();
         setGenerationError(err.message);
@@ -510,7 +525,8 @@ export function useGeneration() {
       };
 
       const handleComplete = (finalHtml: string) => {
-        if (abortRequested) return;
+        if (!isActive()) return;
+        if (activeController === controller) activeController = null;
         activePublisher = null;
         publisher.finalize(finalHtml);
         setGenerating(false);
@@ -596,6 +612,7 @@ export function useGeneration() {
           onEvent: handleEvent,
           onError: handleError,
           onComplete: handleComplete,
+          signal: controller.signal,
         },
         extras,
       );
@@ -618,7 +635,7 @@ export function useGeneration() {
   );
 
   const cancel = useCallback(() => {
-    abortRequested = true;
+    activeRunId += 1;
     activeController?.abort();
     activeController = null;
     activePublisher?.dispose();

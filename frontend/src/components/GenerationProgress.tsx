@@ -43,7 +43,14 @@ export default function GenerationProgress() {
 
   if (!isGenerating) return null;
 
-  const currentIndex = STAGES.findIndex((s) => generationStatus.startsWith(s.key));
+  const currentIndex = generationStatus.startsWith('status.design')
+    ? 1
+    : generationStatus.startsWith('status.code') ||
+        generationStatus === 'status.repairing' ||
+        generationStatus === 'status.generatingPage' ||
+        generationStatus === 'status.processingEdits'
+      ? 2
+      : 0;
   const statusLabel = STATUS_KEYS.find((key) => key === generationStatus);
 
   return (
