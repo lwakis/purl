@@ -70,6 +70,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
   const [liked, setLiked] = useState<Set<number>>(new Set());
   const [disliked, setDisliked] = useState<Set<number>>(new Set());
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
+  const [versionsTick, setVersionsTick] = useState(0);
   const [bookmarks, setBookmarks] = useState<Set<number>>(new Set());
   // Which snapshot the comparison overlay was opened from; null = closed.
   const [compareVersion, setCompareVersion] = useState<ProjectVersion | null>(null);
@@ -96,7 +97,13 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
     return () => {
       alive = false;
     };
-  }, [currentProject?.id, chatHistory.length]);
+  }, [currentProject?.id, chatHistory.length, versionsTick]);
+
+  useEffect(() => {
+    const handleSaved = () => setVersionsTick((tick) => tick + 1);
+    window.addEventListener('purl:version-saved', handleSaved);
+    return () => window.removeEventListener('purl:version-saved', handleSaved);
+  }, []);
 
   // Fetch the provider list lazily on first open of the model popover.
   useEffect(() => {

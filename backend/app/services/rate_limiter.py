@@ -10,7 +10,7 @@ from typing import NamedTuple
 class RateLimitResult(NamedTuple):
     allowed: bool
     remaining: int
-    reset_time: float  # Unix timestamp when the bucket resets
+    reset_time: float  # Seconds until the oldest request leaves the window
 
 
 class InMemoryRateLimiter:
@@ -36,7 +36,7 @@ class InMemoryRateLimiter:
         """Check whether *key* is allowed to make a request.
 
         Returns a ``RateLimitResult`` with ``allowed``, ``remaining`` count,
-        and the Unix timestamp when the oldest entry expires.
+        and the number of seconds until the bucket resets.
         """
         self._cleanup()
         now = time.monotonic()
@@ -49,13 +49,13 @@ class InMemoryRateLimiter:
         self._buckets[key] = entries
 
         remaining = max(0, limit_per_hour - len(entries))
-        reset_time = entries[0] + window if entries else now + window
+        retry_after = max(0.0, entries[0] + window - now) if entries else window
 
         if len(entries) >= limit_per_hour:
-            return RateLimitResult(False, 0, reset_time)
+            return RateLimitResult(False, 0, retry_after)
 
         entries.append(now)
-        return RateLimitResult(True, remaining, reset_time)
+        return RateLimitResult(True, remaining, retry_after)
 
 
 # Module-level singleton

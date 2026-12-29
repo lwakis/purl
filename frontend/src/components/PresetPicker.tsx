@@ -125,6 +125,12 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const handleChanged = () => reloadPresets();
+    window.addEventListener('purl:presets-changed', handleChanged);
+    return () => window.removeEventListener('purl:presets-changed', handleChanged);
+  }, [reloadPresets]);
+
   const handleCreate = async () => {
     if (saving || !form.name.trim() || !form.fragment.trim()) return;
     setSaving(true);
@@ -144,7 +150,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
         fragment: '',
         swatch: DEFAULT_SWATCH,
       });
-      reloadPresets();
+      window.dispatchEvent(new Event('purl:presets-changed'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('preset.createFailed'));
     } finally {
@@ -160,7 +166,7 @@ export default function PresetPicker({ compact = false, className = '' }: Preset
       await deleteCustomPreset(id);
       if (preset === id) setPreset(null);
       toast.success(t('preset.deleted'));
-      reloadPresets();
+      window.dispatchEvent(new Event('purl:presets-changed'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('preset.deleteFailed'));
     } finally {

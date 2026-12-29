@@ -105,6 +105,8 @@ async def _stream_provider(
                 event = json.loads(payload)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(event, dict):
+                continue
             if usage is not None:
                 usage_frame = event.get('usage')
                 if isinstance(usage_frame, dict):
@@ -113,11 +115,14 @@ async def _stream_provider(
                     if prompt or completion:
                         usage.add_prompt(prompt)
                         usage.add_completion(completion)
-            choices = event.get('choices', [])
-            if not choices:
+            choices = event.get('choices')
+            if not isinstance(choices, list) or not choices:
                 continue
             choice = choices[0]
-            text = choice.get('delta', {}).get('content')
+            if not isinstance(choice, dict):
+                continue
+            delta = choice.get('delta')
+            text = delta.get('content') if isinstance(delta, dict) else None
             if text:
                 yield _sse_event('code', text)
             if choice.get('finish_reason') == 'length':
@@ -162,16 +167,20 @@ async def _stream_anthropic(
                 event = json.loads(payload)
             except json.JSONDecodeError:
                 continue
+            if not isinstance(event, dict):
+                continue
             if usage is not None:
                 _accumulate_anthropic_usage(event, usage)
             if event.get('type') == 'message_delta':
-                delta = event.get('delta') or {}
+                delta = event.get('delta')
+                delta = delta if isinstance(delta, dict) else {}
                 if delta.get('stop_reason') == 'max_tokens':
                     yield _sse_event('truncated', '')
                 continue
             if event.get('type') != 'content_block_delta':
                 continue
-            delta = event.get('delta') or {}
+            delta = event.get('delta')
+            delta = delta if isinstance(delta, dict) else {}
             text = delta.get('text') if delta.get('type') == 'text_delta' else ''
             if text:
                 yield _sse_event('code', text)
@@ -179,16 +188,23 @@ async def _stream_anthropic(
 
 def _accumulate_anthropic_usage(event: dict, usage: UsageAccumulator) -> None:
     """Record token counts from Anthropic ``message_start`` / ``message_delta`` events."""
+    if not isinstance(event, dict):
+        return
     event_type = event.get('type')
     if event_type == 'message_start':
-        msg = event.get('message') or {}
-        prompt_tokens = (msg.get('usage') or {}).get('input_tokens') or 0
-        output_tokens = (msg.get('usage') or {}).get('output_tokens') or 0
+        msg = event.get('message')
+        msg = msg if isinstance(msg, dict) else {}
+        msg_usage = msg.get('usage')
+        msg_usage = msg_usage if isinstance(msg_usage, dict) else {}
+        prompt_tokens = msg_usage.get('input_tokens') or 0
+        output_tokens = msg_usage.get('output_tokens') or 0
         if prompt_tokens or output_tokens:
             usage.add_prompt(prompt_tokens)
             usage.add_completion(output_tokens)
     elif event_type == 'message_delta':
         # Only the cumulative output_tokens arrive here.
-        output_tokens = (event.get('usage') or {}).get('output_tokens') or 0
+        frame_usage = event.get('usage')
+        frame_usage = frame_usage if isinstance(frame_usage, dict) else {}
+        output_tokens = frame_usage.get('output_tokens') or 0
         if output_tokens:
             usage.add_completion(output_tokens)

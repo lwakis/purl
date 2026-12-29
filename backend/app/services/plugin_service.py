@@ -694,7 +694,7 @@ def _validate_manifest(raw: dict) -> dict:
     for item in postprocess:
         if item not in _POSTPROCESS:
             raise PluginError(f'Unknown postprocess step: {item}', 422)
-    if not presets and not templates and not prompt and not head and not body:
+    if not presets and not templates and not prompt and not head and not body and not postprocess:
         raise PluginError('Plugin adds no presets, templates, prompt or snippets', 422)
     for item in presets:
         if not isinstance(item, dict) or not str(item.get('name') or '').strip():

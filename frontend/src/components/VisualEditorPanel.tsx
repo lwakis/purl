@@ -38,6 +38,7 @@ export default function VisualEditorPanel() {
     setLockedSections,
   } = useAppStore();
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
+  const [versionsTick, setVersionsTick] = useState(0);
   const [versionId, setVersionId] = useState<number | null>(null);
   const [sourceSectionId, setSourceSectionId] = useState('');
   const [targetPageSlug, setTargetPageSlug] = useState('');
@@ -73,7 +74,13 @@ export default function VisualEditorPanel() {
     return () => {
       alive = false;
     };
-  }, [currentProject]);
+  }, [currentProject, versionsTick]);
+
+  useEffect(() => {
+    const handleSaved = () => setVersionsTick((tick) => tick + 1);
+    window.addEventListener('purl:version-saved', handleSaved);
+    return () => window.removeEventListener('purl:version-saved', handleSaved);
+  }, []);
 
   useEffect(() => {
     if (sourceSections.length && !sourceSections.some((item) => item.id === sourceSectionId)) {
@@ -144,7 +151,13 @@ export default function VisualEditorPanel() {
       : [...lockedSections, sectionId];
     setLockedSections(next);
     if (currentProject) {
-      updateProject(currentProject.id, { locked_sections: next }).catch(() => {});
+      updateProject(currentProject.id, { locked_sections: next })
+        .then((updated) => {
+          const store = useAppStore.getState();
+          if (store.currentProject?.id === updated.id) store.setCurrentProject(updated);
+          store.setProjects(store.projects.map((p) => (p.id === updated.id ? updated : p)));
+        })
+        .catch(() => {});
     }
   };
 

@@ -49,7 +49,7 @@ const PREVIEW_SIZES: { value: PreviewSize; width: string }[] = PREVIEW_SIZE_CYCL
 //   - in-page anchors (#...) and explicit target="_blank" links pass through;
 //   - absolute http(s) links open in a real tab (sandbox needs allow-popups);
 //   - everything else is blocked and reported to the host for a toast.
-const NAVIGATION_GUARD = `<script>
+export const NAVIGATION_GUARD = `<script>
 (function () {
   'use strict';
   var absolute = /^(https?:)?\\/\\//i;
@@ -64,7 +64,8 @@ const NAVIGATION_GUARD = `<script>
       e.preventDefault();
       return;
     }
-    if (href.charAt(0) === '#' || link.getAttribute('target')) { return; }
+    var target = (link.getAttribute('target') || '').toLowerCase();
+    if (href.charAt(0) === '#' || target === '_blank') { return; }
     e.preventDefault();
     e.stopPropagation();
     if (absolute.test(href)) {
@@ -471,13 +472,25 @@ const PREVIEW_CSP =
   'font-src https://fonts.gstatic.com data:; img-src data: https: blob:; ' +
   "script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'";
 
-function injectPreviewCsp(html: string): string {
+export function injectPreviewCsp(html: string): string {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">`;
-  if (/<head[^>]*>/i.test(html)) {
-    return html.replace(/<head[^>]*>/i, (match) => match + meta);
+  if (!/^\s*(?:<!doctype\s+html|<html[\s>]|<head[\s>]|<body[\s>])/i.test(html)) {
+    return meta + html;
+  }
+  if (/<head(?:\s[^>]*)?>/i.test(html)) {
+    return html.replace(/<head(?:\s[^>]*)?>/i, (match) => match + meta);
   }
   if (/<body[^>]*>/i.test(html)) {
-    return html.replace(/<html[^>]*>/i, (match) => match + '<head>' + meta + '</head>');
+    if (/<html[^>]*>/i.test(html)) {
+      return html.replace(/<html[^>]*>/i, (match) => match + '<head>' + meta + '</head>');
+    }
+    return html.replace(/<body[^>]*>/i, (match) => '<head>' + meta + '</head>' + match);
+  }
+  if (/<html[^>]*>/i.test(html)) {
+    if (/^\s*<!doctype/i.test(html)) {
+      return html.replace(/<html[^>]*>/i, (match) => match + '<head>' + meta + '</head>');
+    }
+    return html;
   }
   return meta + html;
 }
@@ -571,12 +584,16 @@ export default function PreviewPanel() {
       if (!data || data.type !== 'purl:navigation' || typeof data.href !== 'string') return;
       if (data.blocked) {
         const store = useAppStore.getState();
-        const cleaned = data.href
+        const path = data.href
+          .split('#')[0]
+          .split('?')[0]
           .replace(/^\.?\//, '')
-          .replace(/\.html?$/i, '')
-          .replace(/#.*$/, '')
-          .replace(/\/$/, '');
-        const target = store.pages.find((page) => page.slug === cleaned);
+          .replace(/\/+$/, '');
+        const cleaned = path.replace(/\.html?$/i, '');
+        let target = store.pages.find((page) => page.slug === cleaned);
+        if (!target && (cleaned === '' || cleaned === 'index' || cleaned === 'home')) {
+          target = store.pages.find((page) => page.is_home);
+        }
         if (target) {
           const currentSlug = store.activePageSlug;
           if (currentSlug) {

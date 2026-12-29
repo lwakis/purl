@@ -263,7 +263,6 @@ export default function Topbar() {
     setPreviewSize,
     bumpPreviewRefresh,
     currentProject,
-    setCurrentProject,
     currentCode,
     designSystem,
     qaReport,
@@ -332,13 +331,15 @@ export default function Topbar() {
     const trimmed = nameDraft.trim();
     if (!trimmed || trimmed === currentProject.name) return;
     try {
-      await updateProject(currentProject.id, { name: trimmed });
-      setCurrentProject({ ...currentProject, name: trimmed });
+      const updated = await updateProject(currentProject.id, { name: trimmed });
+      const store = useAppStore.getState();
+      store.setCurrentProject(updated);
+      store.setProjects(store.projects.map((p) => (p.id === updated.id ? updated : p)));
       toast.success(t('toasts.projectSaved'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('errors.updateProject'));
     }
-  }, [currentProject, nameDraft, setCurrentProject, t]);
+  }, [currentProject, nameDraft, t]);
 
   const openInNewTab = useCallback(() => {
     if (!currentCode) return;

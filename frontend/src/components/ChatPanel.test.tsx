@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ChatPanel from './ChatPanel';
 import { useAppStore } from '../store/appStore';
@@ -222,6 +222,31 @@ describe('ChatPanel', () => {
       expect(screen.queryByText('Снимки')).not.toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Сравнить' })).not.toBeInTheDocument();
+  });
+
+  it('refreshes the versions list when a version is saved elsewhere', async () => {
+    const manual: ProjectVersion = {
+      id: 13,
+      project_id: 1,
+      version_num: 3,
+      code: '<html>\n<p>v3</p>\n</html>',
+      message: 'manual',
+      created_at: '2024-01-03T00:00:00Z',
+    };
+    useAppStore.setState({ currentProject: project, currentCode: '<html>\ncurrent\n</html>' });
+    vi.mocked(getProjectVersions)
+      .mockResolvedValueOnce(versions)
+      .mockResolvedValueOnce([manual, ...versions]);
+    render(<ChatPanel />);
+
+    expect(await screen.findAllByRole('button', { name: 'Сравнить' })).toHaveLength(2);
+    await act(async () => {
+      window.dispatchEvent(new Event('purl:version-saved'));
+    });
+    await waitFor(() => {
+      expect(getProjectVersions).toHaveBeenCalledTimes(2);
+    });
+    expect(await screen.findAllByRole('button', { name: 'Сравнить' })).toHaveLength(3);
   });
 
   it('shows diff stats against the next-older snapshot', async () => {

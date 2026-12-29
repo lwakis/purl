@@ -707,6 +707,57 @@ describe('design platform features', () => {
     expect(applyDesignSystem).toHaveBeenCalled();
   });
 
+  it('AssetLibrary keeps the active non-home page after applying a moodboard palette', async () => {
+    const homePage = {
+      id: 1,
+      project_id: 7,
+      slug: 'home',
+      title: 'Home',
+      html: '<html>home</html>',
+      order: 0,
+      is_home: true,
+    };
+    const featuresPage = {
+      id: 2,
+      project_id: 7,
+      slug: 'features',
+      title: 'Features',
+      html: '<html>features</html>',
+      order: 1,
+      is_home: false,
+    };
+    const updatedFeatures = { ...featuresPage, html: '<html>features palette</html>' };
+    vi.mocked(listAssets).mockResolvedValue([
+      { ...asset, id: 10, kind: 'reference', note: 'Warm paper texture' },
+    ]);
+    vi.mocked(extractPaletteFromDataUrl).mockResolvedValue(['#112233', '#F0F0F0', '#D8492F']);
+    vi.mocked(updateDesignSystem).mockImplementation(async (_id, next) => next);
+    vi.mocked(applyDesignSystem).mockResolvedValue({
+      design_system: designSystem,
+      pages: [homePage, updatedFeatures],
+      current_code: homePage.html,
+    });
+    useAppStore.setState({
+      assetsOpen: true,
+      currentProject: project,
+      designSystem,
+      currentCode: featuresPage.html,
+      pages: [homePage, featuresPage],
+      activePageSlug: 'features',
+      dirtyPages: [],
+    });
+    const user = userEvent.setup();
+    render(<AssetLibrary />);
+    await user.click(screen.getByRole('tab', { name: 'Мудборд' }));
+    expect(await screen.findByText('Warm paper texture')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Палитра из мудборда' }));
+    await waitFor(() => {
+      expect(useAppStore.getState().currentCode).toBe(updatedFeatures.html);
+    });
+    expect(useAppStore.getState().pages[1].html).toBe(updatedFeatures.html);
+    expect(useAppStore.getState().dirtyPages).toEqual([]);
+  });
+
   it('SectionLibraryDialog saves a section from the current page', async () => {
     vi.mocked(listSectionTemplates).mockResolvedValue([]);
     vi.mocked(createCustomSection).mockResolvedValue({
@@ -894,6 +945,50 @@ describe('design platform features', () => {
       expect(applyDesignSystem).toHaveBeenCalledWith(7, expect.objectContaining({ name: 'Brand' }));
     });
     clickSpy.mockRestore();
+  });
+
+  it('DesignSystemPanel keeps the active non-home page after applying', async () => {
+    const homePage = {
+      id: 1,
+      project_id: 7,
+      slug: 'home',
+      title: 'Home',
+      html: '<html>home</html>',
+      order: 0,
+      is_home: true,
+    };
+    const featuresPage = {
+      id: 2,
+      project_id: 7,
+      slug: 'features',
+      title: 'Features',
+      html: '<html>features old</html>',
+      order: 1,
+      is_home: false,
+    };
+    const updatedFeatures = { ...featuresPage, html: '<html>features styled</html>' };
+    vi.mocked(applyDesignSystem).mockResolvedValue({
+      design_system: designSystem,
+      pages: [homePage, updatedFeatures],
+      current_code: homePage.html,
+    });
+    useAppStore.setState({
+      designSystemOpen: true,
+      designSystem,
+      currentProject: project,
+      currentCode: featuresPage.html,
+      pages: [homePage, featuresPage],
+      activePageSlug: 'features',
+      dirtyPages: [],
+    });
+    const user = userEvent.setup();
+    render(<DesignSystemPanel />);
+    await user.click(screen.getByRole('button', { name: 'Применить ко всем страницам' }));
+    await waitFor(() => {
+      expect(useAppStore.getState().currentCode).toBe(updatedFeatures.html);
+    });
+    expect(useAppStore.getState().pages[1].html).toBe(updatedFeatures.html);
+    expect(useAppStore.getState().dirtyPages).toEqual([]);
   });
 
   it('DesignSystemPanel extracts tokens from code and URL and edits components', async () => {

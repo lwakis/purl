@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import PreviewPanel from './PreviewPanel';
+import PreviewPanel, { NAVIGATION_GUARD, injectPreviewCsp } from './PreviewPanel';
 import { useAppStore } from '../store/appStore';
 import toast from 'react-hot-toast';
 
@@ -236,6 +236,83 @@ describe('PreviewPanel', () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Ссылка открыта в новой вкладке');
     });
+  });
+
+  it('injects CSP into fragments that have a body but no html element', () => {
+    const out = injectPreviewCsp('<body><p>hi</p></body>');
+    expect(out).toContain('Content-Security-Policy');
+    expect(out.indexOf('Content-Security-Policy')).toBeLessThan(out.indexOf('<body>'));
+    expect(out).toContain('<body><p>hi</p></body>');
+  });
+
+  it('injects CSP into an html document without a head element', () => {
+    const out = injectPreviewCsp('<html><body>x</body></html>');
+    expect(out).toMatch(/<html[^>]*><head><meta http-equiv="Content-Security-Policy"/);
+  });
+
+  it('prepends CSP before leading stream text so it lands in the implicit head', () => {
+    const out = injectPreviewCsp(
+      'Generating mockup...\n<!DOCTYPE html><html><head></head><body>x</body></html>',
+    );
+    expect(out.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
+    expect(out).toContain('Generating mockup...');
+  });
+
+  it('does not confuse a header element with the document head', () => {
+    const out = injectPreviewCsp('<html><body><header>H</header></body></html>');
+    expect(out).toMatch(/<html><head><meta http-equiv="Content-Security-Policy"[^>]*><\/head><body><header>H<\/header>/);
+  });
+
+  it('injects CSP into a partial doctype document before its head arrives', () => {
+    const out = injectPreviewCsp('<!DOCTYPE html><html lang="en"><main>x</main></html>');
+    expect(out).toMatch(
+      /<html lang="en"><head><meta http-equiv="Content-Security-Policy"/,
+    );
+  });
+
+  it('only lets _blank links bypass the navigation guard', () => {
+    expect(NAVIGATION_GUARD).toContain("target === '_blank'");
+    expect(NAVIGATION_GUARD).not.toContain("link.getAttribute('target')) { return; }");
+  });
+
+  it('switches pages for .html links with query/hash and maps index to home', async () => {
+    useAppStore.setState({
+      currentCode: '<html>home</html>',
+      pages: [
+        {
+          id: 1,
+          project_id: 1,
+          slug: 'home',
+          title: 'Home',
+          html: '<html>home</html>',
+          order: 0,
+          is_home: true,
+        },
+        {
+          id: 2,
+          project_id: 1,
+          slug: 'about',
+          title: 'About',
+          html: '<html>about</html>',
+          order: 1,
+          is_home: false,
+        },
+      ],
+      activePageSlug: 'home',
+      dirtyPages: [],
+    });
+    render(<PreviewPanel />);
+
+    postFromPreview({ type: 'purl:navigation', href: 'about.html?x=1#team', blocked: true }, '*');
+    await waitFor(() => expect(useAppStore.getState().activePageSlug).toBe('about'));
+    expect(useAppStore.getState().currentCode).toBe('<html>about</html>');
+
+    postFromPreview({ type: 'purl:navigation', href: '/index.html', blocked: true }, '*');
+    await waitFor(() => expect(useAppStore.getState().activePageSlug).toBe('home'));
+    expect(useAppStore.getState().currentCode).toBe('<html>home</html>');
+    expect(toast).not.toHaveBeenCalled();
+
+    useAppStore.setState({ pages: [], activePageSlug: null, dirtyPages: [] });
   });
 
   it('ignores navigation reports with a non-string href', () => {

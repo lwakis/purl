@@ -12,7 +12,7 @@ from app.models import (
     PageSectionSyncRequest,
     PageSectionTransferRequest,
 )
-from app.routers.projects import _get_project_or_404, _page_to_dict
+from app.routers.projects import _get_project_or_404, _page_to_dict, _sync_home_code
 from app.services.plugin_service import apply_plugins_to_html, get_enabled_plugins
 from app.services.section_service import transfer_section
 
@@ -31,12 +31,6 @@ async def _load_pages(db: AsyncSession, project_id: int) -> list[ProjectPage]:
         .scalars()
         .all()
     )
-
-
-def _sync_home_code(project, pages: list[ProjectPage]) -> None:
-    home = next((page for page in pages if page.is_home), pages[0] if pages else None)
-    if home is not None and home.html:
-        project.current_code = home.html
 
 
 @router.post('/{project_id}/pages/reorder')

@@ -706,12 +706,24 @@ def auto_fix_html(html: str) -> tuple[str, list[str]]:
         has_doctype = True
     html_tag = soup.find('html')
     if html_tag is None:
-        html_tag = soup.new_tag('html')
-        if soup.contents:
-            soup.insert(0, html_tag)
-        else:
-            soup.append(html_tag)
         fixes.append('Added <html> element')
+        html_tag = soup.new_tag('html')
+        head = soup.new_tag('head')
+        existing_body = soup.body
+        body = existing_body.extract() if existing_body is not None else soup.new_tag('body')
+        for node in list(soup.contents):
+            name = getattr(node, 'name', None)
+            if name in ('title', 'meta', 'link', 'style', 'base'):
+                head.append(node.extract())
+            elif name == 'head':
+                existing_head = node.extract()
+                for child in list(existing_head.contents):
+                    head.append(child.extract())
+            else:
+                body.append(node.extract())
+        html_tag.append(head)
+        html_tag.append(body)
+        soup.append(html_tag)
     if not str(html_tag.get('lang', '')).strip():
         html_tag['lang'] = 'en'
         fixes.append('Added lang attribute')
@@ -719,6 +731,13 @@ def auto_fix_html(html: str) -> tuple[str, list[str]]:
     if head is None:
         head = soup.new_tag('head')
         html_tag.insert(0, head)
+    if soup.body is None:
+        body = soup.new_tag('body')
+        for child in list(html_tag.contents):
+            if child is head:
+                continue
+            body.append(child.extract())
+        html_tag.append(body)
     if soup.find('meta', attrs={'name': 'viewport'}) is None:
         viewport = soup.new_tag('meta', attrs={'name': 'viewport'})
         viewport['content'] = 'width=device-width, initial-scale=1'

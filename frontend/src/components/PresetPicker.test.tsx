@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PresetPicker from './PresetPicker';
 import { useAppStore } from '../store/appStore';
@@ -197,6 +197,25 @@ describe('PresetPicker', () => {
     expect(toast.success).toHaveBeenCalledWith('Стиль создан');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(getPresets).toHaveBeenCalledTimes(2));
+  });
+
+  it('reloads the catalogue when another panel saves a preset', async () => {
+    const added: PresetInfo = {
+      id: 'custom-brand',
+      name: { ru: 'Бренд', en: 'Brand' },
+      description: { ru: '', en: '' },
+      swatch: ['#111111', '#222222', '#333333'],
+    };
+    vi.mocked(getPresets).mockResolvedValueOnce(presets).mockResolvedValueOnce([...presets, added]);
+    render(<PresetPicker />);
+    await screen.findByRole('radio', { name: 'Швейцарский' });
+
+    await act(async () => {
+      window.dispatchEvent(new Event('purl:presets-changed'));
+    });
+
+    expect(await screen.findByRole('radio', { name: 'Бренд' })).toBeInTheDocument();
+    expect(getPresets).toHaveBeenCalledTimes(2);
   });
 
   it('deletes a custom preset and clears the selection', async () => {

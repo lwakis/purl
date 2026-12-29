@@ -17,6 +17,7 @@ export function resetProjectState(): void {
   store.setSitePlan(null);
   store.setPages([]);
   store.setActivePageSlug(null);
+  store.clearDirtyPages();
   store.setLockedSections([]);
   store.setGenerationPlan('');
   store.setGenerationSpec(null);
@@ -51,6 +52,7 @@ export async function loadProjectIntoStore(project: Project): Promise<void> {
   store.setChatHistory([]);
   store.setPages([]);
   store.setActivePageSlug(null);
+  store.clearDirtyPages();
   store.setLockedSections(project.locked_sections ?? []);
   store.setGenerationPlan('');
   store.setGenerationSpec(null);

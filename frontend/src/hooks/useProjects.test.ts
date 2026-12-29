@@ -276,6 +276,30 @@ describe('useProjects', () => {
     expect(toast.success).toHaveBeenCalledWith('Проект удалён');
   });
 
+  it('resets the workspace when the current project is deleted', async () => {
+    vi.mocked(getProjects).mockResolvedValue({ items: [project], total: 1, page: 1, page_size: 50 });
+    vi.mocked(deleteProject).mockResolvedValue(undefined);
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentProject: project,
+      currentCode: '<html>home</html>',
+      prompt: 'Landing',
+    });
+
+    const { result } = renderHook(() => useProjects());
+    await waitFor(() => expect(useAppStore.getState().projects).toEqual([project]));
+
+    await act(async () => {
+      await result.current.remove(7);
+    });
+
+    const state = useAppStore.getState();
+    expect(state.projects).toEqual([]);
+    expect(state.currentProject).toBeNull();
+    expect(state.currentCode).toBe('');
+    expect(state.prompt).toBe('');
+  });
+
   it('toasts the error when delete fails', async () => {
     vi.mocked(getProjects).mockResolvedValue({ items: [project], total: 1, page: 1, page_size: 50 });
     vi.mocked(deleteProject).mockRejectedValue(new Error('boom'));

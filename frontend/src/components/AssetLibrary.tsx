@@ -209,7 +209,12 @@ export default function AssetLibrary() {
       const applied = await applyDesignSystem(currentProject.id, saved);
       setDesignSystem(applied.design_system);
       if (applied.pages.length) setPages(applied.pages);
-      if (applied.current_code) setCurrentCode(applied.current_code, { history: true });
+      const activePage = activePageSlug
+        ? applied.pages.find((page) => page.slug === activePageSlug)
+        : undefined;
+      const homePage = applied.pages.find((page) => page.is_home) ?? applied.pages[0];
+      const nextCode = activePage?.html || applied.current_code || homePage?.html || currentCode;
+      if (nextCode) setCurrentCode(nextCode, { history: true });
       toast.success(t('assets.paletteApplied'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('assets.paletteFailed'));

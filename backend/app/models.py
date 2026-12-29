@@ -101,6 +101,7 @@ class SectionRegenerateRequest(BaseModel):
     design_system: dict | None = None
     session_id: str | None = None
     project_id: int | None = None
+    page_slug: str | None = Field(None, max_length=MAX_SLUG_LENGTH)
 
 
 class SectionVariantsRequest(BaseModel):
@@ -350,6 +351,9 @@ class IterateRequest(BaseModel):
         None, description='Element the user clicked for iteration context'
     )
     project_id: int | None = Field(None, description='Project the iteration belongs to')
+    page_slug: str | None = Field(
+        None, max_length=MAX_SLUG_LENGTH, description='Page the iteration belongs to'
+    )
     section_id: str | None = Field(
         None, max_length=MAX_SLUG_LENGTH, description='Regenerate only this section'
     )

@@ -164,6 +164,7 @@ export default function ElementInspector() {
           design_system: designSystem,
           session_id: sessionId,
           project_id: currentProject?.id ?? null,
+          page_slug: activePageSlug ?? null,
         },
       );
     } catch (err) {

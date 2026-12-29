@@ -50,6 +50,7 @@ export interface IterateSSEExtras {
   selected_element?: string | null;
   preset?: string | null;
   project_id?: number | null;
+  page_slug?: string | null;
   section_id?: string | null;
   design_system?: unknown;
   brief?: unknown;
@@ -76,10 +77,11 @@ const RETRY_BACKOFF_MS = 800;
  * through `onError`.
  *
  * Transient network failures get exactly one automatic retry after a short
- * backoff: fetch() rejecting with a network-level error (TypeError), an HTTP
- * status >= 500, or the response body stream erroring mid-read. Never
- * retried: 4xx responses (429 keeps its rate-limit message), aborted
- * requests, and the inactivity timeout.
+ * backoff when no event has been delivered yet: fetch() rejecting with a
+ * network-level error (TypeError) or an HTTP status >= 500. Once any event has
+ * reached onEvent the attempt is never replayed, because partial state (code,
+ * plan, status) would be duplicated. Never retried: 4xx responses (429 keeps
+ * its rate-limit message), aborted requests, and the inactivity timeout.
  */
 function parseSSELine(line: string): SSEEvent | null {
   const trimmed = line.trim();
@@ -96,6 +98,7 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
   let completed = false;
   let settled = false;
   let retried = false;
+  let delivered = false;
   let abortRequested = false;
   const controller = new AbortController();
   let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
@@ -135,7 +138,7 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
   const isAborted = () => abortRequested || controller.signal.aborted;
 
   const isRetryable = (error: unknown, status?: number): boolean => {
-    if (retried || settled || isAborted()) return false;
+    if (retried || settled || isAborted() || delivered) return false;
     if (status !== undefined) return status >= 500;
     // fetch() rejects with a TypeError on network-level failures.
     return error instanceof TypeError;
@@ -201,6 +204,7 @@ async function connectSSE(url: string, body: unknown, options: SSEOptions): Prom
           const event = parseSSELine(line);
           if (!event) continue;
 
+          delivered = true;
           onEvent(event);
 
           if (event.type === 'code') {
@@ -300,6 +304,7 @@ export function connectSectionSSE(
     design_system?: unknown;
     session_id?: string | null;
     project_id?: number | null;
+    page_slug?: string | null;
   },
 ): Promise<void> {
   return connectSSE(

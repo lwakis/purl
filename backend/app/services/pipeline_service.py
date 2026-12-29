@@ -1027,28 +1027,46 @@ async def build_site_plan(
     if match:
         try:
             parsed = json.loads(match.group(0))
-            pages = [
-                {
-                    'slug': slugify(str(page.get('slug', '')), fallback=f'page-{index + 1}'),
-                    'title': str(page.get('title') or page.get('slug') or f'Page {index + 1}'),
-                    'purpose': str(page.get('purpose') or ''),
-                    'sections': [str(item) for item in page.get('sections', [])][:12],
-                }
-                for index, page in enumerate(parsed.get('pages', []))
-                if isinstance(page, dict)
-            ]
+            if not isinstance(parsed, dict):
+                raise json.JSONDecodeError('site plan must be an object', match.group(0), 0)
+            raw_pages = parsed.get('pages')
+            raw_pages = raw_pages if isinstance(raw_pages, list) else []
+            pages = []
+            for index, page in enumerate(raw_pages):
+                if not isinstance(page, dict):
+                    continue
+                raw_sections = page.get('sections')
+                sections = (
+                    [str(item) for item in raw_sections][:12]
+                    if isinstance(raw_sections, list)
+                    else []
+                )
+                pages.append(
+                    {
+                        'slug': slugify(
+                            str(page.get('slug') or ''), fallback=f'page-{index + 1}'
+                        ),
+                        'title': str(
+                            page.get('title') or page.get('slug') or f'Page {index + 1}'
+                        ),
+                        'purpose': str(page.get('purpose') or ''),
+                        'sections': sections,
+                    }
+                )
             if pages:
                 seen_slugs: set[str] = set()
                 for page in pages:
                     page['slug'] = unique_slug(page['slug'], seen_slugs)
                     seen_slugs.add(page['slug'])
                 slugs = {page['slug'] for page in pages}
+                raw_nav = parsed.get('nav')
+                raw_nav = raw_nav if isinstance(raw_nav, list) else []
                 nav = [
                     {
                         'label': str(item.get('label') or item.get('slug')),
                         'slug': str(item.get('slug')),
                     }
-                    for item in parsed.get('nav', [])
+                    for item in raw_nav
                     if isinstance(item, dict) and str(item.get('slug')) in slugs
                 ]
                 return {

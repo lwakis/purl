@@ -61,6 +61,7 @@ export default function DesignSystemPanel() {
     setDesignSystem,
     currentProject,
     currentCode,
+    activePageSlug,
     setPages,
     setCurrentCode,
   } = useAppStore();
@@ -139,7 +140,12 @@ export default function DesignSystemPanel() {
     setDesignSystem(result.design_system);
     setDraft(structuredClone(result.design_system));
     if (result.pages.length) setPages(result.pages);
-    if (result.current_code) setCurrentCode(result.current_code, { history: true });
+    const activePage = activePageSlug
+      ? result.pages.find((page) => page.slug === activePageSlug)
+      : undefined;
+    const homePage = result.pages.find((page) => page.is_home) ?? result.pages[0];
+    const nextCode = activePage?.html || result.current_code || homePage?.html || currentCode;
+    if (nextCode) setCurrentCode(nextCode, { history: true });
   };
 
   const handleSave = async () => {
@@ -187,6 +193,7 @@ export default function DesignSystemPanel() {
         name: presetName.trim(),
         description: `Saved from ${saved.name}`,
       });
+      window.dispatchEvent(new Event('purl:presets-changed'));
       toast.success(t('ds.presetSaved'));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('ds.saveFailed'));

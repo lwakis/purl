@@ -38,6 +38,7 @@ export function useAutosave() {
     setProjects,
     pages,
     activePageSlug,
+    dirtyPages,
     pendingMessages,
     clearPendingMessages,
     setPages,
@@ -45,6 +46,7 @@ export function useAutosave() {
     brief,
     qaReport,
     sitePlan,
+    lockedSections,
   } = useAppStore();
 
   const [status, setStatus] = useState<AutosaveStatus>('idle');
@@ -71,59 +73,89 @@ export function useAutosave() {
       }
       const sameJson = (a: unknown, b: unknown) =>
         JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-      const homePage = pages.find((page) => page.is_home) ?? pages[0];
-      const isHomeActive = !pages.length || !activePageSlug || activePageSlug === homePage?.slug;
-      const activePage = activePageSlug
-        ? pages.find((page) => page.slug === activePageSlug)
+      const live = useAppStore.getState();
+      const livePages = live.pages;
+      const liveActiveSlug = live.activePageSlug;
+      const liveCode = live.currentCode;
+      const liveProject = live.currentProject;
+      const livePrompt = live.prompt;
+      const liveSessionId = live.sessionId;
+      const livePreset = live.preset;
+      const liveDesignSystem = live.designSystem;
+      const liveBrief = live.brief;
+      const liveQaReport = live.qaReport ?? null;
+      const liveSitePlan = live.sitePlan ?? null;
+      const liveLockedSections = live.lockedSections;
+      const liveDirtyPages = live.dirtyPages;
+      const livePendingMessages = live.pendingMessages;
+
+      const homePage = livePages.find((page) => page.is_home) ?? livePages[0];
+      const isHomeActive =
+        !livePages.length || !liveActiveSlug || liveActiveSlug === homePage?.slug;
+      const activePage = liveActiveSlug
+        ? livePages.find((page) => page.slug === liveActiveSlug)
         : undefined;
-      const pageDirty = Boolean(activePage && activePage.html !== currentCode);
       const expectedProjectCode = isHomeActive
-        ? currentCode
-        : homePage?.html || currentProject?.current_code || currentCode;
-      const effectiveDesignSystem = designSystem ?? currentProject?.design_system ?? null;
-      const effectiveBrief = brief ?? currentProject?.brief ?? null;
-      const effectiveQaReport = qaReport ?? currentProject?.qa_report ?? null;
-      const effectiveSitePlan = sitePlan ?? currentProject?.site_plan ?? null;
+        ? liveCode
+        : homePage?.html || liveProject?.current_code || liveCode;
+      const effectiveDesignSystem = liveDesignSystem ?? liveProject?.design_system ?? null;
+      const effectiveBrief = liveBrief ?? liveProject?.brief ?? null;
+
+      const pageUpdates = new Map<string, string>();
+      for (const slug of liveDirtyPages) {
+        const page = livePages.find((item) => item.slug === slug);
+        if (page) pageUpdates.set(slug, page.html);
+      }
+      if (activePage && activePage.html !== liveCode) {
+        pageUpdates.set(activePage.slug, liveCode);
+      }
+
       if (
-        currentProject &&
-        currentProject.current_code === expectedProjectCode &&
-        (currentProject.preset ?? null) === preset &&
-        sameJson(currentProject.design_system, effectiveDesignSystem) &&
-        sameJson(currentProject.brief, effectiveBrief) &&
-        sameJson(currentProject.qa_report, effectiveQaReport) &&
-        sameJson(currentProject.site_plan, effectiveSitePlan) &&
-        !pageDirty
+        liveProject &&
+        liveProject.current_code === expectedProjectCode &&
+        (liveProject.preset ?? null) === livePreset &&
+        sameJson(liveProject.design_system, effectiveDesignSystem) &&
+        sameJson(liveProject.brief, effectiveBrief) &&
+        sameJson(liveProject.qa_report, liveQaReport) &&
+        sameJson(liveProject.site_plan, liveSitePlan) &&
+        sameJson(liveProject.locked_sections ?? [], liveLockedSections) &&
+        pageUpdates.size === 0
       )
         return;
 
       inFlightRef.current = true;
       setStatus('saving');
       try {
-        if (!currentProject) {
+        if (!liveProject) {
           const createPayload: Parameters<typeof createProject>[0] = {
-            name: prompt.trim().slice(0, 40) || 'Untitled',
-            prompt,
+            name: livePrompt.trim().slice(0, 40) || 'Untitled',
+            prompt: livePrompt,
             current_code: expectedProjectCode,
-            session_id: sessionId,
-            preset,
+            session_id: liveSessionId,
+            preset: livePreset,
           };
           if (effectiveDesignSystem) createPayload.design_system = effectiveDesignSystem;
           if (effectiveBrief) createPayload.brief = effectiveBrief;
-          if (effectiveQaReport) createPayload.qa_report = effectiveQaReport;
-          if (effectiveSitePlan) createPayload.site_plan = effectiveSitePlan;
+          if (liveQaReport) createPayload.qa_report = liveQaReport;
+          if (liveSitePlan) createPayload.site_plan = liveSitePlan;
+          if (liveLockedSections.length) createPayload.locked_sections = liveLockedSections;
           const created = await createProject(createPayload);
           setCurrentProject(created);
           addProject(created);
-          if (pendingMessages.length && typeof createMessage === 'function') {
-            for (const message of pendingMessages) {
+          if (livePendingMessages.length && typeof createMessage === 'function') {
+            for (const message of livePendingMessages) {
               await createMessage(created.id, message.role, message.content).catch(() => {});
             }
             clearPendingMessages();
           }
-          if (pages.length && typeof createPage === 'function') {
+          if (livePages.length && typeof createPage === 'function') {
             const savedPages = [];
-            for (const page of pages) {
-              const html = page.slug === activePageSlug ? currentCode : page.html;
+            const savedSlugs: string[] = [];
+            for (const page of livePages) {
+              const html =
+                page.slug === liveActiveSlug || (isHomeActive && page.is_home)
+                  ? liveCode
+                  : page.html;
               const saved = await createPage(created.id, {
                 slug: page.slug,
                 title: page.title,
@@ -132,46 +164,83 @@ export function useAutosave() {
                 is_home: page.is_home,
               }).catch(() => null);
               savedPages.push(saved ?? page);
+              if (saved) savedSlugs.push(page.slug);
             }
             setPages(savedPages);
+            if (savedSlugs.length) {
+              useAppStore.getState().clearDirtyPages(savedSlugs);
+            }
           }
         } else {
+          const qaChanged = !sameJson(liveProject.qa_report, liveQaReport);
+          const sitePlanChanged = !sameJson(liveProject.site_plan, liveSitePlan);
+          const lockedChanged = !sameJson(liveProject.locked_sections ?? [], liveLockedSections);
           const updatePayload: Parameters<typeof updateProject>[1] = {
             current_code: expectedProjectCode,
-            prompt,
-            preset,
+            prompt: livePrompt,
+            preset: livePreset,
           };
           if (effectiveDesignSystem) updatePayload.design_system = effectiveDesignSystem;
           if (effectiveBrief) updatePayload.brief = effectiveBrief;
-          if (effectiveQaReport) updatePayload.qa_report = effectiveQaReport;
-          if (effectiveSitePlan) updatePayload.site_plan = effectiveSitePlan;
-          const updated = await updateProject(currentProject.id, updatePayload);
-          setCurrentProject(updated);
-          setProjects(projects.map((p) => (p.id === updated.id ? updated : p)));
-          if (activePageSlug && pages.length) {
-            const page = pages.find((item) => item.slug === activePageSlug);
-            if (page && page.html !== currentCode) {
+          if (qaChanged) updatePayload.qa_report = liveQaReport;
+          if (sitePlanChanged) updatePayload.site_plan = liveSitePlan;
+          if (lockedChanged) updatePayload.locked_sections = liveLockedSections;
+          const updated = await updateProject(liveProject.id, updatePayload);
+          const afterProject = useAppStore.getState();
+          if (afterProject.currentProject?.id === liveProject.id) {
+            afterProject.setCurrentProject(updated);
+            afterProject.setProjects(
+              afterProject.projects.map((p) => (p.id === updated.id ? updated : p)),
+            );
+          }
+          if (pageUpdates.size) {
+            const savedPages = new Map<
+              string,
+              { id?: number; project_id?: number; updated_at?: string }
+            >();
+            for (const [slug, html] of pageUpdates) {
+              const page = livePages.find((item) => item.slug === slug);
+              if (!page) continue;
               if (page.id > 0 && typeof updatePage === 'function') {
-                await updatePage(currentProject.id, page.id, { html: currentCode }).catch(() => {});
-                setPages(
-                  pages.map((item) =>
-                    item.slug === page.slug ? { ...item, html: currentCode } : item,
-                  ),
-                );
+                const saved = await updatePage(liveProject.id, page.id, { html });
+                savedPages.set(slug, saved);
               } else if (typeof createPage === 'function') {
-                const saved = await createPage(currentProject.id, {
+                let saved = await createPage(liveProject.id, {
                   slug: page.slug,
                   title: page.title,
-                  html: currentCode,
+                  html,
                   order: page.order,
                   is_home: page.is_home,
                 }).catch(() => null);
-                if (saved) {
-                  setPages(pages.map((item) => (item.slug === page.slug ? saved : item)));
-                } else if (typeof getPages === 'function') {
-                  const fresh = await getPages(currentProject.id).catch(() => []);
-                  if (fresh.length) setPages(fresh);
+                if (!saved && typeof getPages === 'function') {
+                  const fresh = await getPages(liveProject.id).catch(() => []);
+                  saved = fresh.find((item) => item.slug === slug) ?? null;
                 }
+                if (!saved) throw new Error(t('errors.updateProject'));
+                savedPages.set(slug, saved);
+              }
+            }
+            const afterPages = useAppStore.getState();
+            if (afterPages.currentProject?.id === liveProject.id && savedPages.size) {
+              const merged = afterPages.pages.map((page) => {
+                const saved = savedPages.get(page.slug);
+                if (!saved) return page;
+                return {
+                  ...page,
+                  id: saved.id || page.id,
+                  project_id: saved.project_id || page.project_id,
+                  updated_at: saved.updated_at ?? page.updated_at,
+                };
+              });
+              afterPages.setPages(merged);
+              const cleanSlugs = Array.from(pageUpdates.entries())
+                .filter(([slug, html]) => {
+                  const current = useAppStore.getState().pages.find((item) => item.slug === slug);
+                  return current?.html === html;
+                })
+                .map(([slug]) => slug);
+              if (cleanSlugs.length) {
+                useAppStore.getState().clearDirtyPages(cleanSlugs);
               }
             }
           }
@@ -180,7 +249,7 @@ export function useAutosave() {
         scheduleStatusReset(SAVED_RESET_MS);
       } catch (err) {
         setStatus('error');
-        const fallback = currentProject ? t('errors.updateProject') : t('errors.createProject');
+        const fallback = liveProject ? t('errors.updateProject') : t('errors.createProject');
         toast.error(err instanceof Error ? err.message : fallback);
         scheduleStatusReset(ERROR_RESET_MS);
       } finally {
@@ -206,6 +275,7 @@ export function useAutosave() {
     setProjects,
     pages,
     activePageSlug,
+    dirtyPages,
     pendingMessages,
     clearPendingMessages,
     setPages,
@@ -213,6 +283,7 @@ export function useAutosave() {
     brief,
     qaReport,
     sitePlan,
+    lockedSections,
     retryTick,
     t,
   ]);

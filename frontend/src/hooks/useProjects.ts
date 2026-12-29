@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjects, createProject, updateProject, deleteProject } from '../services/api';
 import { useAppStore } from '../store/appStore';
 import { t } from '../i18n';
+import { resetProjectState } from '../services/projectLoader';
 import type { Project } from '../types';
 import toast from 'react-hot-toast';
 
@@ -106,19 +107,20 @@ export function useProjects() {
     [projects, setProjects],
   );
 
-  const remove = useCallback(
-    async (id: number) => {
-      try {
-        await deleteProject(id);
-        setProjects(projects.filter((p) => p.id !== id));
-        toast.success(t('toasts.projectDeleted'));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : t('errors.deleteProject');
-        toast.error(message);
+  const remove = useCallback(async (id: number) => {
+    try {
+      await deleteProject(id);
+      const store = useAppStore.getState();
+      store.setProjects(store.projects.filter((p) => p.id !== id));
+      if (store.currentProject?.id === id) {
+        resetProjectState();
       }
-    },
-    [projects, setProjects],
-  );
+      toast.success(t('toasts.projectDeleted'));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('errors.deleteProject');
+      toast.error(message);
+    }
+  }, []);
 
   return {
     projects,

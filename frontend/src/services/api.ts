@@ -118,6 +118,7 @@ export async function createProject(data: {
   brief?: ProjectBrief | null;
   qa_report?: QaReport | null;
   site_plan?: SitePlan | null;
+  locked_sections?: string[];
 }): Promise<Project> {
   return request<Project>('/api/projects', {
     method: 'POST',
@@ -188,10 +189,14 @@ export async function saveProjectVersion(
   code: string,
   message?: string,
 ): Promise<ProjectVersion> {
-  return request<ProjectVersion>(`/api/projects/${projectId}/versions`, {
+  const version = await request<ProjectVersion>(`/api/projects/${projectId}/versions`, {
     method: 'POST',
     body: JSON.stringify({ code, message }),
   });
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('purl:version-saved'));
+  }
+  return version;
 }
 
 export async function branchFromVersion(

@@ -57,6 +57,7 @@ interface AppState {
   sitePlan: SitePlan | null;
   pages: ProjectPage[];
   activePageSlug: string | null;
+  dirtyPages: string[];
   lockedSections: string[];
   templatesOpen: boolean;
   shareOpen: boolean;
@@ -123,6 +124,7 @@ interface AppState {
   setPages: (pages: ProjectPage[]) => void;
   upsertPage: (page: ProjectPage) => void;
   setActivePageSlug: (slug: string | null) => void;
+  clearDirtyPages: (slugs?: string[]) => void;
   setLockedSections: (sections: string[]) => void;
   setTemplatesOpen: (open: boolean) => void;
   setShareOpen: (open: boolean) => void;
@@ -186,6 +188,7 @@ const initialState = {
   sitePlan: null as SitePlan | null,
   pages: [] as ProjectPage[],
   activePageSlug: null as string | null,
+  dirtyPages: [] as string[],
   lockedSections: [] as string[],
   templatesOpen: false,
   shareOpen: false,
@@ -243,8 +246,17 @@ export const useAppStore = create<AppState>()(
       setPrompt: (prompt) => set({ prompt }),
       setCurrentCode: (currentCode, options) =>
         set((state) => {
+          const activePage = state.activePageSlug
+            ? state.pages.find((page) => page.slug === state.activePageSlug)
+            : undefined;
+          const dirtyPages =
+            activePage &&
+            activePage.html !== currentCode &&
+            !state.dirtyPages.includes(activePage.slug)
+              ? [...state.dirtyPages, activePage.slug]
+              : state.dirtyPages;
           if (options?.resetHistory) {
-            return { currentCode, codeHistory: [currentCode], codeHistoryIndex: 0 };
+            return { currentCode, codeHistory: [currentCode], codeHistoryIndex: 0, dirtyPages };
           }
           if (options?.history) {
             const history = state.codeHistory.slice(0, state.codeHistoryIndex + 1);
@@ -253,14 +265,22 @@ export const useAppStore = create<AppState>()(
               currentCode,
               codeHistory: history,
               codeHistoryIndex: history.length - 1,
+              dirtyPages,
             };
           }
-          return { currentCode };
+          return { currentCode, dirtyPages };
         }),
       commitCode: (code) =>
         set((state) => {
+          const activePage = state.activePageSlug
+            ? state.pages.find((page) => page.slug === state.activePageSlug)
+            : undefined;
+          const dirtyPages =
+            activePage && activePage.html !== code && !state.dirtyPages.includes(activePage.slug)
+              ? [...state.dirtyPages, activePage.slug]
+              : state.dirtyPages;
           if (code === state.currentCode && state.codeHistory[state.codeHistoryIndex] === code) {
-            return state;
+            return dirtyPages === state.dirtyPages ? state : { dirtyPages };
           }
           const history = state.codeHistory.slice(0, state.codeHistoryIndex + 1);
           if (history.length === 1 && history[0] === '' && code !== '') {
@@ -278,6 +298,7 @@ export const useAppStore = create<AppState>()(
             codeHistory: history,
             codeHistoryIndex: history.length - 1,
             pages,
+            dirtyPages,
           };
         }),
       undoCode: () =>
@@ -285,24 +306,38 @@ export const useAppStore = create<AppState>()(
           if (state.codeHistoryIndex <= 0) return state;
           const index = state.codeHistoryIndex - 1;
           const code = state.codeHistory[index];
+          const activePage = state.activePageSlug
+            ? state.pages.find((page) => page.slug === state.activePageSlug)
+            : undefined;
           const pages = state.activePageSlug
             ? state.pages.map((page) =>
                 page.slug === state.activePageSlug ? { ...page, html: code } : page,
               )
             : state.pages;
-          return { currentCode: code, codeHistoryIndex: index, pages, codeDirty: true };
+          const dirtyPages =
+            activePage && activePage.html !== code && !state.dirtyPages.includes(activePage.slug)
+              ? [...state.dirtyPages, activePage.slug]
+              : state.dirtyPages;
+          return { currentCode: code, codeHistoryIndex: index, pages, dirtyPages, codeDirty: true };
         }),
       redoCode: () =>
         set((state) => {
           if (state.codeHistoryIndex >= state.codeHistory.length - 1) return state;
           const index = state.codeHistoryIndex + 1;
           const code = state.codeHistory[index];
+          const activePage = state.activePageSlug
+            ? state.pages.find((page) => page.slug === state.activePageSlug)
+            : undefined;
           const pages = state.activePageSlug
             ? state.pages.map((page) =>
                 page.slug === state.activePageSlug ? { ...page, html: code } : page,
               )
             : state.pages;
-          return { currentCode: code, codeHistoryIndex: index, pages, codeDirty: true };
+          const dirtyPages =
+            activePage && activePage.html !== code && !state.dirtyPages.includes(activePage.slug)
+              ? [...state.dirtyPages, activePage.slug]
+              : state.dirtyPages;
+          return { currentCode: code, codeHistoryIndex: index, pages, dirtyPages, codeDirty: true };
         }),
       setChatHistory: (chatHistory) => set({ chatHistory }),
       addChatMessage: (message) =>
@@ -350,7 +385,11 @@ export const useAppStore = create<AppState>()(
       setBriefOpen: (briefOpen) => set({ briefOpen }),
       setQaReport: (qaReport) => set({ qaReport }),
       setSitePlan: (sitePlan) => set({ sitePlan }),
-      setPages: (pages) => set({ pages }),
+      setPages: (pages) =>
+        set((state) => ({
+          pages,
+          dirtyPages: state.dirtyPages.filter((slug) => pages.some((page) => page.slug === slug)),
+        })),
       upsertPage: (page) =>
         set((state) => {
           const existing = state.pages.findIndex((item) => item.slug === page.slug);
@@ -363,9 +402,17 @@ export const useAppStore = create<AppState>()(
             id: page.id || current.id,
             project_id: page.project_id || current.project_id,
           };
-          return { pages: next };
+          const dirtyPages =
+            current.html !== page.html && !state.dirtyPages.includes(current.slug)
+              ? [...state.dirtyPages, current.slug]
+              : state.dirtyPages;
+          return { pages: next, dirtyPages };
         }),
       setActivePageSlug: (activePageSlug) => set({ activePageSlug }),
+      clearDirtyPages: (slugs) =>
+        set((state) => ({
+          dirtyPages: slugs ? state.dirtyPages.filter((slug) => !slugs.includes(slug)) : [],
+        })),
       setLockedSections: (lockedSections) => set({ lockedSections }),
       setTemplatesOpen: (templatesOpen) => set({ templatesOpen }),
       setShareOpen: (shareOpen) => set({ shareOpen }),

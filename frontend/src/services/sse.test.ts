@@ -177,6 +177,61 @@ describe('sse client', () => {
     expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
   });
 
+  it('does not replay a stream after partial events were delivered', async () => {
+    const encoder = new TextEncoder();
+    let sent = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (!sent) {
+          sent = true;
+          controller.enqueue(
+            encoder.encode('data: {"type":"code","content":"<html><body>"}\n\n'),
+          );
+        } else {
+          controller.error(new TypeError('network reset'));
+        }
+      },
+    });
+    fetchMock.mockResolvedValue(
+      new Response(stream, {
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
+    );
+    const onEvent = vi.fn();
+    const onError = vi.fn();
+
+    await connectGenerateSSE('Build a page', {
+      onEvent,
+      onError,
+      onComplete: noopComplete,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent.mock.calls[0][0]).toEqual({ type: 'code', content: '<html><body>' });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toBeInstanceOf(Error);
+  });
+
+  it('retries once when the request fails before any event is delivered', async () => {
+    fetchMock
+      .mockRejectedValueOnce(new TypeError('network down'))
+      .mockResolvedValueOnce(sseResponse(completeFrame));
+    const onComplete = vi.fn();
+    const onError = vi.fn();
+
+    await connectGenerateSSE('Build a page', {
+      onEvent: noopEvent,
+      onError,
+      onComplete,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onComplete).toHaveBeenCalledWith('<html/>');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('notifies and reports the unauthorized error on 401 without retrying', async () => {
     const onError = vi.fn();
     const onUnauthorized = vi.fn();

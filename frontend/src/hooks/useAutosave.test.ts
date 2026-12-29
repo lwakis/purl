@@ -48,12 +48,29 @@ const storeDefaults = {
   previewSize: 'desktop' as 'desktop' | 'tablet' | 'mobile',
   locale: 'ru' as 'ru' | 'en',
   preset: null as string | null,
+  pages: [] as Array<{
+    id: number;
+    project_id: number;
+    slug: string;
+    title: string;
+    html: string;
+    order: number;
+    is_home: boolean;
+  }>,
+  activePageSlug: null as string | null,
+  dirtyPages: [] as string[],
+  designSystem: null,
+  brief: null,
+  qaReport: null,
+  sitePlan: null,
+  lockedSections: [] as string[],
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(createProject).mockReset();
   vi.mocked(updateProject).mockReset();
+  vi.mocked(updatePage).mockReset();
   vi.mocked(toast.error).mockReset();
   useAppStore.setState(storeDefaults);
 });
@@ -306,6 +323,136 @@ describe('useAutosave', () => {
       expect.objectContaining({ current_code: '<html>home</html>' }),
     );
     expect(updatePage).toHaveBeenCalledWith(7, 2, { html: '<html>about edited</html>' });
+  });
+
+  it('persists a dirty non-home page when the local page already matches current code', async () => {
+    const aboutEdited = '<html>about edited</html>';
+    const updated: Project = { ...project, prompt: PROMPT, current_code: '<html>home</html>' };
+    const updatedPage = {
+      id: 2,
+      project_id: 7,
+      slug: 'about',
+      title: 'About',
+      html: aboutEdited,
+      order: 1,
+      is_home: false,
+    };
+    vi.mocked(updateProject).mockResolvedValue(updated);
+    vi.mocked(updatePage).mockResolvedValue(updatedPage);
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentCode: aboutEdited,
+      prompt: PROMPT,
+      currentProject: { ...project, prompt: PROMPT, current_code: '<html>home</html>' },
+      projects: [project],
+      pages: [
+        {
+          id: 1,
+          project_id: 7,
+          slug: 'home',
+          title: 'Home',
+          html: '<html>home</html>',
+          order: 0,
+          is_home: true,
+        },
+        updatedPage,
+      ],
+      activePageSlug: 'about',
+      dirtyPages: ['about'],
+    });
+
+    renderHook(() => useAutosave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(updateProject).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ current_code: '<html>home</html>' }),
+    );
+    expect(updatePage).toHaveBeenCalledWith(7, 2, { html: aboutEdited });
+    expect(useAppStore.getState().dirtyPages).toEqual([]);
+  });
+
+  it('clears stale QA report, site plan and locked sections when they were reset', async () => {
+    const updated: Project = {
+      ...project,
+      prompt: PROMPT,
+      current_code: CODE,
+      qa_report: null,
+      site_plan: null,
+      locked_sections: [],
+    };
+    vi.mocked(updateProject).mockResolvedValue(updated);
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentCode: CODE,
+      prompt: PROMPT,
+      currentProject: {
+        ...project,
+        prompt: PROMPT,
+        current_code: CODE,
+        qa_report: { score: 80, passed: true, issues: [] },
+        site_plan: { brand: 'Old', language: 'en', pages: [], nav: [] },
+        locked_sections: ['hero'],
+      },
+      projects: [project],
+      qaReport: null,
+      sitePlan: null,
+      lockedSections: [],
+    });
+
+    renderHook(() => useAutosave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(updateProject).toHaveBeenCalledWith(7, {
+      current_code: CODE,
+      prompt: PROMPT,
+      preset: null,
+      qa_report: null,
+      site_plan: null,
+      locked_sections: [],
+    });
+  });
+
+  it('persists locked sections on create and update', async () => {
+    vi.mocked(createProject).mockResolvedValue({ ...project, current_code: CODE });
+    useAppStore.setState({
+      sessionId: 'sess-1',
+      currentCode: CODE,
+      prompt: PROMPT,
+      lockedSections: ['hero'],
+    });
+
+    renderHook(() => useAutosave());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+
+    expect(createProject).toHaveBeenCalledWith(
+      expect.objectContaining({ locked_sections: ['hero'] }),
+    );
+
+    vi.mocked(updateProject).mockResolvedValue({
+      ...project,
+      prompt: PROMPT,
+      current_code: CODE,
+      locked_sections: ['hero', 'footer'],
+    });
+    useAppStore.setState({
+      currentProject: { ...project, prompt: PROMPT, current_code: CODE, locked_sections: ['hero'] },
+      projects: [project],
+      lockedSections: ['hero', 'footer'],
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    expect(updateProject).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ locked_sections: ['hero', 'footer'] }),
+    );
   });
 
   it('reports an error status and toast when the API call rejects', async () => {

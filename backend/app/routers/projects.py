@@ -66,6 +66,12 @@ def _dumps(value: dict | list | None) -> str | None:
     return json.dumps(value, ensure_ascii=False)
 
 
+def _sync_home_code(project: Project, pages: list[ProjectPage]) -> None:
+    home = next((page for page in pages if page.is_home), pages[0] if pages else None)
+    if home is not None and home.html:
+        project.current_code = home.html
+
+
 def _project_to_response(p: Project) -> ProjectResponse:
     return ProjectResponse(
         id=p.id,
@@ -521,8 +527,40 @@ async def branch_from_version(
         design_system=source.design_system,
         qa_report=source.qa_report,
         site_plan=source.site_plan,
+        locked_sections=source.locked_sections,
+        brief=source.brief,
     )
     db.add(project)
+    await db.flush()
+
+    source_pages = (
+        (
+            await db.execute(
+                select(ProjectPage)
+                .where(ProjectPage.project_id == project_id)
+                .order_by(ProjectPage.order.asc(), ProjectPage.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if source_pages:
+        home_id = next(
+            (page.id for page in source_pages if page.is_home), source_pages[0].id
+        )
+        for page in source_pages:
+            html = version.code if page.id == home_id and version.code else page.html
+            db.add(
+                ProjectPage(
+                    project_id=project.id,
+                    slug=page.slug,
+                    title=page.title,
+                    html=html,
+                    order=page.order,
+                    is_home=page.id == home_id,
+                )
+            )
+
     await db.flush()
     await db.refresh(project)
     return _project_to_response(project)
@@ -680,7 +718,7 @@ async def update_page(
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """Update a page's slug, title, HTML, order or home flag."""
-    await _get_project_or_404(db, project_id)
+    project = await _get_project_or_404(db, project_id)
     page = await db.get(ProjectPage, page_id)
     if page is None or page.project_id != project_id:
         raise HTTPException(status_code=404, detail='Page not found')
@@ -704,9 +742,41 @@ async def update_page(
         for sibling in siblings:
             if sibling.id != page.id and sibling.html:
                 sibling.html = rewrite_page_links(sibling.html, old_slug, req.slug)
-        project = await _get_project_or_404(db, project_id)
         if project.current_code:
             project.current_code = rewrite_page_links(project.current_code, old_slug, req.slug)
+        await db.execute(
+            delete(QaBaseline).where(
+                QaBaseline.project_id == project_id, QaBaseline.page_slug == req.slug
+            )
+        )
+        comments = (
+            (
+                await db.execute(
+                    select(ReviewComment).where(
+                        ReviewComment.project_id == project_id,
+                        ReviewComment.page_slug == old_slug,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for comment in comments:
+            comment.page_slug = req.slug
+        baselines = (
+            (
+                await db.execute(
+                    select(QaBaseline).where(
+                        QaBaseline.project_id == project_id,
+                        QaBaseline.page_slug == old_slug,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for baseline in baselines:
+            baseline.page_slug = req.slug
     if req.title is not None:
         page.title = req.title
     if req.html is not None:
@@ -725,6 +795,19 @@ async def update_page(
                     sibling.is_home = False
         page.is_home = req.is_home
     await db.flush()
+    pages = (
+        (
+            await db.execute(
+                select(ProjectPage)
+                .where(ProjectPage.project_id == project_id)
+                .order_by(ProjectPage.order.asc(), ProjectPage.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    _sync_home_code(project, pages)
+    await db.flush()
     await db.refresh(page)
     return _page_to_dict(page)
 
@@ -736,7 +819,7 @@ async def delete_page(
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """Delete a page from a project."""
-    await _get_project_or_404(db, project_id)
+    project = await _get_project_or_404(db, project_id)
     page = await db.get(ProjectPage, page_id)
     if page is None or page.project_id != project_id:
         raise HTTPException(status_code=404, detail='Page not found')
@@ -746,7 +829,25 @@ async def delete_page(
             QaBaseline.project_id == project_id, QaBaseline.page_slug == page.slug
         )
     )
+    await db.execute(
+        delete(ReviewComment).where(
+            ReviewComment.project_id == project_id, ReviewComment.page_slug == page.slug
+        )
+    )
     await db.delete(page)
+    await db.flush()
+    remaining = (
+        (
+            await db.execute(
+                select(ProjectPage)
+                .where(ProjectPage.project_id == project_id)
+                .order_by(ProjectPage.order.asc(), ProjectPage.id.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    _sync_home_code(project, remaining)
     await db.flush()
     return None
 

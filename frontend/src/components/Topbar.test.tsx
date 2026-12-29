@@ -248,6 +248,23 @@ describe('Topbar', () => {
     expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Проект сохранён');
   });
 
+  it('updates the projects list after renaming', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({ currentProject: projectA });
+    vi.mocked(updateProject).mockResolvedValue({ ...projectA, name: 'Новое имя' });
+    render(<Topbar />);
+    await waitFor(() => expect(useAppStore.getState().projects).toHaveLength(2));
+    await user.click(screen.getByRole('button', { name: 'Лендинг A' }));
+    const input = screen.getByRole('textbox', { name: 'Переименовать проект' });
+    await user.clear(input);
+    await user.type(input, 'Новое имя');
+    await user.keyboard('{Enter}');
+    await waitFor(() => {
+      expect(useAppStore.getState().projects.find((p) => p.id === 1)?.name).toBe('Новое имя');
+    });
+    expect(useAppStore.getState().projects.find((p) => p.id === 2)?.name).toBe('Дашборд B');
+  });
+
   it('cancels rename on Escape without saving', async () => {
     const user = userEvent.setup();
     useAppStore.setState({ currentProject: projectA });

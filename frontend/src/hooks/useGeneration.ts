@@ -212,11 +212,19 @@ export function useGeneration() {
           if (pages.length) store.setActivePageSlug(pages[0].slug);
           if (store.currentProject && typeof getPages === 'function') {
             const projectId = store.currentProject.id;
+            const expectedSlugs = new Set(pages.map((page) => page.slug));
             void getPages(projectId)
               .then((saved) => {
                 if (!saved.length) return;
                 const current = useAppStore.getState();
                 if (current.currentProject?.id !== projectId) return;
+                if (
+                  !Array.from(expectedSlugs).every((slug) =>
+                    saved.some((page) => page.slug === slug),
+                  )
+                ) {
+                  return;
+                }
                 current.setPages(saved);
                 const home = saved.find((page) => page.is_home) ?? saved[0];
                 if (home && !current.activePageSlug) current.setActivePageSlug(home.slug);
@@ -576,6 +584,7 @@ export function useGeneration() {
         selectedElement,
         preset,
         currentProject,
+        activePageSlug,
         designSystem,
         brief,
       } = useAppStore.getState();
@@ -600,6 +609,7 @@ export function useGeneration() {
         preset,
       };
       if (currentProject) extras.project_id = currentProject.id;
+      if (activePageSlug) extras.page_slug = activePageSlug;
       if (designSystem) extras.design_system = designSystem;
       if (brief) extras.brief = brief;
 

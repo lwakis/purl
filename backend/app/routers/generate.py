@@ -6,17 +6,27 @@ import asyncio
 import hashlib
 import json
 import logging
-from collections.abc import AsyncGenerator, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.constants import DEFAULT_DESIGN_COLORS
-from app.database import Asset, CustomSection, Project, ProjectPage, async_session_factory, get_db
+from app.database import (
+    Asset,
+    CustomSection,
+    Project,
+    ProjectPage,
+    QaBaseline,
+    ReviewComment,
+    ShareLink,
+    async_session_factory,
+    get_db,
+)
 from app.models import (
     MAX_IMAGE_BYTES,
     MAX_IMAGES,
@@ -369,6 +379,30 @@ async def _load_project_design_system(project_id: int | None) -> dict | None:
     return None
 
 
+async def _delete_pages_and_related(
+    session: AsyncSession, project_id: int, rows: Sequence[ProjectPage]
+) -> None:
+    if not rows:
+        return
+    page_ids = [row.id for row in rows if row.id]
+    slugs = [row.slug for row in rows]
+    if page_ids:
+        await session.execute(delete(ShareLink).where(ShareLink.page_id.in_(page_ids)))
+    if slugs:
+        await session.execute(
+            delete(QaBaseline).where(
+                QaBaseline.project_id == project_id, QaBaseline.page_slug.in_(slugs)
+            )
+        )
+        await session.execute(
+            delete(ReviewComment).where(
+                ReviewComment.project_id == project_id, ReviewComment.page_slug.in_(slugs)
+            )
+        )
+    for row in rows:
+        await session.delete(row)
+
+
 async def _persist_project_result(
     project_id: int | None,
     *,
@@ -377,6 +411,8 @@ async def _persist_project_result(
     qa_report: dict | None = None,
     site_plan: dict | None = None,
     pages: list[dict] | None = None,
+    page_slug: str | None = None,
+    replace_pages: bool = False,
 ) -> None:
     """Persist generation artefacts onto the project (best-effort)."""
     if not project_id:
@@ -386,8 +422,6 @@ async def _persist_project_result(
             project = await session.get(Project, project_id)
             if project is None:
                 return
-            if html is not None:
-                project.current_code = html
             if design_system is not None:
                 existing = parse_json_dict(project.design_system)
                 if not (existing and existing.get('locked')):
@@ -396,16 +430,18 @@ async def _persist_project_result(
                 project.qa_report = json.dumps(qa_report, ensure_ascii=False)
             if site_plan is not None:
                 project.site_plan = json.dumps(site_plan, ensure_ascii=False)
-            if pages:
-                rows = (
-                    (
-                        await session.execute(
-                            select(ProjectPage).where(ProjectPage.project_id == project_id)
-                        )
+            rows = (
+                (
+                    await session.execute(
+                        select(ProjectPage)
+                        .where(ProjectPage.project_id == project_id)
+                        .order_by(ProjectPage.order.asc(), ProjectPage.id.asc())
                     )
-                    .scalars()
-                    .all()
                 )
+                .scalars()
+                .all()
+            )
+            if pages:
                 by_slug = {row.slug: row for row in rows}
                 seen_slugs: set[str] = set()
                 for index, page in enumerate(pages):
@@ -429,8 +465,40 @@ async def _persist_project_result(
                         row.html = str(page.get('html') or row.html or '')
                         row.order = index
                         row.is_home = index == 0
-                if html is None and pages:
+                if replace_pages:
+                    stale = [row for row in rows if row.slug not in seen_slugs]
+                    await _delete_pages_and_related(session, project_id, stale)
+                if html is not None:
+                    project.current_code = html
+                else:
                     project.current_code = str(pages[0].get('html') or project.current_code or '')
+            elif html is not None:
+                if replace_pages and rows:
+                    await _delete_pages_and_related(session, project_id, rows)
+                    project.current_code = html
+                elif page_slug:
+                    if rows:
+                        target = next((row for row in rows if row.slug == page_slug), None)
+                        home = next((row for row in rows if row.is_home), rows[0])
+                        if target is not None:
+                            target.html = html
+                            if target.is_home:
+                                project.current_code = html
+                            elif home is not None:
+                                project.current_code = home.html or project.current_code
+                        else:
+                            logger.warning(
+                                'Could not persist code: page %s not found on project %s',
+                                page_slug,
+                                project_id,
+                            )
+                    else:
+                        project.current_code = html
+                else:
+                    project.current_code = html
+                    home = next((row for row in rows if row.is_home), rows[0] if rows else None)
+                    if home is not None:
+                        home.html = html
             await session.commit()
     except Exception as exc:  # noqa: BLE001 — persistence is best-effort
         logger.warning('Could not persist project result: %s', exc)
@@ -490,25 +558,27 @@ async def _relay_events(
     generator: AsyncGenerator[str],
     request: Request,
     collected: dict,
+    on_event: Callable[[dict], Awaitable[None]] | None = None,
 ) -> AsyncGenerator[bytes]:
     """Relay SSE events, recording key payloads for persistence/caching."""
     async for event in _stream_events(generator, request):
+        payload = parse_sse_event(event)
+        if payload is not None:
+            event_type = payload.get('type')
+            if event_type == 'complete':
+                collected['html'] = payload.get('content', '')
+            elif event_type == 'design_system':
+                collected['design_system'] = parse_json_dict(payload.get('content'))
+            elif event_type == 'qa':
+                collected['qa'] = parse_json_dict(payload.get('content'))
+            elif event_type == 'site_plan':
+                collected['site_plan'] = parse_json_dict(payload.get('content'))
+            elif event_type == 'site_complete':
+                collected['site'] = parse_json_dict(payload.get('content'))
+            if on_event is not None:
+                await on_event(payload)
         line = event if event.endswith('\n') else event + '\n'
         yield line.encode()
-        payload = parse_sse_event(event)
-        if payload is None:
-            continue
-        event_type = payload.get('type')
-        if event_type == 'complete':
-            collected['html'] = payload.get('content', '')
-        elif event_type == 'design_system':
-            collected['design_system'] = parse_json_dict(payload.get('content'))
-        elif event_type == 'qa':
-            collected['qa'] = parse_json_dict(payload.get('content'))
-        elif event_type == 'site_plan':
-            collected['site_plan'] = parse_json_dict(payload.get('content'))
-        elif event_type == 'site_complete':
-            collected['site'] = parse_json_dict(payload.get('content'))
 
 
 # ── Generation endpoints ─────────────────────────────────────────────────────
@@ -561,6 +631,7 @@ async def api_generate(
                 html=cached_html,
                 design_system=ds,
                 qa_report=cached_qa,
+                replace_pages=True,
             )
 
             async def _cached() -> AsyncGenerator[bytes]:
@@ -622,6 +693,7 @@ async def api_generate(
             html=collected.get('html'),
             design_system=collected.get('design_system') or design_system,
             qa_report=collected.get('qa'),
+            replace_pages=True,
         )
 
     return _build_sse_response(_generate_sse())
@@ -651,7 +723,26 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
             plugins=plugins,
             brief=brief,
         )
-        async for chunk in _relay_events(generator, request, collected):
+        async def _persist_site_pages() -> None:
+            site = collected.get('site') or {}
+            pages = site.get('pages') if isinstance(site, dict) else None
+            await _persist_project_result(
+                req.project_id,
+                design_system=collected.get('design_system') or design_system,
+                qa_report=collected.get('qa'),
+                site_plan=collected.get('site_plan')
+                or (site.get('site_plan') if isinstance(site, dict) else None),
+                pages=pages if isinstance(pages, list) else None,
+                replace_pages=True,
+            )
+
+        async def _on_site_event(payload: dict) -> None:
+            if payload.get('type') == 'site_complete':
+                await _persist_site_pages()
+
+        async for chunk in _relay_events(
+            generator, request, collected, on_event=_on_site_event
+        ):
             yield chunk
         site = collected.get('site') or {}
         pages = site.get('pages') if isinstance(site, dict) else None
@@ -663,6 +754,7 @@ async def api_generate_site(req: SiteGenerateRequest, request: Request):
             site_plan=collected.get('site_plan')
             or (site.get('site_plan') if isinstance(site, dict) else None),
             pages=pages if isinstance(pages, list) else None,
+            replace_pages=True,
         )
 
     return _build_sse_response(_site_sse())
@@ -752,6 +844,7 @@ async def _iterate_response(req: IterateRequest, request: Request) -> StreamingR
             html=html,
             design_system=collected.get('design_system') or design_system,
             qa_report=collected.get('qa'),
+            page_slug=req.page_slug,
         )
 
     return _build_sse_response(_iterate_sse())
@@ -775,6 +868,7 @@ async def api_regenerate_section(req: SectionRegenerateRequest, request: Request
         section_id=req.section_id,
         design_system=req.design_system,
         project_id=req.project_id,
+        page_slug=req.page_slug,
     )
     return await _iterate_response(iterate_req, request)
 
