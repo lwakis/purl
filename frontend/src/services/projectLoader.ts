@@ -21,10 +21,15 @@ export function resetProjectState(): void {
   store.setGenerationPlan('');
   store.setGenerationSpec(null);
   store.setGenerationPage(null);
+  store.setGenerationError(null);
+  store.setReviewComments([]);
+  store.setPendingReviewCommentIds([]);
+  store.setReviewMode(false);
   store.setSelectedElement(null);
   store.setSelectMode(false);
   store.setEditMode(false);
   store.setCodeDirty(false);
+  store.clearAttachments();
   store.clearPendingMessages();
 }
 
@@ -47,10 +52,18 @@ export async function loadProjectIntoStore(project: Project): Promise<void> {
   store.setPages([]);
   store.setActivePageSlug(null);
   store.setLockedSections(project.locked_sections ?? []);
+  store.setGenerationPlan('');
+  store.setGenerationSpec(null);
+  store.setGenerationPage(null);
+  store.setGenerationError(null);
+  store.setReviewComments([]);
+  store.setPendingReviewCommentIds([]);
+  store.setReviewMode(false);
   store.setSelectedElement(null);
   store.setSelectMode(false);
   store.setEditMode(false);
   store.setCodeDirty(false);
+  store.clearAttachments();
   store.clearPendingMessages();
 
   const [messages, pages] = await Promise.all([

@@ -48,7 +48,12 @@ const components: Components = {
     </pre>
   ),
   a: ({ children, href }) => (
-    <a href={href} className="text-primary-400 hover:text-primary-300 underline">
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-primary-400 hover:text-primary-300 underline"
+    >
       {children}
     </a>
   ),

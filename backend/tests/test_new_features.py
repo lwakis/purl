@@ -243,7 +243,12 @@ def test_version_preview_share_link(client, create_project):
     assert link['site'] is False
     served = client.get(link['path'])
     assert served.status_code == 200
-    assert 'Version one' in served.text
+    assert '<iframe' in served.text
+    assert 'sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"' in served.text
+    raw = client.get(f'{link["path"]}?raw=1')
+    assert raw.status_code == 200
+    assert 'Version one' in raw.text
+    assert 'sandbox' in raw.headers['Content-Security-Policy']
     assert client.get(f'{link["path"]}/other').status_code == 404
 
 

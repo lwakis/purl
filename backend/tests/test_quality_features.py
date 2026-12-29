@@ -251,8 +251,11 @@ def test_site_share_serves_pages_and_rewrites_navigation(client, create_project)
     assert link['site'] is True
     root = client.get(link['path'])
     assert root.status_code == 200
-    assert f'href="/share/{link["token"]}/about"' in root.text
-    about = client.get(f'{link["path"]}/about')
+    assert f'src="/share/{link["token"]}?raw=1"' in root.text
+    raw_root = client.get(f'{link["path"]}?raw=1')
+    assert raw_root.status_code == 200
+    assert f'href="/share/{link["token"]}/about"' in raw_root.text
+    about = client.get(f'{link["path"]}/about?raw=1')
     assert about.status_code == 200
     assert 'About page' in about.text
 

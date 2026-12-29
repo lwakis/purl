@@ -243,7 +243,7 @@ describe('CommandPalette', () => {
     const state = useAppStore.getState();
     expect(state.currentCode).toBe('');
     expect(state.currentProject).toBeNull();
-    expect(state.sessionId).toBe('');
+    expect(state.sessionId).toBe('s1');
     expect(state.chatHistory).toEqual([]);
   });
 

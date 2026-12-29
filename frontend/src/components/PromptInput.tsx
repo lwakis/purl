@@ -79,9 +79,7 @@ export default function PromptInput() {
   const handlePromptChange = useCallback(
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const value = e.target.value;
-      if (value.length <= MAX_PROMPT_LENGTH) {
-        setPrompt(value);
-      }
+      setPrompt(value.length > MAX_PROMPT_LENGTH ? value.slice(0, MAX_PROMPT_LENGTH) : value);
     },
     [setPrompt],
   );
@@ -173,6 +171,17 @@ export default function PromptInput() {
           className="w-full bg-surface-900 border border-line rounded-xl px-5 pt-4 pb-14 text-base text-surface-100 placeholder:text-surface-500 focus:border-primary-500/60 focus:ring-2 focus:ring-primary-500/30 focus:outline-none transition-shadow resize-none min-h-[200px] leading-relaxed pr-20"
           rows={4}
         />
+
+        {prompt.length > MAX_PROMPT_LENGTH - 200 && (
+          <span
+            className={`pointer-events-none absolute top-2 right-3 font-mono text-[10px] ${
+              prompt.length >= MAX_PROMPT_LENGTH ? 'text-status-warning' : 'text-surface-500'
+            }`}
+            aria-live="polite"
+          >
+            {prompt.length}/{MAX_PROMPT_LENGTH}
+          </span>
+        )}
 
         <button
           type="button"

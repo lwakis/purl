@@ -29,25 +29,8 @@ import { useT } from '../i18n';
 import type { Project, ProjectVersion } from '../types';
 
 export default function ProjectSidebar() {
-  const {
-    sidebarOpen,
-    setSidebarOpen,
-    currentProject,
-    setCurrentProject,
-    commitCode,
-    setPrompt,
-    setChatHistory,
-    setSessionId,
-    setPreset,
-    sessionId,
-    addProject,
-    setDesignSystem,
-    setBrief,
-    setQaReport,
-    setSitePlan,
-    setPages,
-    setActivePageSlug,
-  } = useAppStore();
+  const { sidebarOpen, setSidebarOpen, currentProject, setCurrentProject, sessionId, addProject } =
+    useAppStore();
   const {
     projects,
     loading,
@@ -72,9 +55,8 @@ export default function ProjectSidebar() {
 
   const handleNewProject = useCallback(() => {
     resetProjectState();
-    setSessionId('');
     setSidebarOpen(false);
-  }, [setSessionId, setSidebarOpen]);
+  }, [setSidebarOpen]);
 
   const handleLoadProject = useCallback(
     (project: Project) => {
@@ -171,7 +153,8 @@ export default function ProjectSidebar() {
         .filter(Boolean)
         .slice(0, 10);
       const updated = await update(project.id, { tags });
-      if (updated && currentProject?.id === project.id) {
+      if (!updated) return;
+      if (currentProject?.id === project.id) {
         setCurrentProject({ ...currentProject, tags });
       }
       setTagEditId(null);
@@ -203,34 +186,13 @@ export default function ProjectSidebar() {
 
   const handleLoadVersion = useCallback(
     (project: Project, version: ProjectVersion) => {
-      setCurrentProject(project);
-      commitCode(version.code ?? '');
-      setPrompt(project.prompt ?? '');
-      setSessionId(project.session_id);
-      setPreset(project.preset ?? null);
-      setChatHistory([]);
-      setDesignSystem(project.design_system ?? null);
-      setBrief(project.brief ?? null);
-      setQaReport(project.qa_report ?? null);
-      setSitePlan(project.site_plan ?? null);
-      setPages([]);
-      setActivePageSlug(null);
+      void loadProjectIntoStore(project).then(() => {
+        if (useAppStore.getState().currentProject?.id !== project.id) return;
+        useAppStore.getState().commitCode(version.code ?? '');
+      });
       setSidebarOpen(false);
     },
-    [
-      setCurrentProject,
-      commitCode,
-      setPrompt,
-      setSessionId,
-      setPreset,
-      setChatHistory,
-      setDesignSystem,
-      setQaReport,
-      setSitePlan,
-      setPages,
-      setActivePageSlug,
-      setSidebarOpen,
-    ],
+    [setSidebarOpen],
   );
 
   const isEmpty = !loading && projects.length === 0;

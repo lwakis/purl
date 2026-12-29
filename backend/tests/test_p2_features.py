@@ -111,9 +111,15 @@ def test_share_link_lifecycle(client, create_project):
 
     public = client.get(link['path'])
     assert public.status_code == 200
-    assert 'Hello world' in public.text
+    assert '<iframe' in public.text
     assert "default-src 'none'" in public.headers['Content-Security-Policy']
     assert public.headers['X-Robots-Tag'] == 'noindex'
+    raw = client.get(f'{link["path"]}?raw=1')
+    assert raw.status_code == 200
+    assert 'Hello world' in raw.text
+    assert "default-src 'none'" in raw.headers['Content-Security-Policy']
+    assert 'connect-src' in raw.headers['Content-Security-Policy']
+    assert raw.headers['X-Robots-Tag'] == 'noindex'
 
     shares = client.get(f'/api/projects/{project_id}/shares').json()
     assert shares[0]['views'] == 1

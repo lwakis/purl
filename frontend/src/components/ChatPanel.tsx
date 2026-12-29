@@ -26,6 +26,7 @@ import {
   testProvider,
 } from '../services/api';
 import { useT } from '../i18n';
+import { loadProjectIntoStore } from '../services/projectLoader';
 import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES } from '../constants';
 import { diffLines } from '../utils/lineDiff';
 import type { ProjectVersion, ProviderInfo } from '../types';
@@ -46,13 +47,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
     isGenerating,
     currentCode,
     currentProject,
-    setCurrentCode,
     commitCode,
-    setCurrentProject,
-    setPrompt,
-    setSessionId,
-    setChatHistory,
-    setPreset,
     selectedModel,
     setSelectedModel,
     planOn,
@@ -345,12 +340,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
           version.id,
           `${currentProject.name} — v${version.version_num}`,
         );
-        setCurrentProject(project);
-        setCurrentCode(project.current_code ?? '', { resetHistory: true });
-        setPrompt(project.prompt ?? '');
-        setSessionId(project.session_id);
-        setPreset(project.preset ?? null);
-        setChatHistory([]);
+        await loadProjectIntoStore(project);
         void fetchProjects();
         toast.success(t('toasts.branchCreated'));
         setCompareVersion(null);
@@ -358,17 +348,7 @@ export default function ChatPanel({ hideInput }: ChatPanelProps) {
         toast.error(t('errors.branchVersion'));
       }
     },
-    [
-      currentProject,
-      fetchProjects,
-      setCurrentProject,
-      setCurrentCode,
-      setPrompt,
-      setSessionId,
-      setChatHistory,
-      setPreset,
-      t,
-    ],
+    [currentProject, fetchProjects, t],
   );
 
   const handleDownloadVersion = useCallback(

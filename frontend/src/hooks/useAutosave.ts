@@ -48,7 +48,9 @@ export function useAutosave() {
   } = useAppStore();
 
   const [status, setStatus] = useState<AutosaveStatus>('idle');
+  const [retryTick, setRetryTick] = useState(0);
   const inFlightRef = useRef(false);
+  const pendingSaveRef = useRef(false);
   const statusResetTimerRef = useRef<number | null>(null);
 
   const scheduleStatusReset = (ms: number) => {
@@ -63,7 +65,10 @@ export function useAutosave() {
     if (!sessionId && !currentProject) return;
 
     const timer = window.setTimeout(async () => {
-      if (inFlightRef.current) return;
+      if (inFlightRef.current) {
+        pendingSaveRef.current = true;
+        return;
+      }
       const sameJson = (a: unknown, b: unknown) =>
         JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
       const homePage = pages.find((page) => page.is_home) ?? pages[0];
@@ -180,6 +185,10 @@ export function useAutosave() {
         scheduleStatusReset(ERROR_RESET_MS);
       } finally {
         inFlightRef.current = false;
+        if (pendingSaveRef.current) {
+          pendingSaveRef.current = false;
+          setRetryTick((tick) => tick + 1);
+        }
       }
     }, DEBOUNCE_MS);
 
@@ -204,6 +213,7 @@ export function useAutosave() {
     brief,
     qaReport,
     sitePlan,
+    retryTick,
     t,
   ]);
 

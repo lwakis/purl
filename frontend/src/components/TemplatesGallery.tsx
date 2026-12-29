@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
+import { resetProjectState } from '../services/projectLoader';
 import {
   deleteTemplate,
   getTemplate,
@@ -37,15 +38,8 @@ export default function TemplatesGallery() {
     setCurrentCode,
     setPrompt,
     setPreset,
-    setChatHistory,
-    setPages,
-    setActivePageSlug,
-    setSitePlan,
-    setQaReport,
     setDesignSystem,
     setBrief,
-    setSelectedElement,
-    setSelectMode,
     currentProject,
   } = useAppStore();
   useEscapeKey(templatesOpen, () => setTemplatesOpen(false));
@@ -129,21 +123,15 @@ export default function TemplatesGallery() {
     setUsing(slug);
     try {
       const project = await useTemplate(slug, sessionId);
+      resetProjectState();
       setCurrentProject(project);
       addProject(project);
       if (project.session_id) setSessionId(project.session_id);
       setCurrentCode(project.current_code ?? '', { resetHistory: true });
       setPrompt(project.prompt ?? '');
       setPreset(project.preset ?? null);
-      setChatHistory([]);
-      setPages([]);
-      setActivePageSlug(null);
-      setSitePlan(null);
-      setQaReport(null);
       setDesignSystem(project.design_system ?? null);
       setBrief(project.brief ?? null);
-      setSelectedElement(null);
-      setSelectMode(false);
       setTemplatesOpen(false);
       toast.success(t('templates.used'));
     } catch (err) {

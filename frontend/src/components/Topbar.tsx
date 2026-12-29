@@ -54,21 +54,7 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
   { onClose, projects, loading, remove },
   ref,
 ) {
-  const {
-    currentProject,
-    setCurrentProject,
-    commitCode,
-    setPrompt,
-    setChatHistory,
-    setSessionId,
-    setPreset,
-    setDesignSystem,
-    setBrief,
-    setQaReport,
-    setSitePlan,
-    setPages,
-    setActivePageSlug,
-  } = useAppStore();
+  const { currentProject } = useAppStore();
   const { t } = useT();
   const [versionsOpen, setVersionsOpen] = useState<number | null>(null);
   const [versions, setVersions] = useState<ProjectVersion[]>([]);
@@ -78,9 +64,8 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
 
   const handleNewProject = useCallback(() => {
     resetProjectState();
-    setSessionId('');
     onClose();
-  }, [setSessionId, onClose]);
+  }, [onClose]);
 
   const handleLoadProject = useCallback(
     (project: Project) => {
@@ -122,34 +107,13 @@ const ProjectsPopover = forwardRef<HTMLDivElement, ProjectsPopoverProps>(functio
 
   const handleLoadVersion = useCallback(
     (project: Project, version: ProjectVersion) => {
-      setCurrentProject(project);
-      commitCode(version.code ?? '');
-      setPrompt(project.prompt ?? '');
-      setSessionId(project.session_id);
-      setPreset(project.preset ?? null);
-      setChatHistory([]);
-      setDesignSystem(project.design_system ?? null);
-      setBrief(project.brief ?? null);
-      setQaReport(project.qa_report ?? null);
-      setSitePlan(project.site_plan ?? null);
-      setPages([]);
-      setActivePageSlug(null);
+      void loadProjectIntoStore(project).then(() => {
+        if (useAppStore.getState().currentProject?.id !== project.id) return;
+        useAppStore.getState().commitCode(version.code ?? '');
+      });
       onClose();
     },
-    [
-      setCurrentProject,
-      commitCode,
-      setPrompt,
-      setSessionId,
-      setPreset,
-      setChatHistory,
-      setDesignSystem,
-      setQaReport,
-      setSitePlan,
-      setPages,
-      setActivePageSlug,
-      onClose,
-    ],
+    [onClose],
   );
 
   return (
@@ -371,17 +335,22 @@ export default function Topbar() {
       await updateProject(currentProject.id, { name: trimmed });
       setCurrentProject({ ...currentProject, name: trimmed });
       toast.success(t('toasts.projectSaved'));
-    } catch {
-      // Rename failed — keep the previous name in the store, show nothing.
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('errors.updateProject'));
     }
   }, [currentProject, nameDraft, setCurrentProject, t]);
 
   const openInNewTab = useCallback(() => {
     if (!currentCode) return;
-    const blob = new Blob([currentCode], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    window.open(url, '_blank');
-    // Deliberately not revoked: the new tab reads the blob lazily.
+    const srcdoc = currentCode
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    const wrapper = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{width:100%;height:100%;border:0;display:block}</style></head><body><iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="${srcdoc}"></iframe></body></html>`;
+    const url = URL.createObjectURL(new Blob([wrapper], { type: 'text/html' }));
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }, [currentCode]);
 
   const cyclePreviewSize = useCallback(() => {

@@ -71,6 +71,7 @@ from app.services.pipeline_service import (
     import_from_url,
     iterate_structured,
     regenerate_section_stream,
+    resolve_design_system,
 )
 from app.services.plugin_service import get_enabled_plugins
 from app.services.prompt_service import build_system_prompt
@@ -528,10 +529,28 @@ async def api_generate(
             req.prompt, req.model, req.plan, req.preset or '', version
         )
         if cached_html is not None:
-            await _persist_project_result(req.project_id, html=cached_html)
+            ds = resolve_design_system(design_system, req.preset)
+            auto_qa = settings.qa_enabled if req.auto_qa is None else req.auto_qa
+            cached_qa = None
+            if auto_qa:
+                cached_qa = await run_qa(
+                    cached_html,
+                    design_system=ds,
+                    use_browser=False,
+                    use_vision=False,
+                )
+            await _persist_project_result(
+                req.project_id,
+                html=cached_html,
+                design_system=ds,
+                qa_report=cached_qa,
+            )
 
             async def _cached() -> AsyncGenerator[bytes]:
                 yield f'data: {json.dumps({"type": "analysis", "content": "load_from_cache"}, ensure_ascii=False)}\n\n'.encode()
+                yield f'data: {json.dumps({"type": "design_system", "content": json.dumps(ds, ensure_ascii=False)}, ensure_ascii=False)}\n\n'.encode()
+                if cached_qa is not None:
+                    yield f'data: {json.dumps({"type": "qa", "content": json.dumps(cached_qa, ensure_ascii=False)}, ensure_ascii=False)}\n\n'.encode()
                 yield f'data: {json.dumps({"type": "complete", "content": cached_html}, ensure_ascii=False)}\n\n'.encode()
 
             return _build_sse_response(_cached())

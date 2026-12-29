@@ -394,7 +394,12 @@ def test_generate_cache_key_includes_model_and_plan(client):
 
     fourth = client.post('/api/generate', json=payload)
     assert fourth.status_code == 200
-    assert [e['type'] for e in parse_sse(fourth.text)] == ['analysis', 'complete']
+    assert [e['type'] for e in parse_sse(fourth.text)] == [
+        'analysis',
+        'design_system',
+        'qa',
+        'complete',
+    ]
     assert extract_complete_html(fourth.text) == first_html
 
 

@@ -244,6 +244,13 @@ def test_public_share_review_comments(client, create_project):
     plain = client.get(f'/share/{token}')
     assert plain.status_code == 200
     assert 'purl-review' not in plain.text
+    assert f'src="/share/{token}?raw=1"' in plain.text
+
+    raw = client.get(f'/share/{token}?raw=1')
+    assert raw.status_code == 200
+    assert '<h1>Hi</h1>' in raw.text
+    assert 'sandbox allow-scripts' in raw.headers['content-security-policy']
+    assert "connect-src 'none'" in raw.headers['content-security-policy']
 
     reviewed = client.get(f'/share/{token}?review=true')
     assert reviewed.status_code == 200

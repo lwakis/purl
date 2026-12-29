@@ -22,7 +22,7 @@ def test_cache_persists_across_memory_clear(client):
     second = client.post('/api/generate', json=payload)
     assert second.status_code == 200
     events = parse_sse(second.text)
-    assert [e['type'] for e in events] == ['analysis', 'complete']
+    assert [e['type'] for e in events] == ['analysis', 'design_system', 'qa', 'complete']
     assert events[0]['content'] == 'load_from_cache'
     assert extract_complete_html(second.text) == first_html
 

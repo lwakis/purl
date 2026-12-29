@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjects, createProject, updateProject, deleteProject } from '../services/api';
 import { useAppStore } from '../store/appStore';
 import { t } from '../i18n';
@@ -23,11 +23,15 @@ export function useProjects() {
     setProjectTotal,
   } = useAppStore();
 
+  const requestIdRef = useRef(0);
+
   const fetchProjects = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     // Without a session we cannot scope the query — never list other users' projects.
     if (!sessionId) {
       setProjects([]);
       setProjectTotal(0);
+      setLoading(false);
       return;
     }
     setLoading(true);
@@ -38,13 +42,15 @@ export function useProjects() {
         page: projectPage,
         pageSize: PAGE_SIZE,
       });
+      if (requestId !== requestIdRef.current) return;
       setProjects(data.items);
       setProjectTotal(data.total);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       const message = err instanceof Error ? err.message : t('errors.loadProjects');
       setError(message);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, [setProjects, setProjectTotal, sessionId, projectSearch, projectPage]);
 

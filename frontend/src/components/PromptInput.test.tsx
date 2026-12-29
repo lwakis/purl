@@ -151,14 +151,15 @@ describe('PromptInput', () => {
     });
   });
 
-  it('enforces the 2000 character limit', () => {
+  it('enforces the 2000 character limit by truncating and showing a counter', () => {
     render(<PromptInput />);
     const textarea = screen.getByRole('textbox', { name: 'Описание дизайна' });
     fireEvent.change(textarea, { target: { value: 'x'.repeat(2000) } });
     expect(useAppStore.getState().prompt).toHaveLength(2000);
-    // Input beyond the limit is rejected entirely (not truncated).
-    fireEvent.change(textarea, { target: { value: 'x'.repeat(2001) } });
+    expect(screen.getByText('2000/2000')).toBeInTheDocument();
+    fireEvent.change(textarea, { target: { value: 'y'.repeat(2001) } });
     expect(useAppStore.getState().prompt).toHaveLength(2000);
+    expect(useAppStore.getState().prompt.startsWith('y')).toBe(true);
   });
 
   it('disables Generate while generating', () => {

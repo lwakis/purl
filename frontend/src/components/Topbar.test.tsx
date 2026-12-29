@@ -193,7 +193,7 @@ describe('Topbar', () => {
     render(<Topbar />);
     await user.click(screen.getByRole('button', { name: 'Открыть в новой вкладке' }));
     expect(createObjectURL).toHaveBeenCalled();
-    expect(openSpy).toHaveBeenCalledWith('blob:mock-url', '_blank');
+    expect(openSpy).toHaveBeenCalledWith('blob:mock-url', '_blank', 'noopener,noreferrer');
   });
 
   it('does not open a new tab when there is no code', async () => {
@@ -411,7 +411,7 @@ describe('Topbar projects popover', () => {
     expect(state.currentProject).toBeNull();
     expect(state.currentCode).toBe('');
     expect(state.prompt).toBe('');
-    expect(state.sessionId).toBe('');
+    expect(state.sessionId).toBe('s1');
     expect(state.preset).toBeNull();
     expect(state.chatHistory).toEqual([]);
     expect(screen.queryByRole('heading', { name: 'Проекты' })).not.toBeInTheDocument();

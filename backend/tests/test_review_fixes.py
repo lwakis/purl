@@ -202,7 +202,10 @@ async def test_mcp_share_link_resolves_page_slug(client, create_project):
     assert payload['page_id'] == page['id']
     public = client.get(payload['path'])
     assert public.status_code == 200
-    assert 'about page' in public.text
+    assert '<iframe' in public.text
+    raw = client.get(f"{payload['path']}?raw=1")
+    assert raw.status_code == 200
+    assert 'about page' in raw.text
 
 
 @pytest.mark.asyncio

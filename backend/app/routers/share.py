@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
+from html import escape as html_escape
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
@@ -334,6 +335,7 @@ def _rewrite_share_links(html: str, token: str, pages: list[ProjectPage]) -> str
 
 _REVIEW_WIDGET = """<style>
 .purl-review{position:absolute;left:0;top:0;pointer-events:none;z-index:2147483000;font:14px/1.4 system-ui,sans-serif}
+.purl-review-capture{position:absolute;inset:0;pointer-events:none;cursor:crosshair}
 .purl-review-pins{position:absolute;inset:0;pointer-events:none}
 .purl-review-pin{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:999px;border:2px solid #fff;background:#F06A52;color:#fff;font:600 12px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 .purl-review-toggle{position:fixed;right:16px;bottom:16px;pointer-events:auto;border:0;border-radius:999px;padding:10px 16px;background:#111;color:#fff;font:600 13px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.3)}
@@ -371,7 +373,7 @@ _REVIEW_WIDGET = """<style>
   var pending = null;
   var root = document.createElement('div');
   root.className = 'purl-review';
-  root.innerHTML = '<div class="purl-review-pins"></div>' +
+  root.innerHTML = '<div class="purl-review-capture"></div><div class="purl-review-pins"></div>' +
     '<button type="button" class="purl-review-toggle"></button>' +
     '<section class="purl-review-panel" hidden>' +
     '<div class="purl-review-head"><strong></strong><button type="button" class="purl-review-close">×</button></div>' +
@@ -383,6 +385,8 @@ _REVIEW_WIDGET = """<style>
     '<button type="submit" class="purl-review-submit"></button>' +
     '</form></section>';
   document.body.appendChild(root);
+  var capture = root.querySelector('.purl-review-capture');
+  var frame = document.getElementById('purl-share-frame');
   var pins = root.querySelector('.purl-review-pins');
   var toggle = root.querySelector('.purl-review-toggle');
   var panel = root.querySelector('.purl-review-panel');
@@ -402,8 +406,10 @@ _REVIEW_WIDGET = """<style>
   submit.textContent = labels.submit;
   close.setAttribute('aria-label', labels.close);
   function syncSize() {
-    root.style.width = Math.max(document.documentElement.scrollWidth, window.innerWidth) + 'px';
-    root.style.height = Math.max(document.documentElement.scrollHeight, window.innerHeight) + 'px';
+    var width = frame ? frame.offsetWidth : document.documentElement.scrollWidth;
+    var height = frame ? frame.offsetHeight : document.documentElement.scrollHeight;
+    root.style.width = Math.max(width, window.innerWidth) + 'px';
+    root.style.height = Math.max(height, window.innerHeight) + 'px';
   }
   function render() {
     pins.innerHTML = '';
@@ -427,7 +433,7 @@ _REVIEW_WIDGET = """<style>
   function openPanel() { panel.hidden = false; }
   function setActive(next) {
     active = next;
-    document.body.style.cursor = active ? 'crosshair' : '';
+    capture.style.pointerEvents = active ? 'auto' : 'none';
     toggle.setAttribute('aria-pressed', active ? 'true' : 'false');
     toggle.textContent = active ? labels.cancel : labels.toggle;
     hint.textContent = active ? labels.clickHint : labels.hint;
@@ -441,20 +447,17 @@ _REVIEW_WIDGET = """<style>
   }
   toggle.addEventListener('click', function () { setActive(!active); });
   close.addEventListener('click', function () { panel.hidden = true; });
-  document.addEventListener('click', function (ev) {
+  capture.addEventListener('click', function (ev) {
     if (!active) return;
-    var node = ev.target;
-    if (node && root.contains(node)) return;
     ev.preventDefault();
     ev.stopPropagation();
-    var width = Math.max(document.documentElement.scrollWidth, window.innerWidth, 1);
-    var height = Math.max(document.documentElement.scrollHeight, window.innerHeight, 1);
-    var x = Math.min(100, Math.max(0, (ev.pageX / width) * 100));
-    var y = Math.min(100, Math.max(0, (ev.pageY / height) * 100));
+    var rect = root.getBoundingClientRect();
+    var x = Math.min(100, Math.max(0, ((ev.clientX - rect.left) / Math.max(rect.width, 1)) * 100));
+    var y = Math.min(100, Math.max(0, ((ev.clientY - rect.top) / Math.max(rect.height, 1)) * 100));
     pending = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
     openPanel();
     textInput.focus();
-  }, true);
+  });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape' && active) setActive(false);
   });
@@ -489,23 +492,112 @@ _REVIEW_WIDGET = """<style>
   syncSize();
   window.addEventListener('resize', syncSize);
   window.addEventListener('load', syncSize);
+  window.addEventListener('message', function (ev) {
+    if (frame && ev.source !== frame.contentWindow) return;
+    var data = ev.data;
+    if (data && data.type === 'purl:share-height') setTimeout(syncSize, 0);
+  });
   load();
 })();
 </script>"""
 
 
-def _inject_review_widget(html: str, token: str, page_slug: str) -> str:
+def _build_review_widget(html: str, token: str, page_slug: str) -> str:
     ru = bool(re.search(r'<html[^>]*\blang=["\']ru', html, re.IGNORECASE))
-    widget = (
+    return (
         _REVIEW_WIDGET.replace('__TOKEN__', json.dumps(token))
         .replace('__PAGE_SLUG__', json.dumps(page_slug))
         .replace('__RU__', 'true' if ru else 'false')
     )
+
+
+_SHARE_HEIGHT_SCRIPT = """<script>
+(function () {
+  'use strict';
+  function send() {
+    try {
+      var body = document.body;
+      var height = Math.max(
+        document.documentElement ? document.documentElement.scrollHeight : 0,
+        body ? body.scrollHeight : 0
+      );
+      window.parent.postMessage({ type: 'purl:share-height', height: height }, '*');
+    } catch (err) {}
+  }
+  if (document.readyState === 'complete') send();
+  else window.addEventListener('load', send);
+  window.addEventListener('resize', send);
+  setTimeout(send, 100);
+  setTimeout(send, 500);
+})();
+</script>"""
+
+
+def _append_share_height_script(html: str) -> str:
     if re.search(r'</body\s*>', html, re.IGNORECASE):
         return re.sub(
-            r'</body\s*>', lambda match: widget + match.group(0), html, count=1, flags=re.IGNORECASE
+            r'</body\s*>',
+            lambda match: _SHARE_HEIGHT_SCRIPT + match.group(0),
+            html,
+            count=1,
+            flags=re.IGNORECASE,
         )
-    return html + widget
+    return html + _SHARE_HEIGHT_SCRIPT
+
+
+_SHARE_WRAPPER_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "connect-src 'self'; img-src 'self' data:; frame-src 'self'; "
+    "base-uri 'none'; frame-ancestors 'self'"
+)
+_SHARE_RAW_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com data:; img-src https: data: blob:; "
+    "script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'self'; "
+    "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
+)
+_SHARE_SECURITY_HEADERS = {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex',
+    'Cache-Control': 'no-store',
+}
+
+
+def _share_wrapper_html(raw_path: str, review_widget: str = '') -> str:
+    safe_path = html_escape(raw_path, quote=True)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purl share</title>
+<style>
+html, body {{ margin: 0; padding: 0; min-height: 100%; background: #fff; }}
+body {{ position: relative; overflow-x: hidden; }}
+#purl-share-frame {{ width: 100%; height: 100vh; border: 0; display: block; }}
+</style>
+</head>
+<body>
+<iframe id="purl-share-frame" title="Shared design" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" src="{safe_path}"></iframe>
+<script>
+(function () {{
+  var frame = document.getElementById('purl-share-frame');
+  if (!frame) return;
+  window.addEventListener('message', function (ev) {{
+    if (ev.source !== frame.contentWindow) return;
+    var data = ev.data;
+    if (!data || data.type !== 'purl:share-height' || typeof data.height !== 'number') return;
+    var height = Math.max(300, Math.min(100000, Math.ceil(data.height)));
+    frame.style.height = height + 'px';
+    window.dispatchEvent(new Event('resize'));
+  }});
+}})();
+</script>
+{review_widget}
+</body>
+</html>"""
 
 
 async def _serve_share(
@@ -514,6 +606,7 @@ async def _serve_share(
     db: AsyncSession,
     *,
     review: bool = False,
+    raw: bool = False,
 ) -> HTMLResponse:
     link = await _get_share_link(db, token)
 
@@ -563,24 +656,18 @@ async def _serve_share(
         raise HTTPException(status_code=404, detail='Shared page is empty')
     if link.page_id is None and link.version_id is None and pages:
         html = _rewrite_share_links(html, token, pages)
-    if review:
-        html = _inject_review_widget(html, token, review_slug)
+    if raw:
+        return HTMLResponse(
+            content=_append_share_height_script(html),
+            headers={'Content-Security-Policy': _SHARE_RAW_CSP, **_SHARE_SECURITY_HEADERS},
+        )
+    widget = _build_review_widget(html, token, review_slug) if review else ''
     link.views = (link.views or 0) + 1
     await db.flush()
+    raw_path = f'/share/{token}' + (f'/{slug}' if slug else '') + '?raw=1'
     return HTMLResponse(
-        content=html,
-        headers={
-            'Content-Security-Policy': (
-                "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
-                'font-src https://fonts.gstatic.com data:; img-src https: data: blob:; '
-                "script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; "
-                "form-action 'none'; frame-ancestors 'self'"
-            ),
-            'X-Content-Type-Options': 'nosniff',
-            'Referrer-Policy': 'no-referrer',
-            'X-Robots-Tag': 'noindex',
-            'Cache-Control': 'no-store',
-        },
+        content=_share_wrapper_html(raw_path, widget),
+        headers={'Content-Security-Policy': _SHARE_WRAPPER_CSP, **_SHARE_SECURITY_HEADERS},
     )
 
 
@@ -588,10 +675,11 @@ async def _serve_share(
 async def public_share(
     token: str,
     review: bool = Query(False),
+    raw: bool = Query(False),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """Serve a shared page (or the home page of a shared site)."""
-    return await _serve_share(token, None, db, review=review)
+    return await _serve_share(token, None, db, review=review, raw=raw)
 
 
 @public_router.get('/share/{token}/{slug}')
@@ -599,7 +687,8 @@ async def public_share_page(
     token: str,
     slug: str,
     review: bool = Query(False),
+    raw: bool = Query(False),
     db: AsyncSession = Depends(get_db),  # noqa: B008
 ):
     """Serve a non-home page of a site-wide share link."""
-    return await _serve_share(token, slug, db, review=review)
+    return await _serve_share(token, slug, db, review=review, raw=raw)

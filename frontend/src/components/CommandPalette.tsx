@@ -32,6 +32,7 @@ import {
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
+import { resetProjectState } from '../services/projectLoader';
 import { THEME_IDS } from '../theme';
 import { useGeneration } from '../hooks/useGeneration';
 import { useT } from '../i18n';
@@ -68,12 +69,6 @@ export default function CommandPalette() {
   const setWorkspaceView = useAppStore((s) => s.setWorkspaceView);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
   const setLocale = useAppStore((s) => s.setLocale);
-  const setCurrentProject = useAppStore((s) => s.setCurrentProject);
-  const setCurrentCode = useAppStore((s) => s.setCurrentCode);
-  const setPrompt = useAppStore((s) => s.setPrompt);
-  const setChatHistory = useAppStore((s) => s.setChatHistory);
-  const setSessionId = useAppStore((s) => s.setSessionId);
-  const setPreset = useAppStore((s) => s.setPreset);
   const setTemplatesOpen = useAppStore((s) => s.setTemplatesOpen);
   const setBriefOpen = useAppStore((s) => s.setBriefOpen);
   const setContentOpen = useAppStore((s) => s.setContentOpen);
@@ -132,12 +127,7 @@ export default function CommandPalette() {
         keywords: ['new', 'create', 'reset', 'landing', 'fresh', 'новый', 'создать', 'сброс'],
         icon: PlusIcon,
         run: () => {
-          setCurrentProject(null);
-          setCurrentCode('', { resetHistory: true });
-          setPrompt('');
-          setChatHistory([]);
-          setSessionId('');
-          setPreset(null);
+          resetProjectState();
           setSidebarOpen(false);
         },
       },
@@ -311,12 +301,6 @@ export default function CommandPalette() {
     setWorkspaceView,
     setSidebarOpen,
     setLocale,
-    setCurrentProject,
-    setCurrentCode,
-    setPrompt,
-    setChatHistory,
-    setSessionId,
-    setPreset,
     setTemplatesOpen,
     setBriefOpen,
     setContentOpen,

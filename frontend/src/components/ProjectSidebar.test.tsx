@@ -228,7 +228,7 @@ describe('ProjectSidebar', () => {
     expect(state.currentProject).toBeNull();
     expect(state.currentCode).toBe('');
     expect(state.prompt).toBe('');
-    expect(state.sessionId).toBe('');
+    expect(state.sessionId).toBe('s1');
     expect(state.sidebarOpen).toBe(false);
   });
 

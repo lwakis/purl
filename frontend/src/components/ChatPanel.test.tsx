@@ -17,6 +17,8 @@ vi.mock('../services/api', () => ({
   branchFromVersion: vi.fn(),
   testProvider: vi.fn(),
   getPresets: vi.fn(),
+  getMessages: vi.fn(() => Promise.resolve([])),
+  getPages: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('react-hot-toast', () => {

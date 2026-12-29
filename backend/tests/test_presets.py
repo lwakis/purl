@@ -111,7 +111,12 @@ def test_cache_isolated_by_preset(client):
     # Identical request with the same preset is a cache hit.
     repeat = client.post('/api/generate', json={**payload, 'preset': 'swiss'})
     assert repeat.status_code == 200
-    assert [e['type'] for e in parse_sse(repeat.text)] == ['analysis', 'complete']
+    assert [e['type'] for e in parse_sse(repeat.text)] == [
+        'analysis',
+        'design_system',
+        'qa',
+        'complete',
+    ]
     assert extract_complete_html(repeat.text) == first_html
 
     # Same prompt, different preset must stream again.

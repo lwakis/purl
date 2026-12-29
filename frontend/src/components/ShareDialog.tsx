@@ -215,7 +215,7 @@ export default function ShareDialog() {
                     <a
                       href={link.path}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       aria-label={t('share.open')}
                       title={t('share.open')}
                       className="p-1.5 rounded-md text-surface-400 hover:text-surface-100 hover:bg-surface-700 focus-ring"
