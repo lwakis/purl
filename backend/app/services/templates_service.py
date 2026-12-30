@@ -1,8 +1,8 @@
 """Curated starter templates.
 
-Templates are seeded from the offline mock generator so they work without an
-LLM key and stay deterministic. Each template carries a prompt, preset and a
-complete HTML page; using one creates a normal project the user can iterate on.
+Templates are rendered from the curated prompt library so they work without an
+LLM key and stay deterministic. Each template carries its prompt and a complete
+HTML preview page; using one creates a normal project the user can iterate on.
 """
 
 from __future__ import annotations
@@ -21,40 +21,10 @@ from app.constants import (
     MAX_TEXT_LENGTH,
 )
 from app.database import Template, async_session_factory
-from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
 from app.services.prompt_library import PROMPT_TEMPLATES
 from app.services.prompt_previews import render_preview
-from app.services.template_pages import render_morrow_page
 from app.utils import slugify
-
-_PRESET_NAMES = {
-    'swiss': 'Swiss',
-    'editorial': 'Editorial',
-    'brutalist': 'Brutalist',
-    'minimal': 'Minimal',
-    'warm': 'Warm',
-    'playful': 'Playful',
-    'retro': 'Retro terminal',
-}
-
-def _preset_templates() -> list[dict]:
-    templates: list[dict] = []
-    for preset in PRESETS:
-        prompt = 'Design a landing page for Morrow Coffee Roasters'
-        templates.append(
-            {
-                'slug': f'morrow-{preset.id}',
-                'name': f'Coffee roastery — {_PRESET_NAMES.get(preset.id, preset.id)}',
-                'description': preset.description.get('en', ''),
-                'category': 'landing',
-                'tags': ['landing', 'coffee', preset.id],
-                'preset': preset.id,
-                'prompt': prompt,
-                'html': render_morrow_page(preset.id, 'en') or _mock_generate_html(prompt, preset=preset.id),
-            }
-        )
-    return templates
 
 
 def _all_seed_templates() -> list[dict]:
@@ -62,7 +32,6 @@ def _all_seed_templates() -> list[dict]:
     for item in PROMPT_TEMPLATES:
         html = render_preview(item['slug']) or _mock_generate_html(item['description'])
         templates.append({**item, 'preset': None, 'html': html})
-    templates.extend(_preset_templates())
     return templates
 
 

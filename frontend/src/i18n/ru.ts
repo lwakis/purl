@@ -529,6 +529,13 @@ export const ru = {
       waitlist: 'Листы ожидания',
       calendar: 'Календари',
       form: 'Формы',
+      mobile: 'Мобильные приложения',
+      onboarding: 'Онбординг',
+      email: 'Письма',
+      chat: 'AI-чат',
+      style: 'Стили и системы',
+      animation: 'Анимации и фоны',
+      component: 'Компоненты',
     },
   },
   share: {

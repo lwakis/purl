@@ -33,6 +33,13 @@ const CATEGORIES = [
   'waitlist',
   'calendar',
   'form',
+  'mobile',
+  'onboarding',
+  'email',
+  'chat',
+  'style',
+  'animation',
+  'component',
   'content',
 ] as const;
 
@@ -629,7 +636,7 @@ export default function TemplatesGallery() {
               </span>
               <div className="min-w-0">
                 <p className="exposure-label text-primary-300">{t('templates.title')}</p>
-                <p className="mt-0.5 text-sm font-medium text-surface-50 sm:text-base">
+                <p className="mt-1.5 text-sm font-medium text-surface-50 sm:text-base">
                   {t('templates.subtitle')}
                 </p>
               </div>
@@ -771,7 +778,7 @@ export default function TemplatesGallery() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-900/80 px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <p className="exposure-label text-primary-300">{t('templates.livePreview')}</p>
-                <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   <p className="truncate text-sm font-medium text-surface-50">
                     {preview?.name ?? t('templates.loading')}
                   </p>

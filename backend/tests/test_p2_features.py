@@ -51,18 +51,17 @@ def test_templates_are_seeded_and_usable(client):
     templates = listed.json()['templates']
     assert len(templates) >= 10
     slugs = {template['slug'] for template in templates}
-    assert 'morrow-swiss' in slugs
+    assert 'saas-landing' in slugs
     assert 'analytics-dashboard' in slugs
 
-    detail = client.get('/api/templates/morrow-swiss')
+    detail = client.get('/api/templates/saas-landing')
     assert detail.status_code == 200
-    assert 'data-preset="swiss"' in detail.json()['html']
+    assert '<img' in detail.json()['html']
 
-    used = client.post('/api/templates/morrow-swiss/use', json={'session_id': 'ses-tpl'})
+    used = client.post('/api/templates/saas-landing/use', json={'session_id': 'ses-tpl'})
     assert used.status_code == 201
     project = used.json()
-    assert project['preset'] == 'swiss'
-    assert 'data-preset="swiss"' in project['current_code']
+    assert '<!DOCTYPE html>' in project['current_code']
     assert project['session_id'] == 'ses-tpl'
 
     assert client.get('/api/templates/missing').status_code == 404

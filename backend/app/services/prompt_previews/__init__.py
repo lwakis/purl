@@ -37,4 +37,8 @@ PREVIEW_BUILDERS: dict[str, Callable[[], str]] = {
 
 def render_preview(slug: str) -> str | None:
     builder = PREVIEW_BUILDERS.get(slug)
-    return builder() if builder else None
+    if builder:
+        return builder()
+    from app.services.prompt_previews import generated
+
+    return generated.render(slug)

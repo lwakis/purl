@@ -525,6 +525,13 @@ export const en: RuDictionary = {
       waitlist: 'Waitlists',
       calendar: 'Calendars',
       form: 'Forms',
+      mobile: 'Mobile apps',
+      onboarding: 'Onboarding',
+      email: 'Email',
+      chat: 'AI chat',
+      style: 'Styles & systems',
+      animation: 'Animation & motion',
+      component: 'Components',
     },
   },
   share: {
