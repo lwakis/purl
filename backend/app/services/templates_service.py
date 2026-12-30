@@ -23,7 +23,9 @@ from app.constants import (
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
-from app.services.template_pages import render_morrow_page, render_page_template
+from app.services.prompt_library import PROMPT_TEMPLATES
+from app.services.prompt_previews import render_preview
+from app.services.template_pages import render_morrow_page
 from app.utils import slugify
 
 _PRESET_NAMES = {
@@ -35,73 +37,6 @@ _PRESET_NAMES = {
     'playful': 'Playful',
     'retro': 'Retro terminal',
 }
-
-_PAGE_TEMPLATES: list[dict] = [
-    {
-        'slug': 'saas-landing',
-        'name': 'SaaS landing page',
-        'description': 'Conversion-focused landing with hero, benefits, proof and CTA.',
-        'category': 'landing',
-        'tags': ['landing', 'saas', 'marketing'],
-        'preset': None,
-        'prompt': 'Landing page for a SaaS product with hero, benefits, social proof and pricing teaser',
-    },
-    {
-        'slug': 'analytics-dashboard',
-        'name': 'Analytics dashboard',
-        'description': 'App shell with sidebar, KPI cards, charts and a data table.',
-        'category': 'dashboard',
-        'tags': ['dashboard', 'app', 'analytics'],
-        'preset': None,
-        'prompt': 'Analytics dashboard for a SaaS product with KPIs, charts and a data table',
-    },
-    {
-        'slug': 'pricing-page',
-        'name': 'Pricing page',
-        'description': 'Three tiers, billing toggle, comparison table and FAQ.',
-        'category': 'pricing',
-        'tags': ['pricing', 'saas', 'marketing'],
-        'preset': None,
-        'prompt': 'Pricing page for a SaaS product with plans, comparison table and FAQ',
-    },
-    {
-        'slug': 'signup-form',
-        'name': 'Sign-up form',
-        'description': 'Split auth layout with labelled fields and validation states.',
-        'category': 'auth',
-        'tags': ['auth', 'form', 'app'],
-        'preset': None,
-        'prompt': 'Sign up form for a design tool with email, password and provider buttons',
-    },
-    {
-        'slug': 'portfolio',
-        'name': 'Portfolio',
-        'description': 'Editorial portfolio with featured work and project index.',
-        'category': 'editorial',
-        'tags': ['portfolio', 'editorial', 'personal'],
-        'preset': None,
-        'prompt': 'Portfolio for a product designer with featured projects and an index',
-    },
-    {
-        'slug': 'product-page',
-        'name': 'Product page',
-        'description': 'Ecommerce product detail with gallery, buy box and reviews.',
-        'category': 'ecommerce',
-        'tags': ['ecommerce', 'product', 'shop'],
-        'preset': None,
-        'prompt': 'Product page for a ceramic mug with gallery, variants, reviews and related products',
-    },
-    {
-        'slug': 'blog-article',
-        'name': 'Blog article',
-        'description': 'Long-form editorial article with reading measure and metadata.',
-        'category': 'editorial',
-        'tags': ['blog', 'article', 'editorial'],
-        'preset': None,
-        'prompt': 'Blog article about design systems with a readable measure and related posts',
-    },
-]
-
 
 def _preset_templates() -> list[dict]:
     templates: list[dict] = []
@@ -123,12 +58,11 @@ def _preset_templates() -> list[dict]:
 
 
 def _all_seed_templates() -> list[dict]:
-    templates = _preset_templates()
-    for item in _PAGE_TEMPLATES:
-        html = render_page_template(item['slug']) or _mock_generate_html(
-            item['prompt'], preset=item['preset']
-        )
-        templates.append({**item, 'html': html})
+    templates: list[dict] = []
+    for item in PROMPT_TEMPLATES:
+        html = render_preview(item['slug']) or _mock_generate_html(item['description'])
+        templates.append({**item, 'preset': None, 'html': html})
+    templates.extend(_preset_templates())
     return templates
 
 
