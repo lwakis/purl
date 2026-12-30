@@ -65,19 +65,35 @@ def parse_json_list(value: str | None) -> list:
     return parsed if isinstance(parsed, list) else []
 
 
+def sse_data_payload(line: str) -> str | None:
+    """Return the payload of one SSE ``data:`` line, or ``None`` for other lines.
+
+    Per the SSE spec the space after the colon is optional (``data:{...}`` is
+    as valid as ``data: {...}``) and a stream may start with a UTF-8 BOM, so
+    neither may cause a frame to be dropped. Exactly one leading space is
+    stripped, matching how browsers parse the field value.
+    """
+    line = line.removeprefix('\ufeff')
+    if not line.startswith('data:'):
+        return None
+    payload = line[5:]
+    return payload[1:] if payload.startswith(' ') else payload
+
+
 def parse_sse_event(line: str) -> dict | None:
     """Parse one SSE ``data: {...}`` line into a dict.
 
     Returns ``None`` for non-data lines, malformed JSON, or non-object payloads
     so streaming callers can share one guard instead of repeating try/except.
     """
-    if not line.startswith('data: '):
+    payload = sse_data_payload(line)
+    if payload is None:
         return None
     try:
-        payload = json.loads(line[6:])
+        parsed = json.loads(payload)
     except (json.JSONDecodeError, IndexError):
         return None
-    return payload if isinstance(payload, dict) else None
+    return parsed if isinstance(parsed, dict) else None
 
 
 def hash_prompt(

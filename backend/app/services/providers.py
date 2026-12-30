@@ -13,6 +13,7 @@ from collections.abc import AsyncGenerator, Sequence
 from app.config import settings
 from app.services.llm_service import ProviderConfig, _get_client, _sse_event
 from app.services.token_usage import UsageAccumulator
+from app.utils import sse_data_payload
 
 
 def _parse_data_url(data_url: str) -> tuple[str, str]:
@@ -96,9 +97,10 @@ async def _stream_provider(
     async with client.stream('POST', endpoint, headers=headers, json=body) as response:
         response.raise_for_status()
         async for line in response.aiter_lines():
-            if not line.startswith('data: '):
+            raw_payload = sse_data_payload(line)
+            if raw_payload is None:
                 continue
-            payload = line[6:].strip()
+            payload = raw_payload.strip()
             if payload == '[DONE]':
                 break
             try:
@@ -158,9 +160,10 @@ async def _stream_anthropic(
     async with client.stream('POST', endpoint, headers=headers, json=body) as response:
         response.raise_for_status()
         async for line in response.aiter_lines():
-            if not line.startswith('data: '):
+            raw_payload = sse_data_payload(line)
+            if raw_payload is None:
                 continue
-            payload = line[6:].strip()
+            payload = raw_payload.strip()
             if payload in ('[DONE]', 'event: message_stop'):
                 break
             try:

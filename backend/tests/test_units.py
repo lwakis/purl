@@ -71,6 +71,18 @@ def test_parse_sse_event_handles_valid_and_malformed_lines():
     assert parse_sse_event('event: ping') is None
     assert parse_sse_event('data: not-json') is None
     assert parse_sse_event('data: [1, 2]') is None
+    # The space after the colon is optional in SSE, and a stream may carry a
+    # leading BOM; neither may drop the frame.
+    assert parse_sse_event('data:{"type": "code", "content": "x"}') == {
+        'type': 'code',
+        'content': 'x',
+    }
+    assert parse_sse_event('\ufeffdata: {"type": "code", "content": "x"}') == {
+        'type': 'code',
+        'content': 'x',
+    }
+    assert parse_sse_event('data:') is None
+    assert parse_sse_event('database: {"type": "code"}') is None
 
 
 def test_build_system_prompt_has_no_style_section():
