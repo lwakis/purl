@@ -6,7 +6,6 @@ import { useAppStore } from '../store/appStore';
 import type { Project } from '../types';
 
 vi.mock('../services/api', () => ({
-  exportReactProject: vi.fn(),
   exportProjectArchive: vi.fn(),
   saveProjectVersion: vi.fn(),
 }));
@@ -33,7 +32,7 @@ vi.mock('react-syntax-highlighter/dist/esm/styles/prism/one-dark', () => ({
 }));
 
 import toast from 'react-hot-toast';
-import { exportProjectArchive, exportReactProject, saveProjectVersion } from '../services/api';
+import { exportProjectArchive, saveProjectVersion } from '../services/api';
 
 const CODE = '<html><body>Hello</body></html>';
 const SEARCH_CODE = '<p>match</p><p>match</p><p>match</p>';
@@ -54,7 +53,6 @@ const PROJECT: Project = {
 beforeEach(() => {
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
-  vi.mocked(exportReactProject).mockReset();
   vi.mocked(exportProjectArchive).mockReset();
   vi.mocked(saveProjectVersion).mockReset();
   useAppStore.setState({
@@ -73,20 +71,22 @@ afterEach(() => {
 });
 
 describe('CodePanel', () => {
-  it('disables copy/download/react buttons without code', () => {
+  it('disables copy and export buttons without code', () => {
     render(<CodePanel />);
     expect(screen.getByRole('button', { name: /Копировать/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /Скачать/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /React/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Экспорт' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /^Скачать$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /React/ })).not.toBeInTheDocument();
     expect(screen.getByText('Сгенерированный код появится здесь')).toBeInTheDocument();
   });
 
-  it('enables the toolbar buttons when code is present', () => {
+  it('enables the toolbar buttons and keeps only one export control when code is present', () => {
     useAppStore.setState({ currentCode: CODE });
     render(<CodePanel />);
     expect(screen.getByRole('button', { name: /Копировать/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Скачать/ })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /React/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Экспорт' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /^Скачать$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /React/ })).not.toBeInTheDocument();
   });
 
   it('copies the code to the clipboard and shows a success toast', async () => {
@@ -115,100 +115,23 @@ describe('CodePanel', () => {
     expect(toast.error).toHaveBeenCalledWith('Не удалось скопировать код');
   });
 
-  it('downloads the code as index.html via a temporary anchor', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE });
-    const createObjectURL = vi.fn(() => 'blob:mock-url');
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
-    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
-    render(<CodePanel />);
-    await user.click(screen.getByRole('button', { name: /Скачать/ }));
-
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
-    expect(toast.success).toHaveBeenCalledWith('Скачивание начато');
-  });
-
-  it('exports the code as a ready-to-run React project ZIP', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({
-      currentCode: CODE,
-      currentProject: PROJECT,
-      selectedModel: 'openai:gpt-4o',
-    });
-    const zip = new Blob(['zip-bytes'], { type: 'application/zip' });
-    vi.mocked(exportReactProject).mockResolvedValue(zip);
-    const createObjectURL = vi.fn(() => 'blob:mock-url');
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
-    const downloads: string[] = [];
-    const clickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        downloads.push(this.download);
-      });
-
-    render(<CodePanel />);
-    await user.click(screen.getByRole('button', { name: /React/ }));
-
-    expect(exportReactProject).toHaveBeenCalledWith(CODE, 'openai:gpt-4o');
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    expect(createObjectURL).toHaveBeenCalledWith(zip);
-    expect(clickSpy).toHaveBeenCalledTimes(1);
-    expect(downloads).toEqual(['my-project.zip']);
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
-    expect(toast.success).toHaveBeenCalledWith('React-проект скачан');
-  });
-
-  it('shows an error toast when the React export fails', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE });
-    vi.mocked(exportReactProject).mockRejectedValue(new Error('boom'));
-
-    render(<CodePanel />);
-    await user.click(screen.getByRole('button', { name: /React/ }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('boom'));
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  it('disables the React button while the export is in flight', async () => {
-    const user = userEvent.setup();
-    useAppStore.setState({ currentCode: CODE });
-    let resolveExport!: (value: Blob) => void;
-    vi.mocked(exportReactProject).mockImplementation(
-      () =>
-        new Promise<Blob>((resolve) => {
-          resolveExport = resolve;
-        }),
-    );
-    vi.stubGlobal('URL', {
-      ...URL,
-      createObjectURL: vi.fn(() => 'blob:mock-url'),
-      revokeObjectURL: vi.fn(),
-    });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-
-    render(<CodePanel />);
-    const button = screen.getByRole('button', { name: /React/ });
-    await user.click(button);
-
-    expect(button).toBeDisabled();
-
-    await act(async () => {
-      resolveExport(new Blob(['zip-bytes'], { type: 'application/zip' }));
-    });
-
-    await waitFor(() => expect(button).toBeEnabled());
-  });
-
   it('renders the code inside the syntax highlighter', () => {
     useAppStore.setState({ currentCode: CODE });
     render(<CodePanel />);
     expect(screen.getByText(CODE)).toBeInTheDocument();
+  });
+
+  it('keeps syntax highlighting visible behind the editor in edit mode', async () => {
+    const user = userEvent.setup();
+    useAppStore.setState({ currentCode: CODE, currentProject: PROJECT });
+    const { container } = render(<CodePanel />);
+
+    await user.click(screen.getByRole('button', { name: 'Редактировать код' }));
+    expect(screen.getByTestId('code-editor')).toBeInTheDocument();
+    const highlighted = container.querySelector('pre');
+    expect(highlighted).not.toBeNull();
+    expect(highlighted?.textContent).toContain(CODE);
+    expect(highlighted?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });
 

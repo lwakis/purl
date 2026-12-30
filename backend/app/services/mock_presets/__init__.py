@@ -7,37 +7,17 @@ is a self-contained design built on the same Morrow Coffee Roasters copy from
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from app.presets import PRESETS
 
-from . import brutalist, editorial, minimal, playful, retro, swiss, warm
-
-PRESET_IDS: tuple[str, ...] = (
-    'swiss',
-    'editorial',
-    'brutalist',
-    'minimal',
-    'warm',
-    'playful',
-    'retro',
-)
-
-_RENDERERS: dict[str, Callable[[str], str]] = {
-    'swiss': swiss.render,
-    'editorial': editorial.render,
-    'brutalist': brutalist.render,
-    'minimal': minimal.render,
-    'warm': warm.render,
-    'playful': playful.render,
-    'retro': retro.render,
-}
+PRESET_IDS: tuple[str, ...] = tuple(preset.id for preset in PRESETS)
 
 __all__ = ['PRESET_IDS', 'render_preset_page']
 
 
 def render_preset_page(preset_id: str, lang: str = 'en') -> str | None:
     """Render the full HTML page for *preset_id*, or ``None`` if unknown."""
-    renderer = _RENDERERS.get(preset_id)
-    if renderer is None:
+    from app.services.template_pages import render_morrow_page
+
+    if preset_id not in PRESET_IDS:
         return None
-    code = 'ru' if str(lang or '').strip().lower().startswith('ru') else 'en'
-    return renderer(code)
+    return render_morrow_page(preset_id, lang)

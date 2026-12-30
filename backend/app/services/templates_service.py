@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import secrets
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
 from app.constants import (
     MAX_CATEGORY_LENGTH,
@@ -23,6 +23,7 @@ from app.constants import (
 from app.database import Template, async_session_factory
 from app.presets import PRESETS
 from app.services.mock_provider import _mock_generate_html
+from app.services.template_pages import render_morrow_page, render_page_template
 from app.utils import slugify
 
 _PRESET_NAMES = {
@@ -115,7 +116,7 @@ def _preset_templates() -> list[dict]:
                 'tags': ['landing', 'coffee', preset.id],
                 'preset': preset.id,
                 'prompt': prompt,
-                'html': _mock_generate_html(prompt, preset=preset.id),
+                'html': render_morrow_page(preset.id, 'en') or _mock_generate_html(prompt, preset=preset.id),
             }
         )
     return templates
@@ -124,47 +125,60 @@ def _preset_templates() -> list[dict]:
 def _all_seed_templates() -> list[dict]:
     templates = _preset_templates()
     for item in _PAGE_TEMPLATES:
-        templates.append(
-            {
-                **item,
-                'html': _mock_generate_html(item['prompt'], preset=item['preset']),
-            }
+        html = render_page_template(item['slug']) or _mock_generate_html(
+            item['prompt'], preset=item['preset']
         )
+        templates.append({**item, 'html': html})
     return templates
 
 
+def _template_values(item: dict) -> dict:
+    return {
+        'name': item['name'],
+        'description': item.get('description', ''),
+        'category': item.get('category', 'landing'),
+        'tags': json.dumps(item.get('tags', [])),
+        'preset': item.get('preset'),
+        'prompt': item.get('prompt'),
+        'html': item['html'],
+    }
+
+
 async def seed_templates(force: bool = False) -> int:
-    """Insert starter templates when the table is empty (or *force*)."""
+    """Create or refresh built-in starter templates while keeping custom ones."""
     try:
         async with async_session_factory() as session:
-            count = await session.scalar(select(func.count()).select_from(Template))
-            if count and not force:
-                return 0
-            if force:
-                rows = (
-                    (await session.execute(select(Template).where(Template.custom == False)))  # noqa: E712
-                    .scalars()
-                    .all()
-                )
-                for row in rows:
+            rows = (
+                (await session.execute(select(Template))).scalars().all()
+            )
+            by_slug = {row.slug: row for row in rows}
+            seed_items = _all_seed_templates()
+            seed_slugs = {item['slug'] for item in seed_items}
+            changed = 0
+            for item in seed_items:
+                values = _template_values(item)
+                row = by_slug.get(item['slug'])
+                if row is not None and row.custom:
+                    continue
+                if row is None:
+                    session.add(Template(slug=item['slug'], custom=False, **values))
+                    changed += 1
+                    continue
+                updated = False
+                for field, value in values.items():
+                    if getattr(row, field) != value:
+                        setattr(row, field, value)
+                        updated = True
+                if updated or force:
+                    if updated:
+                        changed += 1
+            for row in rows:
+                if not row.custom and row.slug not in seed_slugs:
                     await session.delete(row)
-            inserted = 0
-            for item in _all_seed_templates():
-                session.add(
-                    Template(
-                        slug=item['slug'],
-                        name=item['name'],
-                        description=item.get('description', ''),
-                        category=item.get('category', 'landing'),
-                        tags=json.dumps(item.get('tags', [])),
-                        preset=item.get('preset'),
-                        prompt=item.get('prompt'),
-                        html=item['html'],
-                    )
-                )
-                inserted += 1
-            await session.commit()
-            return inserted
+                    changed += 1
+            if changed:
+                await session.commit()
+            return changed
     except Exception:  # noqa: BLE001 — seeding must never block startup
         return 0
 

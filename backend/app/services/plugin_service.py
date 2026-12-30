@@ -29,6 +29,7 @@ from app.services.custom_presets import (
     create_custom_preset,
     delete_custom_preset,
 )
+from app.services.plugin_templates import render_plugin_template
 from app.services.templates_service import create_custom_template, delete_custom_template
 from app.utils import parse_json_dict, parse_json_list, slugify, squash_whitespace
 
@@ -79,31 +80,11 @@ class PluginError(Exception):
         self.status_code = status_code
 
 
-def _template_html(title: str, body: str) -> str:
-    return (
-        '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<title>{title}</title>'
-        '<style>'
-        ':root{--ink:#1c1917;--muted:#57534e;--paper:#faf7f2;--accent:#c2410c;--line:#e7e0d6}'
-        '*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;'
-        'color:var(--ink);background:var(--paper);line-height:1.6}'
-        'a{color:inherit}header,main,footer{max-width:1080px;margin:0 auto;padding:24px}'
-        'header{display:flex;align-items:center;justify-content:space-between;gap:16px}'
-        'nav{display:flex;gap:16px;flex-wrap:wrap}'
-        'h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.05;margin:0 0 16px}'
-        'h2{font-size:1.5rem;margin:0 0 12px}p{color:var(--muted);margin:0 0 16px}'
-        '.btn{display:inline-block;padding:12px 18px;border-radius:8px;background:var(--accent);'
-        'color:#fff;text-decoration:none;font-weight:600;border:0;cursor:pointer}'
-        '.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}'
-        '.card{border:1px solid var(--line);border-radius:12px;padding:20px;background:#fff}'
-        'section{padding:48px 0;border-top:1px solid var(--line)}'
-        'input,textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit}'
-        'footer{color:var(--muted);font-size:.9rem}'
-        '</style></head><body>'
-        f'{body}'
-        '</body></html>'
-    )
+def _plugin_template_html(slug: str) -> str:
+    html = render_plugin_template(slug)
+    if html is None:
+        raise ValueError(f'Unknown built-in plugin template: {slug}')
+    return html
 
 
 def _conversion_templates() -> list[dict[str, Any]]:
@@ -114,23 +95,7 @@ def _conversion_templates() -> list[dict[str, Any]]:
             'category': 'landing',
             'tags': ['landing', 'lead', 'conversion'],
             'prompt': 'Lead magnet landing page with a short form, benefits and proof',
-            'html': _template_html(
-                'Free guide — Lead magnet',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#form">Get the guide</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Get the 7-day launch checklist</h1>'
-                '<p>A practical checklist for shipping a landing page that converts.</p>'
-                '<form id="form" data-purl-section="form"><label for="email">Work email</label>'
-                '<input id="email" type="email" placeholder="you@company.com" required>'
-                '<button class="btn" type="submit">Send me the checklist</button></form></section>'
-                '<section data-purl-section="benefits"><h2>What is inside</h2>'
-                '<div class="grid"><div class="card"><h3>Positioning</h3><p>Clarify the promise in one sentence.</p></div>'
-                '<div class="card"><h3>Proof</h3><p>Place evidence next to every call to action.</p></div>'
-                '<div class="card"><h3>Launch</h3><p>Ship, measure and iterate in a week.</p></div></div></section>'
-                '<section data-purl-section="proof"><h2>Trusted by 1,200+ founders</h2>'
-                '<p>“We shipped our new page in two days and doubled signups.” — Maya, founder</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar. No spam, unsubscribe anytime.</p></footer>',
-            ),
+            'html': _plugin_template_html('lead-magnet'),
         },
         {
             'name': 'Webinar registration',
@@ -138,22 +103,7 @@ def _conversion_templates() -> list[dict[str, Any]]:
             'category': 'landing',
             'tags': ['landing', 'webinar', 'event'],
             'prompt': 'Webinar registration page with agenda, speaker and signup form',
-            'html': _template_html(
-                'Webinar — Registration',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#register">Register</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Designing pages that convert</h1>'
-                '<p>Live session · Thursday 18:00 CET · 45 minutes + Q&amp;A</p>'
-                '<a class="btn" href="#register">Save my seat</a></section>'
-                '<section data-purl-section="agenda"><h2>Agenda</h2>'
-                '<div class="grid"><div class="card"><h3>01 · Message</h3><p>Find the one promise worth leading with.</p></div>'
-                '<div class="card"><h3>02 · Structure</h3><p>Order sections around the decision journey.</p></div>'
-                '<div class="card"><h3>03 · Proof</h3><p>Place evidence where doubt appears.</p></div></div></section>'
-                '<section id="register" data-purl-section="form"><h2>Register free</h2>'
-                '<form><label for="email">Email</label><input id="email" type="email" required>'
-                '<button class="btn" type="submit">Register</button></form></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar. We respect your inbox.</p></footer>',
-            ),
+            'html': _plugin_template_html('webinar'),
         },
         {
             'name': 'Waitlist landing',
@@ -161,19 +111,7 @@ def _conversion_templates() -> list[dict[str, Any]]:
             'category': 'landing',
             'tags': ['landing', 'waitlist', 'launch'],
             'prompt': 'Waitlist landing page for an early-access product with email capture',
-            'html': _template_html(
-                'Join the waitlist',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#waitlist">Join</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Be first to try the new workspace</h1>'
-                '<p>Early access opens in small batches. Leave your email and we will save your spot.</p>'
-                '<form id="waitlist" data-purl-section="form"><label for="email">Email</label>'
-                '<input id="email" type="email" placeholder="you@company.com" required>'
-                '<button class="btn" type="submit">Join the waitlist</button></form></section>'
-                '<section data-purl-section="proof"><h2>Already 2,400+ people in line</h2>'
-                '<p>No spam. One email when your invite is ready.</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar. Unsubscribe anytime.</p></footer>',
-            ),
+            'html': _plugin_template_html('waitlist'),
         },
     ]
 
@@ -186,21 +124,7 @@ def _ecommerce_templates() -> list[dict[str, Any]]:
             'category': 'ecommerce',
             'tags': ['ecommerce', 'shop', 'storefront'],
             'prompt': 'Storefront home page for a small online shop with product grid and trust bar',
-            'html': _template_html(
-                'Storefront — Home',
-                '<header data-purl-section="header"><strong>Atelier</strong>'
-                '<nav aria-label="Main"><a href="#shop">Shop</a><a href="#story">Story</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Objects for slower mornings</h1>'
-                '<p>Small-batch ceramics and textiles made to be used every day.</p>'
-                '<a class="btn" href="#shop">Browse the collection</a></section>'
-                '<section id="shop" data-purl-section="products"><h2>Featured</h2>'
-                '<div class="grid"><article class="card"><h3>Stoneware mug</h3><p>$38 · In stock</p></article>'
-                '<article class="card"><h3>Linen apron</h3><p>$64 · In stock</p></article>'
-                '<article class="card"><h3>Pour-over set</h3><p>$92 · Low stock</p></article></div></section>'
-                '<section data-purl-section="trust"><h2>Free shipping over $80</h2>'
-                '<p>30-day returns · Secure checkout · Ships in 2 business days</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Atelier. Questions? hello@atelier.example</p></footer>',
-            ),
+            'html': _plugin_template_html('storefront'),
         },
         {
             'name': 'Product launch',
@@ -208,23 +132,7 @@ def _ecommerce_templates() -> list[dict[str, Any]]:
             'category': 'ecommerce',
             'tags': ['ecommerce', 'product', 'launch'],
             'prompt': 'Product launch page with buy box, features and reviews',
-            'html': _template_html(
-                'Product launch',
-                '<header data-purl-section="header"><strong>Atelier</strong>'
-                '<nav aria-label="Main"><a href="#buy">Buy</a><a href="#reviews">Reviews</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>The everyday carry tumbler</h1>'
-                '<p>Keeps drinks hot for 8 hours. Dishwasher safe. Built to last.</p>'
-                '<a class="btn" href="#buy">Buy now — $42</a></section>'
-                '<section id="buy" data-purl-section="buybox"><h2>Choose a finish</h2>'
-                '<div class="grid"><div class="card"><h3>Matte clay</h3><p>$42 · Free shipping</p></div>'
-                '<div class="card"><h3>Deep ink</h3><p>$42 · Free shipping</p></div></div></section>'
-                '<section data-purl-section="features"><h2>Why people keep it</h2>'
-                '<div class="grid"><div class="card"><h3>Leak-proof lid</h3><p>Tested on commutes and trails.</p></div>'
-                '<div class="card"><h3>Easy care</h3><p>Rinse or run through the dishwasher.</p></div></div></section>'
-                '<section id="reviews" data-purl-section="reviews"><h2>Reviews</h2>'
-                '<p>“The only bottle I have not lost or replaced in a year.” — Alex</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Atelier. 30-day returns.</p></footer>',
-            ),
+            'html': _plugin_template_html('product-launch'),
         },
     ]
 
@@ -237,23 +145,7 @@ def _content_templates() -> list[dict[str, Any]]:
             'category': 'editorial',
             'tags': ['content', 'case-study', 'editorial'],
             'prompt': 'Customer case study page with challenge, solution, results and quote',
-            'html': _template_html(
-                'Case study — Northstar',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#results">Results</a></nav></header>'
-                '<main><article><section data-purl-section="hero"><h1>How Lumen cut onboarding time by 42%</h1>'
-                '<p>Published March 2026 · 6 min read</p></section>'
-                '<section data-purl-section="challenge"><h2>Challenge</h2>'
-                '<p>New customers took nine days to reach their first meaningful result.</p></section>'
-                '<section data-purl-section="solution"><h2>Solution</h2>'
-                '<p>We rebuilt the first-run flow around one guided setup path.</p></section>'
-                '<section id="results" data-purl-section="results"><h2>Results</h2>'
-                '<div class="grid"><div class="card"><h3>42%</h3><p>Faster onboarding</p></div>'
-                '<div class="card"><h3>+18%</h3><p>Activation rate</p></div></div></section>'
-                '<section data-purl-section="quote"><blockquote>“The new flow finally explains the value in the first minute.”</blockquote>'
-                '<p>— Jordan Lee, Head of Product</p></section></article></main>'
-                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
-            ),
+            'html': _plugin_template_html('case-study'),
         },
         {
             'name': 'Documentation page',
@@ -261,19 +153,7 @@ def _content_templates() -> list[dict[str, Any]]:
             'category': 'docs',
             'tags': ['content', 'docs', 'reference'],
             'prompt': 'Documentation page with sidebar navigation and code example',
-            'html': _template_html(
-                'Docs — Getting started',
-                '<header data-purl-section="header"><strong>Northstar Docs</strong>'
-                '<nav aria-label="Main"><a href="#start">Getting started</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Getting started</h1>'
-                '<p>Install the package and render your first page in under five minutes.</p></section>'
-                '<section data-purl-section="install"><h2>Install</h2>'
-                '<pre><code>npm install @northstar/ui</code></pre></section>'
-                '<section data-purl-section="usage"><h2>Use it</h2>'
-                '<p>Import the component, pass your content and publish.</p>'
-                '<pre><code>import { Page } from "@northstar/ui";</code></pre></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar Docs</p></footer>',
-            ),
+            'html': _plugin_template_html('docs'),
         },
         {
             'name': 'FAQ page',
@@ -281,19 +161,7 @@ def _content_templates() -> list[dict[str, Any]]:
             'category': 'content',
             'tags': ['content', 'faq', 'support'],
             'prompt': 'FAQ page with common questions and clear answers',
-            'html': _template_html(
-                'FAQ — Northstar',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#faq">FAQ</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Frequently asked questions</h1>'
-                '<p>Short answers to the questions we hear most often.</p></section>'
-                '<section id="faq" data-purl-section="faq">'
-                '<details><summary>How long does setup take?</summary><p>Most teams are live in under ten minutes.</p></details>'
-                '<details><summary>Can I cancel anytime?</summary><p>Yes. Cancel from billing settings with no penalty.</p></details>'
-                '<details><summary>Do you offer support?</summary><p>Email support is included on every plan.</p></details>'
-                '</section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
-            ),
+            'html': _plugin_template_html('faq'),
         },
     ]
 
@@ -306,23 +174,7 @@ def _contact_templates() -> list[dict[str, Any]]:
             'category': 'contact',
             'tags': ['contact', 'form', 'local'],
             'prompt': 'Contact page with an accessible form, address, phone and opening hours',
-            'html': _template_html(
-                'Contact — Northstar',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#contact">Contact</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Talk to us</h1>'
-                '<p>Questions, quotes or feedback — we usually reply within one business day.</p></section>'
-                '<section id="contact" data-purl-section="contact"><h2>Send a message</h2>'
-                '<form name="contact" data-purl-section="form">'
-                '<label for="name">Name</label><input id="name" name="name" type="text" required>'
-                '<label for="email">Email</label><input id="email" name="email" type="email" required>'
-                '<label for="message">Message</label><textarea id="message" name="message" rows="5" required></textarea>'
-                '<button class="btn" type="submit">Send message</button></form>'
-                '<address>12 Market Street, Portland, OR 97205</address>'
-                '<p>Phone: <a href="tel:+15550101234">+1 (555) 010-1234</a></p>'
-                '<p data-purl-section="hours">Mon–Fri 9:00–18:00</p></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
-            ),
+            'html': _plugin_template_html('contact'),
         },
         {
             'name': 'Booking request',
@@ -330,22 +182,7 @@ def _contact_templates() -> list[dict[str, Any]]:
             'category': 'contact',
             'tags': ['booking', 'form', 'services'],
             'prompt': 'Booking request page with date, service and contact fields',
-            'html': _template_html(
-                'Book a visit — Northstar',
-                '<header data-purl-section="header"><strong>Northstar</strong>'
-                '<nav aria-label="Main"><a href="#booking">Book</a></nav></header>'
-                '<main><section data-purl-section="hero"><h1>Book a visit</h1>'
-                '<p>Choose a service and a preferred date. We will confirm by email.</p></section>'
-                '<section id="booking" data-purl-section="booking"><h2>Request an appointment</h2>'
-                '<form name="booking" data-purl-section="form">'
-                '<label for="name">Name</label><input id="name" name="name" type="text" required>'
-                '<label for="email">Email</label><input id="email" name="email" type="email" required>'
-                '<label for="service">Service</label><select id="service" name="service">'
-                '<option>Consultation</option><option>Installation</option><option>Repair</option></select>'
-                '<label for="date">Preferred date</label><input id="date" name="date" type="date">'
-                '<button class="btn" type="submit">Request booking</button></form></section></main>'
-                '<footer data-purl-section="footer"><p>© Northstar</p></footer>',
-            ),
+            'html': _plugin_template_html('booking'),
         },
     ]
 
@@ -757,7 +594,8 @@ async def _delete_assets(row: Plugin) -> None:
 
 
 async def seed_builtin_plugins() -> None:
-    """Ensure every built-in plugin has a row (disabled by default)."""
+    """Ensure built-in plugins exist and refresh enabled plugins after updates."""
+    refresh: list[tuple[int, dict]] = []
     try:
         async with async_session_factory() as session:
             rows = (await session.execute(select(Plugin))).scalars().all()
@@ -766,6 +604,7 @@ async def seed_builtin_plugins() -> None:
             for manifest in BUILTIN_PLUGINS:
                 slug = manifest['id']
                 row = by_slug.get(slug)
+                serialized = json.dumps(manifest, ensure_ascii=False)
                 if row is None:
                     session.add(
                         Plugin(
@@ -773,7 +612,7 @@ async def seed_builtin_plugins() -> None:
                             name=manifest['name'],
                             version=manifest['version'],
                             description=manifest['description'],
-                            manifest=json.dumps(manifest, ensure_ascii=False),
+                            manifest=serialized,
                             preset_slugs='[]',
                             template_slugs='[]',
                             enabled=False,
@@ -782,11 +621,20 @@ async def seed_builtin_plugins() -> None:
                     )
                     changed = True
                 elif row.builtin:
-                    row.name = manifest['name']
-                    row.version = manifest['version']
-                    row.description = manifest['description']
-                    row.manifest = json.dumps(manifest, ensure_ascii=False)
-                    changed = True
+                    manifest_changed = row.manifest != serialized
+                    if (
+                        row.name != manifest['name']
+                        or row.version != manifest['version']
+                        or row.description != manifest['description']
+                        or manifest_changed
+                    ):
+                        row.name = manifest['name']
+                        row.version = manifest['version']
+                        row.description = manifest['description']
+                        row.manifest = serialized
+                        changed = True
+                    if manifest_changed and row.enabled:
+                        refresh.append((row.id, manifest))
             builtin_ids = {item['id'] for item in BUILTIN_PLUGINS}
             for row in rows:
                 if row.builtin and row.slug not in builtin_ids:
@@ -794,6 +642,16 @@ async def seed_builtin_plugins() -> None:
                     await session.delete(row)
                     changed = True
             if changed:
+                await session.commit()
+        for row_id, manifest in refresh:
+            async with async_session_factory() as session:
+                row = await session.get(Plugin, row_id)
+                if row is None or not row.enabled or not row.builtin:
+                    continue
+                await _delete_assets(row)
+                preset_slugs, template_slugs = await _create_assets(manifest)
+                row.preset_slugs = json.dumps(preset_slugs)
+                row.template_slugs = json.dumps(template_slugs)
                 await session.commit()
     except Exception:  # noqa: BLE001 — seeding must never block startup
         return

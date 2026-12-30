@@ -340,6 +340,61 @@ describe('next feature pass', () => {
     expect(useAppStore.getState().currentCode).toContain('brand-kit');
   });
 
+  it('PluginsDialog shows presets, template previews, prompt and usage guide', async () => {
+    const rich: PluginInfo = {
+      id: 5,
+      slug: 'rich-pack',
+      name: 'Rich pack',
+      version: '2.0.0',
+      description: 'Rich plugin',
+      manifest: {
+        prompt: 'Lead with proof near every call to action.',
+        presets: [
+          {
+            name: 'Direct response',
+            description: 'Benefit-led landing layout',
+            swatch: ['#FFF8F0', '#1A1A1A', '#E4572E'],
+          },
+        ],
+        templates: [
+          {
+            name: 'Lead magnet landing',
+            description: 'Short form and proof',
+            html: '<!DOCTYPE html><html><body><h1>Lead magnet</h1></body></html>',
+          },
+        ],
+        postprocess: ['seo', 'a11y'],
+      },
+      preset_slugs: ['custom-direct'],
+      template_slugs: ['custom-lead'],
+      enabled: false,
+      builtin: false,
+      category: 'marketing',
+      created_at: '2024-01-01T00:00:00Z',
+    };
+    vi.mocked(listPlugins).mockResolvedValue({ plugins: [rich], catalog: [], active: [] });
+    useAppStore.setState({ pluginsOpen: true });
+    const user = userEvent.setup();
+
+    render(<PluginsDialog />);
+    expect(await screen.findByText('Rich pack')).toBeInTheDocument();
+    expect(screen.getByText('Как пользоваться после подключения')).toBeInTheDocument();
+    expect(screen.getByText('Пресеты')).toBeInTheDocument();
+    expect(screen.getByText('Direct response')).toBeInTheDocument();
+    expect(screen.getByText('Шаблоны')).toBeInTheDocument();
+    expect(screen.getByText('Lead magnet landing')).toBeInTheDocument();
+    expect(screen.getByText('Подсказка для генерации')).toBeInTheDocument();
+    expect(screen.getByText('Lead with proof near every call to action.')).toBeInTheDocument();
+    expect(screen.getByText('Постобработка')).toBeInTheDocument();
+    expect(screen.getByText('SEO: title, description, Open Graph')).toBeInTheDocument();
+    const preview = screen.getByTitle('Превью шаблона «Lead magnet landing»');
+    expect(preview.getAttribute('srcdoc')).toContain('Lead magnet');
+
+    await user.click(screen.getByRole('button', { name: 'Открыть шаблоны' }));
+    expect(useAppStore.getState().pluginsOpen).toBe(false);
+    expect(useAppStore.getState().templatesOpen).toBe(true);
+  });
+
   it('VisualEditorPanel opens section variants from a section row', async () => {
     vi.mocked(getProjectVersions).mockResolvedValue([]);
     vi.mocked(generateSectionVariants).mockResolvedValue([

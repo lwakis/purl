@@ -1,11 +1,13 @@
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type UIEvent,
 } from 'react';
 import { PrismLight as SyntaxHighlighter } from 'react-syntax-highlighter';
 import markup from 'react-syntax-highlighter/dist/esm/languages/prism/markup';
@@ -24,13 +26,13 @@ import {
 } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { useAppStore } from '../store/appStore';
-import { exportProjectArchive, exportReactProject, saveProjectVersion } from '../services/api';
+import { exportProjectArchive, saveProjectVersion } from '../services/api';
 import type { ExportFormat } from '../types';
 import type { TranslationKey } from '../i18n';
 import { useT } from '../i18n';
 import { BRAND_COLORS } from '../theme';
 import { slugifyProjectName } from '../utils/slugify';
-import { downloadBlob, downloadText } from '../utils/download';
+import { downloadBlob } from '../utils/download';
 import { clampMatchIndex, findMatches, nextMatchIndex, prevMatchIndex } from '../utils/findMatches';
 
 // Register only the markup grammar — it covers HTML (alias) and keeps the
@@ -212,13 +214,15 @@ export default function CodePanel() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [exporting, setExporting] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(null);
   const [draft, setDraft] = useState(currentCode);
+  const deferredDraft = useDeferredValue(draft);
   const [savingVersion, setSavingVersion] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const highlightRef = useRef<HTMLDivElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -456,25 +460,16 @@ export default function CodePanel() {
     }
   }, [currentCode, t]);
 
-  const handleDownload = useCallback(() => {
-    if (!currentCode) return;
-    downloadText(currentCode, 'index.html');
-    toast.success(t('code.downloadStarted'));
-  }, [currentCode, t]);
-
-  const handleExportReact = useCallback(async () => {
-    if (!currentCode || exporting) return;
-    setExporting(true);
-    try {
-      const blob = await exportReactProject(currentCode, selectedModel);
-      downloadBlob(blob, `${slugifyProjectName(currentProject?.name ?? '', 'App')}.zip`);
-      toast.success(t('code.reactDone'));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('code.reactError'));
-    } finally {
-      setExporting(false);
+  const syncEditScroll = useCallback((event: UIEvent<HTMLTextAreaElement>) => {
+    const target = event.currentTarget;
+    if (highlightRef.current) {
+      highlightRef.current.scrollTop = target.scrollTop;
+      highlightRef.current.scrollLeft = target.scrollLeft;
     }
-  }, [currentCode, exporting, selectedModel, currentProject, t]);
+    if (gutterRef.current) {
+      gutterRef.current.scrollTop = target.scrollTop;
+    }
+  }, []);
 
   const closeSearch = useCallback(() => {
     setSearchOpen(false);
@@ -596,35 +591,89 @@ export default function CodePanel() {
     <div className="relative h-full animate-fade-in">
       <div className="absolute inset-0 bg-surface-900 border border-line rounded-xl overflow-hidden">
         {currentCode && editMode ? (
-          <textarea
-            data-testid="code-editor"
-            aria-label={t('code.editorAria')}
-            value={draft}
-            onChange={(event) => handleDraftChange(event.target.value)}
-            onBlur={() => {
-              if (draftTimerRef.current) {
-                clearTimeout(draftTimerRef.current);
-                draftTimerRef.current = null;
-                flushDraft(draft);
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Tab') {
-                event.preventDefault();
-                const target = event.currentTarget;
-                const start = target.selectionStart;
-                const end = target.selectionEnd;
-                const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
-                handleDraftChange(next);
-                requestAnimationFrame(() => {
-                  target.selectionStart = target.selectionEnd = start + 2;
-                });
-              }
-            }}
-            spellCheck={false}
-            autoComplete="off"
-            className="absolute inset-0 w-full h-full resize-none bg-surface-900 text-surface-200 font-mono text-[13px] leading-relaxed p-4 outline-none focus-ring"
-          />
+          <div className="absolute inset-0 overflow-hidden bg-surface-900">
+            <div
+              ref={gutterRef}
+              aria-hidden="true"
+              className="absolute left-0 top-0 bottom-0 w-16 overflow-hidden border-r border-line/60 bg-surface-900/80 pt-4 pr-3 text-right font-mono text-sm leading-[1.6] text-surface-400 select-none"
+            >
+              {Array.from({ length: Math.max(1, draft.split('\n').length) }, (_, index) => (
+                <div key={index}>{index + 1}</div>
+              ))}
+            </div>
+            <div
+              ref={highlightRef}
+              aria-hidden="true"
+              className="absolute inset-0 overflow-hidden pointer-events-none syntax-highlighter-override"
+            >
+              <SyntaxHighlighter
+                language="html"
+                style={darkroomPrismTheme}
+                wrapLines
+                customStyle={{
+                  margin: 0,
+                  borderRadius: 0,
+                  background: 'transparent',
+                  padding: '16px 16px 16px 64px',
+                  fontSize: '14px',
+                  lineHeight: '1.6',
+                  fontFamily: '"JetBrains Mono", "Fira Code", ui-monospace, monospace',
+                  minHeight: '100%',
+                  pointerEvents: 'none',
+                }}
+                codeTagProps={{
+                  style: {
+                    fontFamily: 'inherit',
+                    fontSize: 'inherit',
+                    lineHeight: 'inherit',
+                    whiteSpace: 'pre',
+                  },
+                }}
+              >
+                {deferredDraft + '\n'}
+              </SyntaxHighlighter>
+            </div>
+            <textarea
+              data-testid="code-editor"
+              aria-label={t('code.editorAria')}
+              value={draft}
+              onChange={(event) => handleDraftChange(event.target.value)}
+              onScroll={syncEditScroll}
+              onBlur={() => {
+                if (draftTimerRef.current) {
+                  clearTimeout(draftTimerRef.current);
+                  draftTimerRef.current = null;
+                  flushDraft(draft);
+                }
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Tab') {
+                  event.preventDefault();
+                  const target = event.currentTarget;
+                  const start = target.selectionStart;
+                  const end = target.selectionEnd;
+                  const next = `${draft.slice(0, start)}  ${draft.slice(end)}`;
+                  handleDraftChange(next);
+                  requestAnimationFrame(() => {
+                    target.selectionStart = target.selectionEnd = start + 2;
+                  });
+                }
+              }}
+              spellCheck={false}
+              autoComplete="off"
+              wrap="off"
+              style={{
+                padding: '16px 16px 16px 64px',
+                fontSize: '14px',
+                lineHeight: '1.6',
+                fontFamily: '"JetBrains Mono", "Fira Code", ui-monospace, monospace',
+                color: 'transparent',
+                caretColor: SYNTAX_COLORS.base,
+                tabSize: 2,
+              }}
+              className="absolute inset-0 w-full h-full resize-none bg-transparent font-mono text-sm leading-[1.6] outline-none focus-ring selection:bg-primary-500/30"
+            />
+          </div>
         ) : currentCode ? (
           <div
             ref={scrollRef}
@@ -833,31 +882,6 @@ export default function CodePanel() {
             className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
           >
             <ClipboardIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleDownload}
-            disabled={!currentCode}
-            title={t('code.downloadTitle')}
-            aria-label={t('code.downloadTitle')}
-            className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
-          >
-            <ArrowDownTrayIcon className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleExportReact}
-            disabled={!currentCode || exporting}
-            title={t('code.reactTitle')}
-            aria-label={t('code.reactTitle')}
-            className="w-8 h-8 flex items-center justify-center rounded-md bg-surface-800 border border-line text-surface-400 shadow-overlay hover:text-surface-100 hover:border-line-strong transition-colors disabled:opacity-30 disabled:cursor-not-allowed focus-ring active:scale-[0.98]"
-          >
-            {exporting ? (
-              <span
-                className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin"
-                aria-hidden="true"
-              />
-            ) : (
-              <CodeBracketIcon className="w-4 h-4" />
-            )}
           </button>
         </div>
       </div>

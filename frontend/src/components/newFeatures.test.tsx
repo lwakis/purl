@@ -42,6 +42,7 @@ import {
   deleteShare,
   getMessages,
   getPages,
+  getTemplate,
   getTemplates,
   listShares,
   patchElement,
@@ -165,6 +166,39 @@ describe('new feature panels', () => {
     await waitFor(() => expect(useTemplate).toHaveBeenCalledWith('landing', expect.any(String)));
     expect(useAppStore.getState().currentProject?.id).toBe(7);
     expect(useAppStore.getState().templatesOpen).toBe(false);
+  });
+
+  it('TemplatesGallery opens a visible preview modal with the template HTML', async () => {
+    const template: TemplateInfo = {
+      id: 1,
+      slug: 'landing',
+      name: 'Landing',
+      description: 'A landing page',
+      category: 'landing',
+      tags: ['hero'],
+      preset: null,
+      prompt: 'Landing page',
+    };
+    vi.mocked(getTemplates).mockResolvedValue([template]);
+    vi.mocked(getTemplate).mockResolvedValue({
+      ...template,
+      html: '<!DOCTYPE html><html><body><h1>Preview me</h1></body></html>',
+    });
+    useAppStore.setState({ templatesOpen: true });
+    const user = userEvent.setup();
+
+    render(<TemplatesGallery />);
+    expect(await screen.findByText('Landing')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+
+    await waitFor(() => expect(getTemplate).toHaveBeenCalledWith('landing'));
+    const iframe = await screen.findByTestId('template-preview-iframe');
+    expect(iframe.getAttribute('srcdoc')).toContain('Preview me');
+    expect(screen.getByRole('dialog', { name: 'Landing' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Закрыть предпросмотр' }));
+    expect(screen.queryByTestId('template-preview-iframe')).not.toBeInTheDocument();
+    expect(useAppStore.getState().templatesOpen).toBe(true);
   });
 
   it('ShareDialog creates a share link', async () => {
