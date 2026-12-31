@@ -95,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Provider streaming now accepts SSE `data:` lines without the optional space after the colon (and a leading BOM), so OpenAI-compatible endpoints/proxies that emit `data:{...}` no longer produce an empty generation.
 - Presentation export (PNG/PDF) waits for `DOMContentLoaded` instead of `load`, so an unreachable external font stylesheet cannot hang the renderer.
 - Primary buttons meet WCAG AA contrast in the dark and amber themes (`primary-600` darkened, hover uses `primary-700`), fixing the landing and command-palette axe scans.
 - Playwright config uses 4 workers and a 90s timeout so Vite's cold start no longer trips the first navigation.

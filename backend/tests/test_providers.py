@@ -117,6 +117,43 @@ async def test_stream_provider_parses_code_usage_and_truncation(monkeypatch):
     assert call['json']['stream_options'] == {'include_usage': True}
 
 
+async def test_stream_provider_accepts_data_lines_without_space_or_with_bom(monkeypatch):
+    # SSE makes the space after "data:" optional, and some OpenAI-compatible
+    # endpoints/proxies emit "data:{...}" (or prefix the stream with a BOM).
+    # Those frames must not be silently dropped.
+    lines = [
+        '\ufeffdata:' + json.dumps({'choices': [{'delta': {'content': '<div>'}}]}),
+        'data:' + json.dumps({'choices': [{'delta': {'content': '</div>'}}]}),
+        'data:[DONE]',
+        'data:' + json.dumps({'choices': [{'delta': {'content': 'late'}}]}),
+    ]
+    client = _FakeClient(lines)
+    monkeypatch.setattr(providers, '_get_client', lambda: _async_value(client))
+
+    events = [event async for event in providers._stream_provider(_provider(), 's', 'u')]
+
+    assert [payload['content'] for payload in _sse_payloads(events)] == ['<div>', '</div>']
+
+
+async def test_stream_anthropic_accepts_data_lines_without_space(monkeypatch):
+    lines = [
+        'data:'
+        + json.dumps(
+            {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': '<p>'}}
+        ),
+        'data:[DONE]',
+    ]
+    client = _FakeClient(lines)
+    monkeypatch.setattr(providers, '_get_client', lambda: _async_value(client))
+
+    events = [
+        event
+        async for event in providers._stream_anthropic(_provider('anthropic'), 'system', 'user')
+    ]
+
+    assert _sse_payloads(events) == [{'type': 'code', 'content': '<p>'}]
+
+
 async def test_stream_provider_skips_usage_when_absent(monkeypatch):
     lines = ['data: ' + json.dumps({'choices': [{'delta': {'content': 'x'}}]})]
     client = _FakeClient(lines)
