@@ -6,6 +6,7 @@ import {
   ClipboardIcon,
   MagnifyingGlassIcon,
   SparklesIcon,
+  TrashIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useAppStore } from '../store/appStore';
@@ -146,6 +147,27 @@ function promptSummary(prompt: string): string {
 
 function categoryLabel(category: string, t: ReturnType<typeof useT>['t']): string {
   return t(`templates.category.${category}` as TranslationKey);
+}
+
+function summarizePromptForTemplate(prompt: string | null | undefined): string {
+  const raw = (prompt || '').trim();
+  if (!raw) return '';
+  try {
+    const parsed = JSON.parse(raw) as { summary?: unknown };
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.summary === 'string' &&
+      parsed.summary.trim()
+    ) {
+      return parsed.summary.trim().replace(/\s+/g, ' ').slice(0, 300);
+    }
+  } catch {}
+  return raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
 }
 
 function PromptView({ prompt }: { prompt: string }) {
@@ -335,7 +357,7 @@ function TemplateCard({
             onClick={() => onCopyPrompt(template)}
             aria-label={t('templates.copyPrompt')}
             title={t('templates.copyPrompt')}
-            className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-surface-950/80 text-surface-200 backdrop-blur-sm transition-colors hover:bg-surface-800 hover:text-surface-50 focus-ring"
+            className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-md border border-white/10 bg-surface-950/80 text-surface-200 backdrop-blur-sm transition-colors hover:bg-surface-800 hover:text-surface-50 sm:h-7 sm:w-7 focus-ring"
           >
             {copied ? (
               <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -367,7 +389,7 @@ function TemplateCard({
           <button
             type="button"
             onClick={() => onPreview(template.slug)}
-            className="flex-1 rounded-md border border-line bg-surface-950 px-2.5 py-1.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 focus-ring"
+            className="flex-1 rounded-md border border-line bg-surface-950 px-2.5 py-1.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 min-h-11 sm:min-h-0 focus-ring"
           >
             {t('templates.preview')}
           </button>
@@ -375,7 +397,7 @@ function TemplateCard({
             type="button"
             onClick={() => onUse(template.slug)}
             disabled={using}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-primary-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40 focus-ring"
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-md bg-primary-600 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40 min-h-11 sm:min-h-0 focus-ring"
           >
             {using ? t('templates.using') : t('templates.use')}
             {!using && <ArrowUpRightIcon className="h-3 w-3" aria-hidden="true" />}
@@ -386,7 +408,7 @@ function TemplateCard({
               onClick={() => onDelete(template.slug)}
               aria-label={t('templates.delete')}
               title={t('templates.delete')}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-surface-950 text-surface-400 transition-colors hover:border-line-strong hover:text-status-error focus-ring"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-line bg-surface-950 text-surface-400 transition-colors hover:border-line-strong hover:text-status-error sm:h-8 sm:w-8 focus-ring"
             >
               <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -519,7 +541,7 @@ export default function TemplatesGallery() {
     try {
       await saveProjectAsTemplate(currentProject.id, {
         name: templateName.trim(),
-        description: currentProject.prompt || '',
+        description: summarizePromptForTemplate(currentProject.prompt),
         category: 'landing',
         tags: ['custom'],
       });
@@ -589,6 +611,8 @@ export default function TemplatesGallery() {
       setPreset(project.preset ?? null);
       setDesignSystem(project.design_system ?? null);
       setBrief(project.brief ?? null);
+      setPreview(null);
+      setPreviewLoading(false);
       setTemplatesOpen(false);
       toast.success(t('templates.used'));
     } catch (err) {
@@ -645,7 +669,7 @@ export default function TemplatesGallery() {
               type="button"
               onClick={() => setTemplatesOpen(false)}
               aria-label={t('templates.close')}
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-surface-800 hover:text-surface-100 focus-ring"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-surface-800 hover:text-surface-100 sm:h-9 sm:w-9 focus-ring"
             >
               <XMarkIcon className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -665,14 +689,14 @@ export default function TemplatesGallery() {
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={t('templates.searchPlaceholder')}
                   aria-label={t('templates.searchLabel')}
-                  className="h-9 w-full rounded-lg border border-line bg-surface-950 pl-9 pr-9 text-xs text-surface-100 placeholder:text-surface-500 focus-ring"
+                  className="h-11 w-full rounded-lg border border-line bg-surface-950 pl-9 pr-9 text-xs text-surface-100 placeholder:text-surface-500 sm:h-9 focus-ring"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label={t('templates.clearSearch')}
-                    className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-surface-500 hover:text-surface-100 focus-ring"
+                    className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded text-surface-500 hover:text-surface-100 sm:h-6 sm:w-6 focus-ring"
                   >
                     <XMarkIcon className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -689,27 +713,30 @@ export default function TemplatesGallery() {
                     onChange={(event) => setTemplateName(event.target.value)}
                     placeholder={t('templates.savePlaceholder')}
                     aria-label={t('templates.savePlaceholder')}
-                    className="h-9 min-w-[8rem] flex-1 rounded-md border border-line bg-surface-950 px-2.5 text-xs text-surface-100 focus-ring"
+                    className="h-11 min-w-[8rem] flex-1 rounded-md border border-line bg-surface-950 px-2.5 text-xs text-surface-100 sm:h-9 focus-ring"
                   />
                   <button
                     type="button"
                     onClick={() => void handleSaveTemplate()}
                     disabled={!templateName.trim() || savingTemplate}
-                    className="h-9 shrink-0 rounded-md border border-line bg-surface-900 px-2.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 disabled:opacity-40 focus-ring"
+                    className="h-11 shrink-0 rounded-md border border-line bg-surface-900 px-2.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 disabled:opacity-40 sm:h-9 focus-ring"
                   >
                     {savingTemplate ? t('templates.saving') : t('templates.saveCurrent')}
                   </button>
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div
+              data-testid="template-category-filters"
+              className="flex flex-wrap items-center gap-1.5 pb-0.5"
+            >
               {categories.map((item) => (
                 <button
                   key={item}
                   type="button"
                   onClick={() => setCategory(item)}
                   aria-pressed={category === item}
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition-colors focus-ring ${
+                  className={`inline-flex min-h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] transition-colors sm:min-h-0 focus-ring ${
                     category === item
                       ? 'border-primary-500/50 bg-primary-600/20 text-primary-300'
                       : 'border-line bg-surface-950 text-surface-400 hover:border-line-strong hover:text-surface-100'
@@ -800,7 +827,7 @@ export default function TemplatesGallery() {
                     type="button"
                     onClick={() => void handleCopyPrompt(preview)}
                     aria-label={t('templates.copyPrompt')}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line bg-surface-950 px-2.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 focus-ring"
+                    className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-md border border-line bg-surface-950 px-2.5 text-xs text-surface-300 transition-colors hover:border-line-strong hover:text-surface-50 sm:h-9 sm:w-auto sm:justify-start focus-ring"
                     title={t('templates.copyPrompt')}
                   >
                     {copiedSlug === preview.slug ? (
@@ -816,9 +843,20 @@ export default function TemplatesGallery() {
                     type="button"
                     onClick={() => void handleUse(preview.slug)}
                     disabled={using !== null}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary-600 px-3 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40 focus-ring"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-md bg-primary-600 px-3 text-xs font-medium text-white transition-colors hover:bg-primary-700 disabled:opacity-40 sm:h-9 focus-ring"
                   >
                     {using === preview.slug ? t('templates.using') : t('templates.use')}
+                  </button>
+                )}
+                {preview?.custom && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteTemplate(preview.slug)}
+                    aria-label={t('templates.delete')}
+                    title={t('templates.delete')}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-status-error/10 hover:text-status-error sm:h-9 sm:w-9 focus-ring"
+                  >
+                    <TrashIcon className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
                 <button
@@ -829,7 +867,7 @@ export default function TemplatesGallery() {
                   }}
                   aria-label={t('templates.closePreview')}
                   title={t('templates.closePreview')}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-surface-800 hover:text-surface-100 focus-ring"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-md text-surface-400 transition-colors hover:bg-surface-800 hover:text-surface-100 sm:h-9 sm:w-9 focus-ring"
                 >
                   <XMarkIcon className="h-4 w-4" aria-hidden="true" />
                 </button>

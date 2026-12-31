@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useAppStore } from '../store/appStore';
 import type { DesignSystem, Project, ProjectVersion, TemplateInfo } from '../types';
@@ -48,6 +48,7 @@ import {
   autoFixQa,
   deleteTemplate,
   getProjectVersions,
+  getTemplate,
   getTemplates,
   patchElement,
   reorderSections,
@@ -256,6 +257,47 @@ describe('quality pass features', () => {
 
     await user.click(screen.getByRole('button', { name: 'Удалить шаблон' }));
     await waitFor(() => expect(deleteTemplate).toHaveBeenCalledWith('custom-brand'));
+  });
+
+  it('TemplatesGallery summarizes JSON prompts when saving and deletes custom templates from preview', async () => {
+    const custom: TemplateInfo = {
+      id: 9,
+      slug: 'custom-brand',
+      name: 'Brand',
+      description: 'Saved',
+      category: 'landing',
+      tags: ['custom'],
+      preset: null,
+      prompt: 'Brand',
+      custom: true,
+    };
+    vi.mocked(getTemplates).mockResolvedValue([custom]);
+    vi.mocked(getTemplate).mockResolvedValue({ ...custom, html: '<html><body>Brand</body></html>' });
+    vi.mocked(saveProjectAsTemplate).mockResolvedValue(custom);
+    vi.mocked(deleteTemplate).mockResolvedValue(undefined);
+    useAppStore.setState({
+      templatesOpen: true,
+      currentProject: { ...project, prompt: JSON.stringify({ summary: 'Warm editorial SaaS landing with a split hero.' }) },
+    });
+    const user = userEvent.setup();
+    render(<TemplatesGallery />);
+
+    await screen.findByText('Свой');
+    await user.type(screen.getByLabelText('Название шаблона'), 'JSON template');
+    await user.click(screen.getByRole('button', { name: 'Сохранить текущий проект' }));
+    await waitFor(() =>
+      expect(saveProjectAsTemplate).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ description: 'Warm editorial SaaS landing with a split hero.' }),
+      ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Предпросмотр' }));
+    await screen.findByTestId('template-preview-iframe');
+    const dialog = screen.getByRole('dialog', { name: 'Brand' });
+    await user.click(within(dialog).getByRole('button', { name: 'Удалить шаблон' }));
+    await waitFor(() => expect(deleteTemplate).toHaveBeenCalledWith('custom-brand'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Brand' })).not.toBeInTheDocument());
   });
 
   it('CompareModal transfers a section and creates a version preview link', async () => {
